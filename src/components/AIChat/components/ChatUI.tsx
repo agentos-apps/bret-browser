@@ -41,29 +41,38 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
 
   // 处理标签页切换 - 保存/恢复会话状态
   useEffect(() => {
-    // 保存当前会话
-    if (currentTabIdRef.current !== null) {
-      sessionStore.set(currentTabIdRef.current, messages);
+    const prevTabId = currentTabIdRef.current;
+    
+    // 如果是同一个 tab，不做任何处理
+    if (prevTabId === activeTabId) {
+      return;
+    }
+
+    // 保存当前会话（使用 ref 获取最新的 messages，避免依赖 messages）
+    if (prevTabId !== null) {
+      sessionStore.set(prevTabId, messageManager.getMessages());
     }
 
     // 恢复新会话
     if (activeTabId !== null && activeTabId !== undefined) {
       const savedMessages = sessionStore.get(activeTabId) || [];
-      setMessages(savedMessages);
       
       // 重新初始化 MessageManager 的消息
       messageManager.clear();
       savedMessages.forEach(msg => {
         messageManager.addMessage(msg);
       });
+      
+      setMessages(savedMessages);
     }
 
     currentTabIdRef.current = activeTabId ?? null;
-  }, [activeTabId, messageManager, messages]); // Added dependencies
+  }, [activeTabId, messageManager]); // 移除 messages 依赖，避免循环触发
 
   // 处理用户发送消息
   const handleUserMessage = useCallback(async (data: unknown) => {
     const content = data as string;
+    console.log('content', content);
     
     if (!content.trim()) return;
 
@@ -90,12 +99,15 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
     try {
       await agentService.sendMessage(content, {
         onChunk: (chunk: string) => {
+          console.log('onChunk', chunk);
           messageManager.appendToMessage(aiMessage.id, chunk);
           setMessages(messageManager.getMessages());
         },
         onComplete: () => {
+          console.log('onComplete - streaming finished');
           messageManager.updateMessage(aiMessage.id, { status: 'sent' });
           setMessages(messageManager.getMessages());
+          setIsLoading(false); // 在流式响应完成后才关闭 loading
         },
         onError: (error: Error) => {
           console.error('消息发送失败:', error);
@@ -105,8 +117,12 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
             content: errorMessage,
           });
           setMessages(messageManager.getMessages());
+          setIsLoading(false); // 在错误回调中关闭 loading
         },
       });
+      // 注意：不要在这里设置 setIsLoading(false)
+      // 因为 session.chat() 的 Promise 可能在流式响应开始时就 resolve 了
+      // 实际的完成状态由 onComplete 回调处理
     } catch (error) {
       console.error('发送消息失败:', error);
       const errorMessage = getErrorMessage(error as Error);
@@ -115,8 +131,7 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
         content: errorMessage,
       });
       setMessages(messageManager.getMessages());
-    } finally {
-      setIsLoading(false);
+      setIsLoading(false); // 在 catch 中处理同步错误
     }
   }, [messageManager, agentService]);
 

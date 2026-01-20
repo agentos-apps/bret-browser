@@ -17,7 +17,7 @@ const TAB_MIN_WIDTH = 60;     // 最小宽度 (只显示 favicon)
 const TAB_COMPACT_WIDTH = 120; // 紧凑模式阈值 (隐藏关闭按钮)
 const TAB_HEIGHT = 34;
 const NEW_TAB_BUTTON_WIDTH = 36; // 新建 tab 按钮的宽度（包含 margin）
-const TAB_LEFT_PADDING = 80;  // 左侧 traffic lights 区域
+const TAB_LEFT_PADDING = 86;  // 左侧 traffic lights 区域
 const TAB_RIGHT_PADDING = 32; // 右侧边距
 
 interface HeaderProps {
