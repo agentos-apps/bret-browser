@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, ipcMain } from 'electron'
+import { app, BrowserWindow, shell, ipcMain, session, Notification } from 'electron'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -66,6 +66,42 @@ async function createWindow() {
   } else {
     win.loadFile(indexHtml)
   }
+
+  // Handle Downloads
+  session.defaultSession.on('will-download', (event, item, webContents) => {
+    // Set the save path, making Electron not to prompt a save dialog.
+    // item.setSavePath('/tmp/save.pdf')
+
+    item.on('updated', (event, state) => {
+      if (state === 'interrupted') {
+        console.log('Download is interrupted but can be resumed')
+      } else if (state === 'progressing') {
+        if (item.isPaused()) {
+          console.log('Download is paused')
+        } else {
+          console.log(`Received bytes: ${item.getReceivedBytes()}`)
+          // Update dock badge for progress on macOS
+          if (process.platform === 'darwin') {
+            app.dock?.setBadge(`${Math.round((item.getReceivedBytes() / item.getTotalBytes()) * 100)}%`)
+          }
+        }
+      }
+    })
+    item.once('done', (event, state) => {
+      if (process.platform === 'darwin') {
+        app.dock?.setBadge('')
+      }
+      if (state === 'completed') {
+        console.log('Download successfully')
+        new Notification({
+          title: 'Download Complete',
+          body: `${item.getFilename()} has been saved.`
+        }).show()
+      } else {
+        console.log(`Download failed: ${state}`)
+      }
+    })
+  })
 
   // Initial Tab - 打开新标签页
   win.webContents.once('did-finish-load', () => {

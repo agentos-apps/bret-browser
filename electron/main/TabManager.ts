@@ -1,4 +1,4 @@
-import { BrowserWindow, WebContentsView, BaseWindow, Menu, MenuItem } from 'electron'
+import { BrowserWindow, WebContentsView, BaseWindow, Menu, MenuItem, shell } from 'electron'
 import { ViewLayoutManager } from './ViewLayoutManager'
 
 export interface Tab {
@@ -33,6 +33,17 @@ export class TabManager {
         contextIsolation: true,
         sandbox: true,
       }
+    })
+
+    // Handle new windows
+    view.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith('http:') || url.startsWith('https:') || url.startsWith('file:')) {
+        this.createTab(url)
+      } else {
+        // External protocols (mailto, tel, etc.)
+        shell.openExternal(url)
+      }
+      return { action: 'deny' }
     })
 
     const id = this.nextTabId++
