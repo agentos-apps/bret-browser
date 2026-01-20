@@ -101,8 +101,72 @@ function renderMarkdown(content: string, role: string): string {
   return content.replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Tool Call Bubble Component
+const ToolCallBubble: React.FC<{ message: Message; eventBus: EventBus }> = ({ message, eventBus }) => {
+  if (!message.toolCall) return null;
+
+  const { name, args, status, result } = message.toolCall;
+  const isPending = status === 'pending';
+
+  const handleConfirm = () => {
+    eventBus.emit(EventType.TOOL_CONFIRM, { messageId: message.id, toolCall: message.toolCall });
+  };
+
+  const handleReject = () => {
+    eventBus.emit(EventType.TOOL_REJECT, { messageId: message.id, toolCall: message.toolCall });
+  };
+
+  return (
+    <div className="lk-tool-call-card" style={{ 
+      border: '1px solid #e0e0e0', 
+      borderRadius: '8px', 
+      padding: '12px', 
+      marginTop: '8px',
+      background: '#f9f9f9',
+      fontSize: '13px'
+    }}>
+      <div style={{ fontWeight: 600, marginBottom: '4px', color: '#333' }}>
+        Agent Request: {name}
+      </div>
+      
+      {isPending && (
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button 
+            onClick={handleConfirm}
+            style={{ 
+              background: '#2e7d32', color: 'white', border: 'none', 
+              borderRadius: '4px', padding: '4px 12px', cursor: 'pointer' 
+            }}
+          >
+            Allow
+          </button>
+          <button 
+            onClick={handleReject}
+            style={{ 
+              background: '#d32f2f', color: 'white', border: 'none', 
+              borderRadius: '4px', padding: '4px 12px', cursor: 'pointer' 
+            }}
+          >
+            Deny
+          </button>
+        </div>
+      )}
+      
+      {!isPending && (
+        <div style={{ 
+          color: status === 'executed' ? '#2e7d32' : '#d32f2f',
+          fontStyle: 'italic'
+        }}>
+          {status === 'executed' ? 'Executed' : status === 'rejected' ? 'Rejected' : status}
+          {result && <div style={{ marginTop: '4px', color: '#666' }}>Result: {result}</div>}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // 消息气泡组件
-const MessageBubble: React.FC<{ message: Message }> = ({ message }) => {
+const MessageBubble: React.FC<{ message: Message; eventBus: EventBus }> = ({ message, eventBus }) => {
   const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -194,6 +258,7 @@ const MessageBubble: React.FC<{ message: Message }> = ({ message }) => {
       {/* 消息内容 */}
       <div className="lk-message-content" ref={contentRef}>
         <div className={`lk-message-bubble lk-message-bubble-${message.role}`}>
+          {message.toolCall && <ToolCallBubble message={message} eventBus={eventBus} />}
           {trimmedContent && (
             <div 
               className="lk-message-text"
@@ -279,7 +344,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ eventBus, messages }) => {
     <div className="lk-chat-area" ref={containerRef}>
       <div className="lk-messages">
         {messages.map(message => (
-          <MessageBubble key={message.id} message={message} />
+          <MessageBubble key={message.id} message={message} eventBus={eventBus} />
         ))}
       </div>
     </div>

@@ -19,4 +19,8 @@ interface Window {
     goBack: (id: number) => void
     goForward: (id: number) => void
   }
+  agentAPI: {
+    readPage: () => Promise<{ url: string; title: string; content: string } | null>
+    executeAction: (action: { type: 'click' | 'input'; selector: string; value?: string }) => Promise<{ success: boolean; error?: string }>
+  }
 }

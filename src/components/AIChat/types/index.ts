@@ -38,6 +38,14 @@ export interface Message {
   status?: MessageStatus;
   /** 错误信息 */
   error?: string;
+  /** Agent 工具调用请求 */
+  toolCall?: {
+    id: string;
+    name: 'readPage' | 'clickElement' | 'inputElement';
+    args: any;
+    status: 'pending' | 'approved' | 'rejected' | 'executed' | 'failed';
+    result?: string;
+  };
 }
 
 // ============ 事件类型 ============
@@ -50,6 +58,8 @@ export enum EventType {
   MESSAGE_SEND = 'message:send',
   TYPING_START = 'typing:start',
   TYPING_STOP = 'typing:stop',
+  TOOL_CONFIRM = 'tool:confirm',
+  TOOL_REJECT = 'tool:reject',
 }
 
 // ============ 输入消息类型 ============
@@ -63,6 +73,7 @@ export interface InputMessage {
 
 export interface ChatCallbacks {
   onChunk?: (chunk: string) => void;
+  onToolCall?: (toolCall: any) => void;
   onComplete?: (fullMessage: string) => void;
   onError?: (error: Error) => void;
 }

@@ -6,6 +6,7 @@ import os from 'node:os'
 import { update } from './update'
 import { ViewLayoutManager } from './ViewLayoutManager'
 import { TabManager } from './TabManager'
+import { AgentExecutor } from './AgentExecutor'
 
 const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -34,6 +35,7 @@ if (!app.requestSingleInstanceLock()) {
 let win: BrowserWindow | null = null
 let viewLayoutManager: ViewLayoutManager | null = null
 let tabManager: TabManager | null = null
+let agentExecutor: AgentExecutor | null = null
 
 const preload = path.join(__dirname, '../preload/index.mjs')
 const indexHtml = path.join(RENDERER_DIST, 'index.html')
@@ -59,6 +61,7 @@ async function createWindow() {
   // Initialize Managers
   viewLayoutManager = new ViewLayoutManager(win)
   tabManager = new TabManager(win, viewLayoutManager, process.env.VITE_PUBLIC!)
+  agentExecutor = new AgentExecutor(tabManager)
 
   if (VITE_DEV_SERVER_URL) {
     win.loadURL(VITE_DEV_SERVER_URL)
@@ -202,4 +205,13 @@ ipcMain.on('shell:goBack', (_, { id }) => {
 
 ipcMain.on('shell:goForward', (_, { id }) => {
   tabManager?.goForward(id)
+})
+
+// Agent Handlers
+ipcMain.handle('agent:read-page', async () => {
+  return await agentExecutor?.readPage()
+})
+
+ipcMain.handle('agent:action', async (_, action) => {
+  return await agentExecutor?.executeAction(action)
 })

@@ -12,9 +12,11 @@ interface ChatSession {
     callbacks: {
       onChunk?: (chunk: { type?: string; part?: string }) => void;
       onComplete?: () => void;
+      onFunctionCall?: (functionCall: any) => void;
       onError?: (error: Error) => void;
-    }
+    },
   ) => Promise<void>;
+  sendFunctionCallResult: (functionCallId: string, result: any) => Promise<void>;
 }
 
 export class AgentService {
@@ -100,6 +102,28 @@ export class AgentService {
           onComplete: () => {
             callbacks?.onComplete?.(fullMessage);
           },
+          onFunctionCall: (functionCall) => {
+            // Normalize the function call structure for the UI
+            // SDK might return { content: { id, name, arguments: string } }
+            const raw = functionCall.content || functionCall;
+            
+            let parsedArgs = {};
+            try {
+              parsedArgs = typeof raw.arguments === 'string' 
+                ? JSON.parse(raw.arguments) 
+                : (raw.arguments || raw.args || {});
+            } catch (e) {
+              console.error('Failed to parse function arguments', e);
+              parsedArgs = { raw: raw.arguments };
+            }
+
+            callbacks?.onToolCall?.({
+              id: raw.id,
+              name: raw.name,
+              args: parsedArgs,
+              status: 'pending'
+            });
+          },
           onError: (error) => {
             // 检查是否是会话过期错误
             if (this.isSessionExpiredError(error)) {
@@ -130,6 +154,16 @@ export class AgentService {
       callbacks?.onError?.(error as Error);
       throw error;
     }
+  }
+
+  /**
+   * 发送工具调用结果回 Agent
+   */
+  async sendToolResult(toolCallId: string, result: any): Promise<void> {
+    if (!this.session) {
+      throw new Error('Session not initialized');
+    }
+    await this.session.sendFunctionCallResult(toolCallId, result);
   }
 
   /**

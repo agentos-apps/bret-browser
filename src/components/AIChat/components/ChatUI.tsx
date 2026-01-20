@@ -72,7 +72,6 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
   // 处理用户发送消息
   const handleUserMessage = useCallback(async (data: unknown) => {
     const content = data as string;
-    console.log('content', content);
     
     if (!content.trim()) return;
 
@@ -99,9 +98,26 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
     try {
       await agentService.sendMessage(content, {
         onChunk: (chunk: string) => {
-          console.log('onChunk', chunk);
           messageManager.appendToMessage(aiMessage.id, chunk);
           setMessages(messageManager.getMessages());
+        },
+        onToolCall: (toolCall: any) => {
+          // Auto-allow readPage and clickElement
+          const shouldAutoRun = ['readPage', 'clickElement'].includes(toolCall.name);
+          const initialStatus = shouldAutoRun ? 'executing' : 'pending';
+
+          messageManager.updateMessage(aiMessage.id, { 
+            toolCall: { ...toolCall, status: initialStatus } 
+          });
+          setMessages(messageManager.getMessages());
+
+          if (shouldAutoRun) {
+            // Trigger execution immediately
+            eventBus.emit(EventType.TOOL_CONFIRM, { 
+              messageId: aiMessage.id, 
+              toolCall: { ...toolCall, status: initialStatus } 
+            });
+          }
         },
         onComplete: () => {
           console.log('onComplete - streaming finished');
@@ -134,6 +150,108 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
       setIsLoading(false); // 在 catch 中处理同步错误
     }
   }, [messageManager, agentService]);
+
+  // Handle Tool Confirmation
+  const handleToolConfirm = useCallback(async (data: unknown) => {
+    const { messageId, toolCall } = data as { messageId: string, toolCall: any };
+    const message = messageManager.getMessage(messageId);
+    if (!message || !toolCall) return;
+
+    const { id, name, args } = toolCall;
+
+    try {
+      let resultStr = '';
+      let resultData: any = null;
+
+      if (name === 'readPage') {
+        const result = await window.agentAPI.readPage();
+        if (result) {
+          resultData = result;
+          resultStr = `Read ${result.content.length} chars. Title: ${result.title}`;
+        } else {
+          resultData = { error: 'Failed to read page' };
+          resultStr = 'Failed to read page (no content)';
+        }
+      } else if (name === 'clickElement' || name === 'inputElement') {
+        const actionType = name === 'clickElement' ? 'click' : 'input';
+        const actionArgs = { 
+          type: actionType, 
+          selector: args.selector, 
+          value: args.value 
+        } as any;
+        
+        const result = await window.agentAPI.executeAction(actionArgs);
+        if (result.success) {
+          resultData = { success: true };
+          resultStr = 'Success';
+        } else {
+          resultData = { success: false, error: result.error };
+          resultStr = `Error: ${result.error}`;
+        }
+      }
+
+      // Send result back to Agent
+      if (id) {
+         await agentService.sendToolResult(id, resultData);
+      }
+
+      messageManager.updateMessage(messageId, {
+        toolCall: {
+          ...toolCall,
+          status: 'executed',
+          result: resultStr
+        }
+      });
+    } catch (error: any) {
+      // Report error to Agent if possible, or just log
+      if (id) {
+         try {
+            await agentService.sendToolResult(id, { error: error.message });
+         } catch (e) { console.error('Failed to send error result', e); }
+      }
+
+      messageManager.updateMessage(messageId, {
+        toolCall: {
+          ...toolCall,
+          status: 'failed',
+          result: error.message
+        }
+      });
+    }
+    setMessages(messageManager.getMessages());
+  }, [messageManager, agentService]);
+
+  // Handle Tool Rejection
+  const handleToolReject = useCallback(async (data: unknown) => {
+    const { messageId, toolCall } = data as { messageId: string, toolCall: any };
+    const message = messageManager.getMessage(messageId);
+    if (!message || !toolCall) return;
+
+    // Notify Agent of rejection
+    if (toolCall.id) {
+       try {
+          await agentService.sendToolResult(toolCall.id, { error: 'User rejected the action' });
+       } catch (e) { console.error('Failed to send rejection', e); }
+    }
+
+    messageManager.updateMessage(messageId, {
+      toolCall: {
+        ...toolCall,
+        status: 'rejected'
+      }
+    });
+    setMessages(messageManager.getMessages());
+  }, [messageManager, agentService]);
+
+  // Register Tool Events
+  useEffect(() => {
+    eventBus.on(EventType.TOOL_CONFIRM, handleToolConfirm);
+    eventBus.on(EventType.TOOL_REJECT, handleToolReject);
+    return () => {
+      eventBus.off(EventType.TOOL_CONFIRM, handleToolConfirm);
+      eventBus.off(EventType.TOOL_REJECT, handleToolReject);
+    };
+  }, [eventBus, handleToolConfirm, handleToolReject]);
 
   // 监听消息发送事件
   useEffect(() => {

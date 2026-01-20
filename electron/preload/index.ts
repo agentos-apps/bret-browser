@@ -41,3 +41,8 @@ contextBridge.exposeInMainWorld('browserAPI', {
   goBack: (id: number) => ipcRenderer.send('shell:goBack', { id }),
   goForward: (id: number) => ipcRenderer.send('shell:goForward', { id }),
 })
+
+contextBridge.exposeInMainWorld('agentAPI', {
+  readPage: () => ipcRenderer.invoke('agent:read-page'),
+  executeAction: (action: any) => ipcRenderer.invoke('agent:action', action),
+})

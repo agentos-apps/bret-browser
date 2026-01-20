@@ -1,0 +1,61 @@
+{
+  "opentool": "1.0.0",
+  "info": {
+    "title": "Browser Control Tools",
+    "description": "Tools for the Agent to interact with the active browser page.",
+    "version": "1.0.0"
+  },
+  "functions": [
+    {
+      "name": "readPage",
+      "description": "Read the text content and metadata of the current active page. Use this to understand the page context before performing actions.",
+      "parameters": [
+        {
+          "name": "args",
+          "description": "No arguments required.",
+          "schema": {
+            "type": "object",
+            "properties": {}
+          },
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "clickElement",
+      "description": "Click an interactive element on the page identified by a CSS selector.",
+      "parameters": [
+        {
+          "name": "selector",
+          "description": "The unique CSS selector of the element to click.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "inputElement",
+      "description": "Type text into an input field identified by a CSS selector.",
+      "parameters": [
+        {
+          "name": "selector",
+          "description": "The unique CSS selector of the input field.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        },
+        {
+          "name": "value",
+          "description": "The text value to input.",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ]
+    }
+  ]
+}

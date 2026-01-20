@@ -9,7 +9,7 @@ import type { AgentConfig } from '../types';
 export const defaultAgentConfig: AgentConfig = {
   name: 'LiteAgent',
   baseUrl: 'https://www.liteagent.cn/liteAgent/v1',
-  apiKey: 'sk-59497c31c47941ba9f1e49fea27faf9b',
+  apiKey: 'sk-59b39baa8395403aac51c59f204a1a97',
   modelType: 'default',
 };
 
