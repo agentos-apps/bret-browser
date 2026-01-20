@@ -84,7 +84,8 @@ export const BrowserLayout: React.FC = () => {
         <Sidebar 
           width={sidebarWidth} 
           isOpen={isSidebarOpen} 
-          onResize={setSidebarWidth} 
+          onResize={setSidebarWidth}
+          activeTabId={activeTabId}
         />
       </div>
     </div>

@@ -1,0 +1,602 @@
+/**
+ * AI Chat 样式
+ */
+
+/* === 容器布局 === */
+.lk-chatkit-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  font-family: 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  box-sizing: border-box;
+  background-color: #FFFFFF;
+}
+
+.lk-chatkit-root * {
+  box-sizing: border-box;
+}
+
+/* === Header 组件 === */
+.lk-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #E3E3E3;
+  min-height: 48px;
+  background-color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.lk-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lk-header-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #333333;
+}
+
+/* === Chat Area 组件 === */
+.lk-chat-area {
+  flex: 1;
+  overflow-y: auto;
+  background-color: #FFF;
+  padding: 16px;
+}
+
+.lk-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* 自定义滚动条 */
+.lk-chat-area::-webkit-scrollbar {
+  width: 6px;
+}
+
+.lk-chat-area::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lk-chat-area::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 9999px;
+}
+
+.lk-chat-area::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+/* 消息项 */
+.lk-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.lk-message-user {
+  flex-direction: row-reverse;
+  padding-left: 32px;
+}
+
+.lk-message-assistant {
+  flex-direction: row;
+  padding-right: 32px;
+}
+
+/* 头像 */
+.lk-avatar {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: transparent;
+  overflow: hidden;
+}
+
+/* AI 默认头像 */
+.lk-avatar.lk-avatar-default.lk-avatar-assistant {
+  background: transparent;
+  color: #5DCFFF;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.lk-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+/* 用户默认头像 */
+.lk-avatar.lk-avatar-default.lk-avatar-user {
+  background: #5DCFFF;
+  color: #FFFFFF;
+  position: relative;
+  border-radius: 50%;
+}
+
+.lk-avatar.lk-avatar-default.lk-avatar-user::before {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E");
+  background-size: 14px 14px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* 消息内容 */
+.lk-message-content {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  flex: 1;
+  align-items: flex-start;
+}
+
+.lk-message-user .lk-message-content {
+  align-items: flex-end;
+}
+
+/* 消息气泡 */
+.lk-message-bubble {
+  word-wrap: break-word;
+  white-space: normal;
+  line-height: 1.6;
+  font-size: 14px;
+  border-radius: 8px;
+  margin: 0;
+  padding: 2px 8px;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.lk-message-user .lk-message-bubble {
+  text-align: right;
+}
+
+.lk-message-text {
+  margin: 0;
+  padding: 0;
+  line-height: 1.6;
+}
+
+/* Markdown 样式 */
+.lk-message-text p {
+  margin: 0;
+  line-height: 1.8;
+}
+
+.lk-message-text p + p {
+  margin-top: 0.5em;
+}
+
+.lk-message-text p:first-child {
+  margin-top: 0;
+}
+
+.lk-message-text p:last-child {
+  margin-bottom: 0;
+}
+
+.lk-message-text p:empty {
+  display: none;
+}
+
+.lk-message-text strong,
+.lk-message-text b {
+  font-weight: 600;
+}
+
+.lk-message-text em,
+.lk-message-text i {
+  font-style: italic;
+}
+
+.lk-message-text code {
+  background-color: rgba(0, 0, 0, 0.06);
+  padding: 0.2em 0.4em;
+  border-radius: 3px;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace;
+  font-size: 0.9em;
+}
+
+/* 代码块包装器 */
+.lk-code-block-wrapper {
+  position: relative;
+  margin: 0.5em 0;
+  background-color: rgba(0, 0, 0, 0.06);
+  border-radius: 6px;
+  padding-top: 2.5em;
+}
+
+.lk-code-lang {
+  position: absolute;
+  top: 0.5em;
+  left: 1em;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.6);
+  font-family: 'Monaco', 'Menlo', monospace;
+  user-select: none;
+  z-index: 1;
+}
+
+.lk-code-actions {
+  position: absolute;
+  top: 0.5em;
+  right: 0.75em;
+  z-index: 1;
+}
+
+.lk-code-copy-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.05);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  color: rgba(0, 0, 0, 0.65);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.lk-code-copy-btn:hover {
+  background: rgba(0, 0, 0, 0.1);
+  color: rgba(0, 0, 0, 0.85);
+}
+
+.lk-code-copy-btn.lk-copied {
+  background: rgba(34, 197, 94, 0.1);
+  color: rgb(34, 197, 94);
+}
+
+.lk-code-copy-btn svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.lk-code-copy-text {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.lk-message-text pre {
+  background-color: transparent;
+  padding: 0 1em 1em 1em;
+  border-radius: 0;
+  overflow-x: auto;
+  margin: 0;
+}
+
+.lk-code-block-wrapper pre {
+  background-color: transparent;
+}
+
+.lk-message-text pre code {
+  background-color: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+.lk-message-text ul,
+.lk-message-text ol {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+.lk-message-text li {
+  margin: 0.25em 0;
+}
+
+.lk-message-text blockquote {
+  border-left: 3px solid rgba(0, 0, 0, 0.2);
+  padding-left: 1em;
+  margin: 0.5em 0;
+  color: rgba(0, 0, 0, 0.7);
+}
+
+.lk-message-text a {
+  color: #007AFF;
+  text-decoration: none;
+}
+
+.lk-message-text a:hover {
+  text-decoration: underline;
+}
+
+.lk-message-text h1,
+.lk-message-text h2,
+.lk-message-text h3,
+.lk-message-text h4,
+.lk-message-text h5,
+.lk-message-text h6 {
+  margin: 0.8em 0 0.4em 0;
+  font-weight: 600;
+}
+
+.lk-message-text h1:first-child,
+.lk-message-text h2:first-child,
+.lk-message-text h3:first-child,
+.lk-message-text h4:first-child,
+.lk-message-text h5:first-child,
+.lk-message-text h6:first-child {
+  margin-top: 0;
+}
+
+.lk-message-text h1 { font-size: 1.5em; }
+.lk-message-text h2 { font-size: 1.3em; }
+.lk-message-text h3 { font-size: 1.1em; }
+
+.lk-message-text hr {
+  border: none;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  margin: 1em 0;
+}
+
+.lk-message-text table {
+  border-collapse: collapse;
+  margin: 0.5em 0;
+  width: 100%;
+}
+
+.lk-message-text th,
+.lk-message-text td {
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  padding: 0.5em;
+  text-align: left;
+}
+
+.lk-message-text th {
+  background-color: rgba(0, 0, 0, 0.05);
+  font-weight: 600;
+}
+
+/* 用户消息气泡背景 */
+.lk-message-bubble-user {
+  background-color: #F3F6F8 !important;
+  color: #333333;
+}
+
+/* AI 消息气泡背景 */
+.lk-message-bubble-assistant {
+  background-color: transparent !important;
+  color: #333333;
+}
+
+/* 消息操作按钮 */
+.lk-message-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+  padding: 0;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.lk-message:hover .lk-message-actions {
+  opacity: 1;
+}
+
+.lk-message-user .lk-message-actions {
+  justify-content: flex-end;
+}
+
+.lk-message-action-btn {
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: #515151;
+  transition: opacity 0.2s;
+}
+
+.lk-message-action-btn:hover {
+  opacity: 0.7;
+}
+
+.lk-message-action-btn:active {
+  opacity: 0.5;
+}
+
+.lk-message-action-btn:focus {
+  outline: none;
+}
+
+.lk-message-action-btn svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+/* Loading 转圈动画 */
+.lk-loading-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 8px;
+  color: #999999;
+  flex-shrink: 0;
+}
+
+.lk-spinner {
+  animation: spin 1s linear infinite;
+  color: #999999;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 思考中动画 */
+.lk-typing-indicator {
+  display: flex;
+  gap: 4px;
+  padding: 8px 16px;
+}
+
+.lk-typing-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #9ca3af;
+  animation: typing 1.4s infinite;
+}
+
+.lk-typing-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.lk-typing-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes typing {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.7;
+  }
+  30% {
+    transform: translateY(-10px);
+    opacity: 1;
+  }
+}
+
+/* === Input Area 组件 === */
+.lk-input-area {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 16px;
+  min-height: 72px;
+  background-color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.lk-input-wrapper {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px;
+  border: 1px solid #E3E3E3;
+  border-radius: 12px;
+  background-color: #FFFFFF;
+}
+
+.lk-input-button-group {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 15px;
+  flex-shrink: 0;
+}
+
+.lk-input {
+  flex: 1;
+  resize: none;
+  overflow-y: auto;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  color: #333333;
+  font-family: 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.6;
+  min-height: auto;
+  height: auto;
+}
+
+.lk-input::placeholder {
+  color: #A1A1A1;
+}
+
+.lk-input:focus {
+  outline: none;
+}
+
+/* 发送按钮 */
+.lk-send-button {
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.2s;
+  width: 32px;
+  height: 32px;
+  border-radius: 22px;
+  background-color: #D9D9D9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  padding: 0;
+  position: relative;
+}
+
+.lk-send-button.lk-send-button-active {
+  background-color: #01144F;
+  cursor: pointer;
+}
+
+.lk-send-button.lk-send-button-active svg path,
+.lk-send-button.lk-send-button-active svg {
+  stroke: #F2F2F2;
+}
+
+.lk-send-button:not(.lk-send-button-active) {
+  background-color: #D9D9D9;
+}
+
+.lk-send-button:not(.lk-send-button-active) svg path,
+.lk-send-button:not(.lk-send-button-active) svg {
+  stroke: #F2F2F2;
+}
+
+.lk-send-button:disabled {
+  cursor: not-allowed;
+}
+
+.lk-send-button svg {
+  width: 14px;
+  height: 16px;
+  position: relative;
+  z-index: 1;
+}
+
+/* === Footer 底部边距 === */
+.lk-input-area::after {
+  content: '';
+  display: block;
+  height: 8px;
+}

@@ -1,12 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ChatUI } from '../AIChat';
+import '../AIChat/styles/chat.css';
 
 interface SidebarProps {
   width: number;
   isOpen: boolean;
   onResize: (width: number) => void;
+  activeTabId?: number | null;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize, activeTabId }) => {
   const [isDragging, setIsDragging] = useState(false);
   const startXRef = useRef<number>(0);
   const startWidthRef = useRef<number>(0);
@@ -47,7 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize }) => 
 
   return (
     <div 
-      className="flex h-full box-border bg-white  relative"
+      className="flex h-full box-border bg-white relative"
       style={{ width, borderLeft: '1px solid #dbdcdd' }}
     >
       {/* Resize Handle */}
@@ -56,29 +59,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize }) => 
         onMouseDown={startResize}
       />
 
+      {/* Chat UI */}
       <div className="flex flex-col w-full h-full">
-        {/* Header */}
-        <div className="h-[40px] border-b flex items-center px-4 justify-between bg-gray-50">
-          <span className="font-semibold text-sm text-gray-700">LiteAgent</span>
-        </div>
-
-        {/* Content (Chat Placeholder) */}
-        <div className="flex-1 p-4 overflow-y-auto bg-gray-50">
-           <div className="flex flex-col space-y-4">
-             <div className="bg-white p-3 rounded-lg shadow-sm text-sm border">
-               Hello! I am your browsing assistant. How can I help you today?
-             </div>
-           </div>
-        </div>
-
-        {/* Input Area */}
-        <div className="p-3 border-t bg-white">
-          <input 
-            type="text" 
-            className="w-full border border-gray-200 border-solid box-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Ask something..."
-          />
-        </div>
+        <ChatUI activeTabId={activeTabId} />
       </div>
     </div>
   );
