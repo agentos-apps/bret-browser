@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>新标签页</title>
+    <style>
+      :root {
+        /* Light Theme Colors */
+        --bg-primary: #ffffff;
+        --bg-secondary: #f8f9fa;
+        --bg-tertiary: #f1f3f4;
+        --bg-input: #f1f3f4;
+        --bg-hover: rgba(0, 0, 0, 0.04);
+        --bg-active: rgba(0, 0, 0, 0.08);
+        
+        --text-primary: #202124;
+        --text-secondary: #5f6368;
+        --text-muted: #80868b;
+        
+        --border-color: #dadce0;
+        --accent-color: #1a73e8;
+        --accent-hover: #1967d2;
+        --shadow-color: rgba(0, 0, 0, 0.1);
+        
+        color-scheme: light dark;
+      }
+
+      /* Dark Theme - System Preference */
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg-primary: #1f2023;
+          --bg-secondary: #292a2d;
+          --bg-tertiary: #35363a;
+          --bg-input: #303134;
+          --bg-hover: rgba(255, 255, 255, 0.08);
+          --bg-active: rgba(255, 255, 255, 0.12);
+          
+          --text-primary: #e8eaed;
+          --text-secondary: #9aa0a6;
+          --text-muted: #80868b;
+          
+          --border-color: rgba(255, 255, 255, 0.1);
+          --accent-color: #8ab4f8;
+          --accent-hover: #aecbfa;
+          --shadow-color: rgba(0, 0, 0, 0.3);
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html, body {
+        height: 100%;
+        background: var(--bg-primary);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        color: var(--text-primary);
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        min-height: 100vh;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 584px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-top: -80px;
+      }
+
+      /* Logo */
+      .logo {
+        width: 72px;
+        height: 72px;
+        margin-bottom: 36px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .logo svg {
+        width: 100%;
+        height: 100%;
+      }
+
+      /* Greeting */
+      .greeting {
+        font-size: 28px;
+        font-weight: 400;
+        color: var(--text-primary);
+        margin-bottom: 32px;
+        text-align: center;
+      }
+
+      /* Search Box */
+      .search-box {
+        width: 100%;
+        position: relative;
+        margin-bottom: 32px;
+      }
+
+      .search-input-wrapper {
+        display: flex;
+        align-items: center;
+        background: var(--bg-input);
+        border: 1px solid var(--border-color);
+        border-radius: 24px;
+        padding: 0 20px;
+        height: 52px;
+        transition: all 0.2s ease;
+        box-shadow: 0 2px 8px var(--shadow-color);
+      }
+
+      .search-input-wrapper:hover {
+        background: var(--bg-tertiary);
+        border-color: var(--text-muted);
+      }
+
+      .search-input-wrapper:focus-within {
+        background: var(--bg-secondary);
+        border-color: var(--accent-color);
+        box-shadow: 0 4px 16px var(--shadow-color);
+      }
+
+      .search-icon {
+        color: var(--text-muted);
+        margin-right: 14px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+      }
+
+      .search-icon svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      .search-input {
+        flex: 1;
+        background: transparent;
+        border: none;
+        outline: none;
+        font-size: 16px;
+        color: var(--text-primary);
+        font-family: inherit;
+      }
+
+      .search-input::placeholder {
+        color: var(--text-muted);
+      }
+
+      /* Shortcuts */
+      .shortcuts {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 16px;
+        width: 100%;
+      }
+
+      .shortcut-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 96px;
+        padding: 16px 8px;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        text-decoration: none;
+        color: inherit;
+      }
+
+      .shortcut-item:hover {
+        background: var(--bg-hover);
+      }
+
+      .shortcut-item:active {
+        background: var(--bg-active);
+        transform: scale(0.98);
+      }
+
+      .shortcut-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: var(--bg-tertiary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 10px;
+        border: 1px solid var(--border-color);
+        transition: all 0.15s ease;
+      }
+
+      .shortcut-item:hover .shortcut-icon {
+        border-color: var(--accent-color);
+        box-shadow: 0 2px 8px var(--shadow-color);
+      }
+
+      .shortcut-icon svg {
+        width: 22px;
+        height: 22px;
+        color: var(--accent-color);
+      }
+
+      .shortcut-icon img {
+        width: 24px;
+        height: 24px;
+        border-radius: 4px;
+      }
+
+      .shortcut-title {
+        font-size: 12px;
+        color: var(--text-secondary);
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+      }
+
+      /* Footer */
+      .footer {
+        position: fixed;
+        bottom: 20px;
+        color: var(--text-muted);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <!-- Logo -->
+      <div class="logo">
+        <img src="icon.png" width="72" height="72" alt="Bret Browser">
+      </div>
+
+      <!-- Greeting -->
+      <h1 class="greeting" id="greeting">你好</h1>
+
+      <!-- Search Box -->
+      <div class="search-box">
+        <div class="search-input-wrapper">
+          <span class="search-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="M21 21l-4.35-4.35"/>
+            </svg>
+          </span>
+          <input 
+            type="text" 
+            class="search-input" 
+            id="searchInput"
+            placeholder="搜索或输入网址" 
+            autofocus
+          />
+        </div>
+      </div>
+
+      <!-- Shortcuts -->
+      <div class="shortcuts">
+        <a href="https://www.google.com" class="shortcut-item">
+          <div class="shortcut-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="M21 21l-4.35-4.35"/>
+            </svg>
+          </div>
+          <span class="shortcut-title">Google</span>
+        </a>
+
+        <a href="https://www.youtube.com" class="shortcut-item">
+          <div class="shortcut-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+          </div>
+          <span class="shortcut-title">YouTube</span>
+        </a>
+
+        <a href="https://github.com" class="shortcut-item">
+          <div class="shortcut-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>
+            </svg>
+          </div>
+          <span class="shortcut-title">GitHub</span>
+        </a>
+
+
+        <a href="https://www.zhihu.com" class="shortcut-item">
+          <div class="shortcut-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+              <path d="M5.721 0C2.251 0 0 2.25 0 5.719V18.28C0 21.751 2.252 24 5.721 24h12.56C21.751 24 24 21.75 24 18.281V5.72C24 2.249 21.75 0 18.281 0zm1.964 4.078c-.271.73-.272.73-.27 1.33h4.16c0-.599-.002-.6-.268-1.33zm-.726 2.657c.105.692.09 1.41-.014 2.127h4.601c-.104-.72-.12-1.436-.014-2.127zm-.53 3.458c-.357.917-.96 1.68-1.755 2.287-.795.608-1.737.998-2.734 1.133v1.172c1.142-.14 2.224-.562 3.148-1.227.925-.664 1.642-1.55 2.089-2.587.447-1.036.604-2.168.458-3.292H4.43v1.172h2.61c-.145.463-.339.907-.581 1.33v.012zm4.33-1.33h-2.64c.243-.428.437-.878.579-1.342h2.06V4.078h-4.16v1.33h2.1c.147.463.342.906.582 1.327h-2.682v3.458h4.16zm.004 2.657c-.357.918-.959 1.68-1.753 2.288-.793.608-1.736.998-2.733 1.133v1.172c1.142-.14 2.223-.562 3.147-1.227.925-.664 1.642-1.55 2.089-2.587.447-1.036.604-2.168.458-3.292h-1.208v2.513zm8.023 4.9h-1.08l-.242-.803c-.424.375-.934.647-1.495.798-.56.151-1.149.177-1.72.075-.571-.1-1.106-.326-1.564-.66-.459-.335-.828-.769-1.08-1.272-.252-.503-.38-1.06-.374-1.623.007-.562.151-1.116.42-1.612.27-.496.658-.923 1.132-1.246.474-.324 1.024-.535 1.602-.616.578-.082 1.168-.032 1.721.145.554.176 1.055.476 1.466.875v-1.42h1.215v7.359zm-1.216-3.667c.004-.522-.173-1.03-.504-1.448-.33-.417-.792-.721-1.316-.865-.523-.144-1.08-.122-1.589.065-.51.187-.942.52-1.234.953-.292.432-.432.944-.4 1.463.032.52.233 1.011.573 1.401.34.39.8.664 1.314.782.514.119 1.054.077 1.542-.12.488-.195.898-.544 1.17-.993.273-.45.42-.97.444-1.238z"/>
+            </svg>
+          </div>
+          <span class="shortcut-title">知乎</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="footer">
+      Bret Browser
+    </div>
+
+    <script>
+      // 时间问候语
+      function getGreeting() {
+        const hour = new Date().getHours();
+        if (hour >= 5 && hour < 12) {
+          return '早上好';
+        } else if (hour >= 12 && hour < 14) {
+          return '中午好';
+        } else if (hour >= 14 && hour < 18) {
+          return '下午好';
+        } else if (hour >= 18 && hour < 22) {
+          return '晚上好';
+        } else {
+          return '夜深了';
+        }
+      }
+      
+      document.getElementById('greeting').textContent = getGreeting();
+
+      // 搜索功能
+      const searchInput = document.getElementById('searchInput');
+      
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const value = searchInput.value.trim();
+          if (value) {
+            // 检测是否为 URL
+            if (value.includes('.') && !value.includes(' ')) {
+              const url = value.startsWith('http') ? value : 'https://' + value;
+              window.location.href = url;
+            } else {
+              // 使用 Google 搜索
+              window.location.href = 'https://www.google.com/search?q=' + encodeURIComponent(value);
+            }
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

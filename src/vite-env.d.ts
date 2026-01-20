@@ -1,0 +1,22 @@
+/// <reference types="vite/client" />
+
+interface Window {
+  // expose in the `electron/preload/index.ts`
+  ipcRenderer: {
+    on: (channel: string, listener: (event: any, ...args: any[]) => void) => () => void
+    off: (channel: string, ...args: any[]) => void
+    send: (channel: string, ...args: any[]) => void
+    invoke: (channel: string, ...args: any[]) => Promise<any>
+  }
+  browserAPI: {
+    updateLayout: (metrics: { sidebarWidth?: number, sidebarOpen?: boolean, headerHeight?: number }) => void
+    createTab: (url?: string) => void
+    switchTab: (id: number) => void
+    closeTab: (id: number) => void
+    windowControl: (action: 'minimize' | 'maximize' | 'close') => void
+    navigate: (id: number, url: string) => void
+    reload: (id: number) => void
+    goBack: (id: number) => void
+    goForward: (id: number) => void
+  }
+}

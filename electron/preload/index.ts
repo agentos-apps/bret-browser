@@ -1,0 +1,43 @@
+import { ipcRenderer, contextBridge } from 'electron'
+
+// --------- Expose some API to the Renderer process ---------
+contextBridge.exposeInMainWorld('ipcRenderer', {
+  on(...args: Parameters<typeof ipcRenderer.on>) {
+    const [channel, listener] = args
+    const subscription = (_event: any, ...args: any[]) => listener(_event, ...args)
+    ipcRenderer.on(channel, subscription)
+    
+    // Return a cleanup function
+    return () => {
+      ipcRenderer.removeListener(channel, subscription)
+    }
+  },
+  off(...args: Parameters<typeof ipcRenderer.off>) {
+    const [channel, ...omit] = args
+    return ipcRenderer.off(channel, ...omit)
+  },
+  send(...args: Parameters<typeof ipcRenderer.send>) {
+    const [channel, ...omit] = args
+    return ipcRenderer.send(channel, ...omit)
+  },
+  invoke(...args: Parameters<typeof ipcRenderer.invoke>) {
+    const [channel, ...omit] = args
+    return ipcRenderer.invoke(channel, ...omit)
+  },
+
+  // You can add more specific APIs here.
+})
+
+contextBridge.exposeInMainWorld('browserAPI', {
+  updateLayout: (metrics: any) => ipcRenderer.send('shell:layout:update', metrics),
+  createTab: (url?: string) => ipcRenderer.send('shell:tabs:create', url),
+  switchTab: (id: number) => ipcRenderer.send('shell:tabs:switch', { id }),
+  closeTab: (id: number) => ipcRenderer.send('shell:tabs:close', { id }),
+  windowControl: (action: string) => ipcRenderer.send(`window:${action}`),
+  
+  // Navigation
+  navigate: (id: number, url: string) => ipcRenderer.send('shell:navigate', { id, url }),
+  reload: (id: number) => ipcRenderer.send('shell:reload', { id }),
+  goBack: (id: number) => ipcRenderer.send('shell:goBack', { id }),
+  goForward: (id: number) => ipcRenderer.send('shell:goForward', { id }),
+})
