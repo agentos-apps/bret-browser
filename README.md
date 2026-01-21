@@ -139,8 +139,17 @@ The browser exposes a standardized toolbox for external AI orchestrators:
 - [x] Browser shell: tabs, omnibox, navigation
 - [x] Side panel: chat UI, per-tab session state
 - [x] Agent MVP: readDom + click/type + confirmations
-- [ ] Agent polish: reliable selectors, retries, highlights
-- [ ] Multi-Agent orchestration & Knowledge Atlas
+- [x] Phase 0 (P0): stable execution loop
+  - readPage DOM distillation: elements + tagged markdown, ID-only actions
+  - Orchestrator state machine: retries/budget/confirmation, structured ActionResult
+- [ ] Phase 1 (P1): tooling coverage and control
+  - Fill in navigation/tabs/keyboard/forms tools
+  - Event-driven execution + watchdogs with unified error semantics and timeouts
+  - Planner structured output (proposal-only, no direct tool calls)
+- [ ] Phase 2 (P2): visual aids and complex scenarios
+  - Visual assist: screenshots/coordinates/highlights, cross-frame handling
+  - Stronger recovery strategies and complex interactions
+  - Multi-agent orchestration & Knowledge workspace (Atlas style)
 
 ## Security
 

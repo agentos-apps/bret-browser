@@ -23,6 +23,7 @@ export class AgentService {
   private client: LiteAgentClient | null = null;
   private session: ChatSession | null = null;
   private currentAgent: AgentConfig;
+  private toolCallSeq = 0;
 
   constructor(agentConfig: AgentConfig) {
     this.currentAgent = agentConfig;
@@ -74,6 +75,7 @@ export class AgentService {
     content: string,
     callbacks?: ChatCallbacks
   ): Promise<void> {
+    this.toolCallSeq = 0;
     if (!this.session) {
       await this.initSession();
     }
@@ -117,11 +119,15 @@ export class AgentService {
               parsedArgs = { raw: raw.arguments };
             }
 
+            const sequence = this.toolCallSeq + 1;
+            this.toolCallSeq = sequence;
+
             callbacks?.onToolCall?.({
               id: raw.id,
               name: raw.name,
               args: parsedArgs,
-              status: 'pending'
+              status: 'pending',
+              sequence
             });
           },
           onError: (error) => {

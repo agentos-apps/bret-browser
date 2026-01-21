@@ -24,6 +24,22 @@ type ReadPageResult = {
   activeModal?: { name: string; bbox: BBox } | null
 }
 
+type ActionErrorType = 'validation' | 'execution' | 'policy'
+
+type ActionError = {
+  type: ActionErrorType
+  message: string
+  context?: Record<string, unknown>
+}
+
+type ActionResult = {
+  success: boolean
+  error?: ActionError
+  extracted_content?: string
+  attachments?: string[]
+  metadata?: Record<string, unknown>
+}
+
 export class AgentExecutor {
   constructor(private tabManager: TabManager) {}
 
@@ -35,6 +51,9 @@ export class AgentExecutor {
       (function() {
         const ID_ATTR = 'data-bret-id';
         const MAX_ELEMENTS = 300;
+        const MAX_CHARS = 6000;
+        const MAX_LABEL_LEN = 120;
+        const MAX_VALUE_LEN = 120;
 
         function toArray(list) {
           return Array.prototype.slice.call(list);
@@ -151,6 +170,57 @@ export class AgentExecutor {
           return trimmed.slice(0, maxLen - 3) + '...';
         }
 
+        function sanitizeText(value) {
+          if (!value) return '';
+          return value.replace(/\\s+/g, ' ').trim();
+        }
+
+        function isLikelySensitive(el, name) {
+          const type = (el.getAttribute('type') || '').toLowerCase();
+          if (type === 'password') return true;
+          const hint = [
+            name,
+            el.getAttribute('name') || '',
+            el.getAttribute('autocomplete') || '',
+            el.getAttribute('placeholder') || '',
+            el.getAttribute('aria-label') || ''
+          ].join(' ').toLowerCase();
+          return /(password|passcode|otp|one[- ]time|verification|code|pin|secret|token)/.test(hint);
+        }
+
+        function maskValue(value, el, name) {
+          if (!value) return '';
+          if (isLikelySensitive(el, name)) return '[REDACTED]';
+          return value;
+        }
+
+        function formatTaggedLine(item) {
+          const label = shorten(item.name || '', MAX_LABEL_LEN) || item.role || item.tagName;
+          if (item.tagName === 'input' || item.tagName === 'textarea' || item.tagName === 'select' || item.role === 'textbox') {
+            const valueText = item.value ? ' (Value: "' + shorten(item.value, MAX_VALUE_LEN) + '")' : '';
+            return '[Input: ' + label + ']' + valueText + ' (ID: ' + item.id + ')';
+          }
+          if (item.tagName === 'img') {
+            return '![' + label + '] (ID: ' + item.id + ')';
+          }
+          return '[' + label + '] (ID: ' + item.id + ')';
+        }
+
+        function pushLine(lines, state, line) {
+          if (state.charCount >= MAX_CHARS) return;
+          const next = line + '\\n';
+          if (state.charCount + next.length > MAX_CHARS) {
+            const remaining = MAX_CHARS - state.charCount;
+            if (remaining > 1) {
+              lines.push(line.slice(0, remaining - 1));
+              state.charCount = MAX_CHARS;
+            }
+            return;
+          }
+          lines.push(line);
+          state.charCount += next.length;
+        }
+
         // Cleanup existing IDs
         toArray(document.querySelectorAll('[' + ID_ATTR + ']')).forEach(function(el) {
           el.removeAttribute(ID_ATTR);
@@ -173,12 +243,13 @@ export class AgentExecutor {
           el.setAttribute(ID_ATTR, String(id));
 
           const rect = el.getBoundingClientRect();
-          const name = getAccessibleName(el);
+          const name = shorten(sanitizeText(getAccessibleName(el)), MAX_LABEL_LEN);
           const role = getRole(el);
           const tagName = el.tagName.toLowerCase();
           const value = (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)
             ? (el.value || '')
             : (el.isContentEditable ? (el.textContent || '') : '');
+          const maskedValue = shorten(maskValue(value, el, name), MAX_VALUE_LEN);
           const href = tagName === 'a' && el.getAttribute('href') ? el.getAttribute('href') : '';
           const type = tagName === 'input' && el.getAttribute('type') ? el.getAttribute('type') : '';
 
@@ -188,7 +259,7 @@ export class AgentExecutor {
             role,
             name,
             type,
-            value,
+            value: maskedValue,
             href,
             bbox: {
               x: Math.round(rect.x),
@@ -202,58 +273,47 @@ export class AgentExecutor {
         }
 
         const lines = [];
+        const contentState = { charCount: 0 };
         const title = document.title || '';
-        if (title) lines.push('# ' + title);
+        if (title) pushLine(lines, contentState, '# ' + title);
 
         const headings = toArray(document.querySelectorAll('h1, h2, h3')).map(function(el) {
           if (!(el instanceof HTMLElement)) return null;
           if (isHidden(el)) return null;
-          const text = el.textContent ? el.textContent.trim() : '';
+          const text = el.textContent ? sanitizeText(el.textContent) : '';
           if (!text) return null;
           return { tag: el.tagName.toLowerCase(), text: text };
         }).filter(Boolean);
 
         if (headings.length) {
-          lines.push('');
-          lines.push('## Headings');
+          pushLine(lines, contentState, '');
+          pushLine(lines, contentState, '## Headings');
           headings.forEach(function(heading) {
             if (!heading) return;
             const prefix = heading.tag === 'h1' ? '-' : heading.tag === 'h2' ? '-' : '-';
-            lines.push(prefix + ' ' + heading.text);
+            pushLine(lines, contentState, prefix + ' ' + heading.text);
           });
         }
 
         const rawText = document.body && document.body.innerText ? document.body.innerText : '';
         const normalizedText = rawText.replace(/\\n{3,}/g, '\\n\\n').trim();
-        const textSnippet = normalizedText.slice(0, 1200);
+        const textSnippet = normalizedText.slice(0, 1600);
 
         if (textSnippet) {
-          lines.push('');
-          lines.push('## Page Text (excerpt)');
-          lines.push(textSnippet);
+          pushLine(lines, contentState, '');
+          pushLine(lines, contentState, '## Page Text (excerpt)');
+          textSnippet.split('\\n').forEach(function(line) {
+            pushLine(lines, contentState, line);
+          });
         }
 
-        lines.push('');
-        lines.push('## Interactive Elements');
+        pushLine(lines, contentState, '');
+        pushLine(lines, contentState, '## Tagged Elements');
         if (!elements.length) {
-          lines.push('- (none found)');
+          pushLine(lines, contentState, '- (none found)');
         } else {
           elements.forEach(function(item) {
-            let label = item.name;
-            if (!label) {
-              if (item.role === 'textbox') label = 'Input';
-              else if (item.role) label = item.role;
-              else label = item.tagName;
-            }
-            const meta = [];
-            if (item.role && item.role !== item.tagName) meta.push('role=' + item.role);
-            if (item.type) meta.push('type=' + item.type);
-            if (item.value) meta.push('value="' + shorten(item.value, 80) + '"');
-            if (item.href) meta.push('href=' + shorten(item.href, 80));
-            meta.push('pos=' + item.bbox.x + ',' + item.bbox.y);
-            let line = '- [' + label + '] (ID: ' + item.id + ')';
-            if (meta.length) line += ' ' + meta.join(' ');
-            lines.push(line);
+            pushLine(lines, contentState, '- ' + formatTaggedLine(item));
           });
         }
 
@@ -275,7 +335,7 @@ export class AgentExecutor {
         return {
           url: location.href,
           title: document.title || '',
-          content: lines.join('\\n'),
+          content: lines.join('\\n').trim(),
           elements: elements,
           pageRevision: Date.now(),
           activeModal: activeModal
@@ -293,16 +353,19 @@ export class AgentExecutor {
     }
   }
 
-  async executeAction(action: { type: 'click' | 'input'; id?: number; selector?: string; value?: string }): Promise<{ success: boolean; error?: string }> {
+  async executeAction(action: { type: 'click' | 'input'; id?: number; selector?: string; value?: string }): Promise<ActionResult> {
     const tab = this.tabManager.getActiveTab()
-    if (!tab) return { success: false, error: 'No active tab' }
-    if (!action.id && !action.selector) {
-      return { success: false, error: 'Action requires id or selector' }
+    if (!tab) return { success: false, error: { type: 'execution', message: 'No active tab' } }
+    if (action.selector) {
+      return { success: false, error: { type: 'policy', message: 'Selector-based actions are not allowed' } }
+    }
+    if (!action.id) {
+      return { success: false, error: { type: 'validation', message: 'Action requires id' } }
     }
 
     try {
       if (action.type === 'click') {
-        const selector = action.id ? `[data-bret-id="${action.id}"]` : action.selector
+        const selector = `[data-bret-id="${action.id}"]`
         const script = `
           (function() {
             const el = document.querySelector(${JSON.stringify(selector)});
@@ -327,8 +390,10 @@ export class AgentExecutor {
         `
         await tab.view.webContents.executeJavaScript(script)
       } else if (action.type === 'input') {
-        if (action.value === undefined) return { success: false, error: 'Value required for input action' }
-        const selector = action.id ? `[data-bret-id="${action.id}"]` : action.selector
+        if (action.value === undefined) {
+          return { success: false, error: { type: 'validation', message: 'Value required for input action' } }
+        }
+        const selector = `[data-bret-id="${action.id}"]`
         const script = `
           (function() {
             const el = document.querySelector(${JSON.stringify(selector)});
@@ -341,9 +406,28 @@ export class AgentExecutor {
             }
             const value = ${JSON.stringify(action.value)};
             const tag = el.tagName ? el.tagName.toLowerCase() : '';
+            function setNativeValue(target, nextValue) {
+              if (!target) return;
+              const proto = Object.getPrototypeOf(target);
+              const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+              if (desc && typeof desc.set === 'function') {
+                desc.set.call(target, nextValue);
+              } else {
+                target.value = nextValue;
+              }
+            }
             if (el.isContentEditable) {
               el.textContent = value;
-            } else if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+            } else if (tag === 'input') {
+              setNativeValue(el, value);
+            } else if (tag === 'textarea') {
+              const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+              if (setter && typeof setter.set === 'function') {
+                setter.set.call(el, value);
+              } else {
+                el.value = value;
+              }
+            } else if (tag === 'select') {
               el.value = value;
             } else {
               el.textContent = value;
@@ -358,13 +442,33 @@ export class AgentExecutor {
         `
         await tab.view.webContents.executeJavaScript(script)
       } else {
-        return { success: false, error: `Unknown action type: ${(action as any).type}` }
+        return { success: false, error: { type: 'validation', message: `Unknown action type: ${(action as any).type}` } }
       }
       
-      return { success: true }
+      return {
+        success: true,
+        metadata: {
+          action: {
+            type: action.type,
+            id: action.id
+          }
+        }
+      }
     } catch (error: any) {
       console.error('Agent Execution Error:', error)
-      return { success: false, error: error.message || 'Unknown execution error' }
+      return {
+        success: false,
+        error: {
+          type: 'execution',
+          message: error.message || 'Unknown execution error',
+          context: {
+            action: {
+              type: action.type,
+              id: action.id
+            }
+          }
+        }
+      }
     }
   }
 }

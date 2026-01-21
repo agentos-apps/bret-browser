@@ -39,6 +39,12 @@ interface Window {
       pageRevision: number;
       activeModal?: { name: string; bbox: { x: number; y: number; width: number; height: number } } | null;
     } | null>
-    executeAction: (action: { type: 'click' | 'input'; id?: number; selector?: string; value?: string }) => Promise<{ success: boolean; error?: string }>
+    executeAction: (action: { type: 'click' | 'input'; id: number; value?: string }) => Promise<{
+      success: boolean;
+      error?: { type: 'validation' | 'execution' | 'policy' | 'budget' | 'unknown'; message: string; context?: Record<string, unknown> };
+      extracted_content?: string;
+      attachments?: string[];
+      metadata?: Record<string, unknown>;
+    }>
   }
 }

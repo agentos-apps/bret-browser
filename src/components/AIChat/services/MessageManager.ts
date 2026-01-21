@@ -25,6 +25,7 @@ export class MessageManager {
       content: messageData.content || '',
       agentName: messageData.agentName,
       status: messageData.status || 'sent',
+      toolCalls: messageData.toolCalls || [],
     };
 
     this.messages.push(message);

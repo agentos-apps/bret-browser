@@ -23,6 +23,58 @@ export type MessageRole = 'user' | 'assistant' | 'system';
 
 export type MessageStatus = 'sending' | 'sent' | 'error' | 'streaming';
 
+export type ToolCallName = 'readPage' | 'clickElement' | 'inputElement';
+
+export type ToolCallStatus = 'pending' | 'approved' | 'rejected' | 'executing' | 'executed' | 'failed';
+
+export interface ActionError {
+  type: 'validation' | 'execution' | 'policy' | 'budget' | 'unknown';
+  message: string;
+  context?: Record<string, unknown>;
+}
+
+export interface ActionResult {
+  success: boolean;
+  error?: ActionError;
+  extracted_content?: string;
+  attachments?: string[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface ReadPageResult {
+  url: string;
+  title: string;
+  content: string;
+  elements: Array<{
+    id: number;
+    tagName: string;
+    role: string;
+    name: string;
+    type?: string;
+    value?: string;
+    href?: string;
+    bbox: { x: number; y: number; width: number; height: number };
+    visible: boolean;
+    enabled: boolean;
+  }>;
+  pageRevision: number;
+  activeModal?: { name: string; bbox: { x: number; y: number; width: number; height: number } } | null;
+}
+
+export interface AgentAPI {
+  readPage: () => Promise<ReadPageResult | null>;
+  executeAction: (action: { type: 'click' | 'input'; id: number; value?: string }) => Promise<ActionResult>;
+}
+
+export interface ToolCall {
+  id: string;
+  name: ToolCallName;
+  args: any;
+  status: ToolCallStatus;
+  result?: string;
+  sequence?: number;
+}
+
 export interface Message {
   /** 消息唯一 ID */
   id: string;
@@ -39,13 +91,7 @@ export interface Message {
   /** 错误信息 */
   error?: string;
   /** Agent 工具调用请求 */
-  toolCall?: {
-    id: string;
-    name: 'readPage' | 'clickElement' | 'inputElement';
-    args: any;
-    status: 'pending' | 'approved' | 'rejected' | 'executed' | 'failed';
-    result?: string;
-  };
+  toolCalls?: ToolCall[];
 }
 
 // ============ 事件类型 ============

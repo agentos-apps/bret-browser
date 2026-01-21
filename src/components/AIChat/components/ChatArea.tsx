@@ -4,7 +4,7 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { marked } from 'marked';
-import type { Message } from '../types';
+import type { Message, ToolCall } from '../types';
 import { EventType } from '../types';
 import type { EventBus } from '../utils/EventBus';
 import logoImg from '../../../assets/images/logo.png';
@@ -101,66 +101,95 @@ function renderMarkdown(content: string, role: string): string {
   return content.replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// Tool Call Bubble Component
-const ToolCallBubble: React.FC<{ message: Message; eventBus: EventBus }> = ({ message, eventBus }) => {
-  if (!message.toolCall) return null;
+function formatToolCallLabel(toolCall: ToolCall): string {
+  const name = toolCall.name || 'tool';
+  const args = toolCall.args || {};
+  if (name === 'clickElement') {
+    const id = args.id ?? '?';
+    return `${name} id=${id}`;
+  }
+  if (name === 'inputElement') {
+    const id = args.id ?? '?';
+    const value = args.value;
+    const length = value === undefined || value === null ? 0 : String(value).length;
+    const valueInfo = length ? ` value(${length} chars)` : '';
+    return `${name} id=${id}${valueInfo}`;
+  }
+  return name;
+}
 
-  const { name, args, status, result } = message.toolCall;
-  const isPending = status === 'pending';
+function getStatusLabel(status: ToolCall['status']): string {
+  if (status === 'executed') return 'Done';
+  if (status === 'failed') return 'Error';
+  if (status === 'rejected') return 'Rejected';
+  if (status === 'executing') return 'Running';
+  if (status === 'approved') return 'Approved';
+  return 'Pending';
+}
 
-  const handleConfirm = () => {
-    eventBus.emit(EventType.TOOL_CONFIRM, { messageId: message.id, toolCall: message.toolCall });
-  };
+function getStatusColor(status: ToolCall['status']): string {
+  if (status === 'executed') return '#2e7d32';
+  if (status === 'failed') return '#d32f2f';
+  if (status === 'rejected') return '#6d4c41';
+  if (status === 'executing') return '#666';
+  return '#666';
+}
 
-  const handleReject = () => {
-    eventBus.emit(EventType.TOOL_REJECT, { messageId: message.id, toolCall: message.toolCall });
-  };
+// Tool Call List Component
+const ToolCallList: React.FC<{ message: Message; eventBus: EventBus }> = ({ message, eventBus }) => {
+  const toolCalls = message.toolCalls || [];
+  if (!toolCalls.length) return null;
 
   return (
-    <div className="lk-tool-call-card" style={{ 
-      border: '1px solid #e0e0e0', 
-      borderRadius: '8px', 
-      padding: '12px', 
-      marginTop: '8px',
-      background: '#f9f9f9',
-      fontSize: '13px'
-    }}>
-      <div style={{ fontWeight: 600, marginBottom: '4px', color: '#333' }}>
-        Agent Request: {name}
-      </div>
-      
-      {isPending && (
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button 
-            onClick={handleConfirm}
-            style={{ 
-              background: '#2e7d32', color: 'white', border: 'none', 
-              borderRadius: '4px', padding: '4px 12px', cursor: 'pointer' 
-            }}
-          >
-            Allow
-          </button>
-          <button 
-            onClick={handleReject}
-            style={{ 
-              background: '#d32f2f', color: 'white', border: 'none', 
-              borderRadius: '4px', padding: '4px 12px', cursor: 'pointer' 
-            }}
-          >
-            Deny
-          </button>
-        </div>
-      )}
-      
-      {!isPending && (
-        <div style={{ 
-          color: status === 'executed' ? '#2e7d32' : '#d32f2f',
-          fontStyle: 'italic'
-        }}>
-          {status === 'executed' ? 'Executed' : status === 'rejected' ? 'Rejected' : status}
-          {result && <div style={{ marginTop: '4px', color: '#666' }}>Result: {result}</div>}
-        </div>
-      )}
+    <div className="lk-tool-call-list" style={{ marginTop: '8px', fontSize: '12px', color: '#333' }}>
+      {toolCalls.map((toolCall, index) => {
+        const isPending = toolCall.status === 'pending';
+        const isExecuting = toolCall.status === 'executing';
+        const labelIndex = toolCall.sequence ?? index + 1;
+
+        const handleConfirm = () => {
+          eventBus.emit(EventType.TOOL_CONFIRM, { messageId: message.id, toolCallIndex: index });
+        };
+
+        const handleReject = () => {
+          eventBus.emit(EventType.TOOL_REJECT, { messageId: message.id, toolCallIndex: index });
+        };
+
+        return (
+          <div key={`${toolCall.id || 'tool'}-${index}`} style={{ borderTop: index ? '1px solid #eee' : 'none', padding: '6px 0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ color: '#999', marginRight: '6px' }}>{labelIndex}.</span>
+                <span>{formatToolCallLabel(toolCall)}</span>
+              </div>
+              {isPending && (
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button
+                    onClick={handleConfirm}
+                    style={{ border: '1px solid #d0d0d0', background: '#fff', borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}
+                  >
+                    Allow
+                  </button>
+                  <button
+                    onClick={handleReject}
+                    style={{ border: '1px solid #d0d0d0', background: '#fff', borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}
+                  >
+                    Deny
+                  </button>
+                </div>
+              )}
+              {!isPending && (
+                <span style={{ color: getStatusColor(toolCall.status), fontSize: '12px' }}>
+                  {isExecuting ? 'Running' : getStatusLabel(toolCall.status)}
+                </span>
+              )}
+            </div>
+            {toolCall.result && !isPending && !isExecuting && (
+              <div style={{ marginTop: '4px', color: '#666' }}>{toolCall.result}</div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 };
@@ -258,7 +287,9 @@ const MessageBubble: React.FC<{ message: Message; eventBus: EventBus }> = ({ mes
       {/* 消息内容 */}
       <div className="lk-message-content" ref={contentRef}>
         <div className={`lk-message-bubble lk-message-bubble-${message.role}`}>
-          {message.toolCall && <ToolCallBubble message={message} eventBus={eventBus} />}
+          {message.toolCalls && message.toolCalls.length > 0 && (
+            <ToolCallList message={message} eventBus={eventBus} />
+          )}
           {trimmedContent && (
             <div 
               className="lk-message-text"

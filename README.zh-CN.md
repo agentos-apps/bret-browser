@@ -139,8 +139,17 @@ bret-browser/
 - [x] 浏览器外壳：标签页、地址栏、导航
 - [x] 侧边面板：聊天 UI、按标签页的会话状态
 - [x] 代理 MVP：读取 DOM + 点击/输入 + 确认机制
-- [ ] 代理优化：可靠选择器、重试、高亮显示
-- [ ] 多代理编排 & 知识图谱
+- [x] Phase 0（P0）：稳定执行闭环
+  - readPage DOM 蒸馏：elements + tagged markdown，ID-only 交互
+  - Orchestrator 状态机：重试/预算/确认，ActionResult 结构化
+- [ ] Phase 1（P1）：工具补齐与控制增强
+  - 导航/标签/键盘/表单等工具补齐
+  - 事件驱动执行 + watchdog 统一错误语义与超时
+  - Planner 结构化输出（仅提议，不直接调用）
+- [ ] Phase 2（P2）：可视化与复杂场景
+  - 视觉辅助：截图/坐标/高亮，跨 frame 处理
+  - 更强恢复策略与复杂交互
+  - 多代理编排 & 知识工作区（Atlas 风格）
 
 ## 安全性
 
