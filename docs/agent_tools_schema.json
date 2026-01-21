@@ -3,12 +3,12 @@
   "info": {
     "title": "Browser Control Tools",
     "description": "Tools for the Agent to interact with the active browser page.",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "functions": [
     {
       "name": "readPage",
-      "description": "Read the text content and metadata of the current active page. Use this to understand the page context before performing actions.",
+      "description": "Read the current page and return tagged content plus interactive elements with IDs. Always call this before actions.",
       "parameters": [
         {
           "name": "args",
@@ -23,13 +23,13 @@
     },
     {
       "name": "clickElement",
-      "description": "Click an interactive element on the page identified by a CSS selector.",
+      "description": "Click an interactive element by ID from readPage.",
       "parameters": [
         {
-          "name": "selector",
-          "description": "The unique CSS selector of the element to click.",
+          "name": "id",
+          "description": "The numeric ID assigned by readPage.",
           "schema": {
-            "type": "string"
+            "type": "number"
           },
           "required": true
         }
@@ -37,13 +37,13 @@
     },
     {
       "name": "inputElement",
-      "description": "Type text into an input field identified by a CSS selector.",
+      "description": "Type text into an input field by ID from readPage.",
       "parameters": [
         {
-          "name": "selector",
-          "description": "The unique CSS selector of the input field.",
+          "name": "id",
+          "description": "The numeric ID assigned by readPage.",
           "schema": {
-            "type": "string"
+            "type": "number"
           },
           "required": true
         },
@@ -52,6 +52,139 @@
           "description": "The text value to input.",
           "schema": {
             "type": "string"
+          },
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "scrollBy",
+      "description": "Scroll the page by a relative offset.",
+      "parameters": [
+        {
+          "name": "x",
+          "description": "Horizontal delta in pixels.",
+          "schema": {
+            "type": "number"
+          },
+          "required": false
+        },
+        {
+          "name": "y",
+          "description": "Vertical delta in pixels (positive scrolls down).",
+          "schema": {
+            "type": "number"
+          },
+          "required": true
+        },
+        {
+          "name": "behavior",
+          "description": "Scroll behavior.",
+          "schema": {
+            "type": "string",
+            "enum": ["auto", "smooth"]
+          },
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "scrollIntoView",
+      "description": "Scroll until the target element is in view.",
+      "parameters": [
+        {
+          "name": "id",
+          "description": "The numeric ID assigned by readPage.",
+          "schema": {
+            "type": "number"
+          },
+          "required": true
+        },
+        {
+          "name": "align",
+          "description": "Where to align the element in the viewport.",
+          "schema": {
+            "type": "string",
+            "enum": ["center", "top", "bottom"]
+          },
+          "required": false
+        },
+        {
+          "name": "behavior",
+          "description": "Scroll behavior.",
+          "schema": {
+            "type": "string",
+            "enum": ["auto", "smooth"]
+          },
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "waitFor",
+      "description": "Wait for a fixed amount of time to allow UI updates.",
+      "parameters": [
+        {
+          "name": "ms",
+          "description": "Time to wait in milliseconds.",
+          "schema": {
+            "type": "number"
+          },
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "hoverElement",
+      "description": "Hover over an element by ID.",
+      "parameters": [
+        {
+          "name": "id",
+          "description": "The numeric ID assigned by readPage.",
+          "schema": {
+            "type": "number"
+          },
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "focusElement",
+      "description": "Focus an element by ID.",
+      "parameters": [
+        {
+          "name": "id",
+          "description": "The numeric ID assigned by readPage.",
+          "schema": {
+            "type": "number"
+          },
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "blurElement",
+      "description": "Blur an element by ID.",
+      "parameters": [
+        {
+          "name": "id",
+          "description": "The numeric ID assigned by readPage.",
+          "schema": {
+            "type": "number"
+          },
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "readElement",
+      "description": "Read a single element's details by ID for confirmation or disambiguation.",
+      "parameters": [
+        {
+          "name": "id",
+          "description": "The numeric ID assigned by readPage.",
+          "schema": {
+            "type": "number"
           },
           "required": true
         }

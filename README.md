@@ -138,7 +138,7 @@ The browser exposes a standardized toolbox for external AI orchestrators:
 
 - [x] Browser shell: tabs, omnibox, navigation
 - [x] Side panel: chat UI, per-tab session state
-- [ ] Agent MVP: readDom + click/type + confirmations
+- [x] Agent MVP: readDom + click/type + confirmations
 - [ ] Agent polish: reliable selectors, retries, highlights
 - [ ] Multi-Agent orchestration & Knowledge Atlas
 

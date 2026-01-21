@@ -20,7 +20,25 @@ interface Window {
     goForward: (id: number) => void
   }
   agentAPI: {
-    readPage: () => Promise<{ url: string; title: string; content: string } | null>
-    executeAction: (action: { type: 'click' | 'input'; selector: string; value?: string }) => Promise<{ success: boolean; error?: string }>
+    readPage: () => Promise<{
+      url: string;
+      title: string;
+      content: string;
+      elements: Array<{
+        id: number;
+        tagName: string;
+        role: string;
+        name: string;
+        type?: string;
+        value?: string;
+        href?: string;
+        bbox: { x: number; y: number; width: number; height: number };
+        visible: boolean;
+        enabled: boolean;
+      }>;
+      pageRevision: number;
+      activeModal?: { name: string; bbox: { x: number; y: number; width: number; height: number } } | null;
+    } | null>
+    executeAction: (action: { type: 'click' | 'input'; id?: number; selector?: string; value?: string }) => Promise<{ success: boolean; error?: string }>
   }
 }

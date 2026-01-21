@@ -176,6 +176,7 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
         const actionType = name === 'clickElement' ? 'click' : 'input';
         const actionArgs = { 
           type: actionType, 
+          id: args.id,
           selector: args.selector, 
           value: args.value 
         } as any;

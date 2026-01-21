@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
   "appId": "com.litevar.bret-browser",
-  "productName": "Bret Browser",
+  "productName": "Bret 浏览器",
   "asar": true,
   "directories": {
     "output": "release/${version}"
@@ -11,6 +11,7 @@
     "dist"
   ],
   "mac": {
+    "icon": "build/icon.icns",
     "artifactName": "${productName}_${version}.${ext}",
     "target": [
       "dmg",

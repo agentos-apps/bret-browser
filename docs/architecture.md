@@ -84,10 +84,38 @@ AI Action (External Control):
 - `dom.read(selector?)` -> returns markdown/text
 - `page.screenshot()`
 
+## Browser-Use Inspired Additions
+These additions are based on patterns proven in browser-use and should be adopted in Bret Browser.
+
+### Agent Runtime and Tool Contracts
+- Standardize tool outputs with an `ActionResult` shape (success, error, extracted_content, attachments).
+- Use a fixed loop: read -> plan -> act -> verify -> respond.
+- Enforce action budgets and retry limits per user request.
+- Keep a structured `AgentHistory` for debugging and replay.
+
+### Event-Driven Action Layer
+- Model each browser action as a typed event (navigate, click, type, scroll, screenshot).
+- Route events through a small set of watchdogs (security, downloads, crash, action).
+- Return structured results to the orchestrator with consistent error semantics.
+
+### DOM Distillation Pipeline
+- Build a DOM + accessibility tree snapshot and serialize it into a compact, interactive map.
+- Assign ephemeral numeric IDs to interactive elements and return:
+  - tagged markdown
+  - `elements[]` array with role/name/value/bbox/visible/enabled
+  - `page_revision` to invalidate stale IDs
+- Filter elements with paint-order and bounding-box rules to reduce noise.
+
+### Tool Schema and Validation
+- Keep the tool schema in sync with runtime (see `agent_tools_schema.json`).
+- Validate incoming tool calls against a strict schema.
+- Only allow ID-based operations; no selector guessing.
+
 ## Data Models (Draft)
 - **Tab:** `id`, `webContentsView`, `metadata` (title, url, icon).
 - **LayoutState:** `bounds` { x, y, width, height }, `sidebarWidth`, `toolbarHeight`.
 - **AgentCommand:** `id`, `action`, `params`.
+- **ActionResult (recommended):** `success`, `error`, `extracted_content`, `attachments`, `metadata`.
 
 ## Security and Privacy
 - `contextIsolation: true`, `nodeIntegration: false` for BrowserViews.
@@ -99,9 +127,11 @@ AI Action (External Control):
 1) Browser shell: tabs, omnibox, navigation, basic history.
 2) Side panel: chat UI, per-tab session state.
 3) Agent MVP: readDom + click/type + confirmations.
-4) Agent polish: reliable selectors, retries, highlights, screenshots.
+4) Agent polish: ID-based DOM distillation, retries, highlights, screenshots.
+5) Event-driven action layer with watchdogs and consistent ActionResult output.
+6) Optional telemetry and tracing.
 
 ## Open Questions
-- LLM provider and authentication strategy.
+- LLM provider and authentication strategy (recommend ChatBrowserUse for browser automation).
 - Where to persist history and agent sessions.
 - Multi-window support timing.
