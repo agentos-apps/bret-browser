@@ -14,8 +14,7 @@ export const BrowserLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
-  
-  const headerHeight = 78; // Fixed for now based on Header component
+  const [headerHeight, setHeaderHeight] = useState(78);
 
   // Debounce layout updates to main process
   const updateLayout = useCallback(() => {
@@ -69,7 +68,10 @@ export const BrowserLayout: React.FC = () => {
       <Header 
         tabs={tabs}
         activeTabId={activeTabId}
-        onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} 
+        onHeightChange={setHeaderHeight}
+        onToggleSidebar={() => {
+          setIsSidebarOpen((prev) => !prev);
+        }} 
       />
 
       {/* Main Body */}
@@ -85,7 +87,6 @@ export const BrowserLayout: React.FC = () => {
           width={sidebarWidth} 
           isOpen={isSidebarOpen} 
           onResize={setSidebarWidth}
-          activeTabId={activeTabId}
         />
       </div>
     </div>

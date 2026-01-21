@@ -23,12 +23,20 @@ export type MessageRole = 'user' | 'assistant' | 'system';
 
 export type MessageStatus = 'sending' | 'sent' | 'error' | 'streaming';
 
-export type ToolCallName = 'readPage' | 'clickElement' | 'inputElement';
+export type ToolCallName =
+  | 'readPage'
+  | 'elementAction'
+  | 'navigate'
+  | 'tabsManage'
+  | 'keyboard'
+  | 'pageAction'
+  | 'clickElement'
+  | 'inputElement';
 
 export type ToolCallStatus = 'pending' | 'approved' | 'rejected' | 'executing' | 'executed' | 'failed';
 
 export interface ActionError {
-  type: 'validation' | 'execution' | 'policy' | 'budget' | 'unknown';
+  type: 'validation' | 'execution' | 'policy' | 'budget' | 'timeout' | 'unknown';
   message: string;
   context?: Record<string, unknown>;
 }
@@ -64,6 +72,7 @@ export interface ReadPageResult {
 export interface AgentAPI {
   readPage: () => Promise<ReadPageResult | null>;
   executeAction: (action: { type: 'click' | 'input'; id: number; value?: string }) => Promise<ActionResult>;
+  executeTool: (toolCall: { name: ToolCallName; args?: any }) => Promise<ActionResult>;
 }
 
 export interface ToolCall {

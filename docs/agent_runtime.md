@@ -56,6 +56,14 @@ AgentHistoryItem {
 }
 ```
 
+## Tool Inventory (P1)
+- `readPage()` for DOM distillation and tagged content.
+- `elementAction({ action, id, value?, label?, clear?, align? })` for click/input/select/focus/blur/hover/scrollIntoView.
+- `navigate({ action: to|back|forward|refresh, url?, newTab? })` for navigation.
+- `tabsManage({ action: list|new|close|switch, id?, url? })` for tab control.
+- `keyboard({ action: press|type|shortcut, key?, text?, modifiers? })` for key input.
+- `pageAction({ action: scroll|wait, direction?, amount?, x?, y?, ms? })` for scroll and waits.
+
 ## Prompt Assembly Notes
 - Use a fixed system prompt that enforces ID-only actions.
 - Provide a compact state message that includes:

@@ -8,32 +8,30 @@ This document proposes an event-driven action layer inspired by browser-use. Eac
 - Each event returns a structured ActionResult.
 
 ## Core Events
-- NavigateToUrlEvent { url, newTab, waitUntil }
-- ClickElementEvent { id, button }
-- TypeTextEvent { id, text, clear }
-- ScrollEvent { direction, amount }
-- ScrollIntoViewEvent { id, align }
-- ScreenshotEvent { fullPage, clip }
-- WaitEvent { ms }
+- NavigateEvent { action: to|back|forward|refresh, url?, newTab? }
+- ElementActionEvent { action: click|input|select|focus|blur|hover|scrollIntoView, id, value?, label?, clear?, align? }
+- TabsEvent { action: list|new|close|switch, id?, url? }
+- KeyboardEvent { action: press|type|shortcut, key?, text?, modifiers? }
+- PageActionEvent { action: scroll|wait, direction?, amount?, x?, y?, ms? }
 
 ## Watchdogs
 ### DefaultActionWatchdog
-- Executes click, type, scroll, and wait via webContents.
-- Performs basic safety checks (file inputs, print dialogs).
+- Executes element actions, navigation, keyboard, tab, and page events via webContents/TabManager.
+- Centralizes timeouts and returns structured ActionResult.
 
 ### SecurityWatchdog
-- Enforces allowed_domains and prohibited_domains.
+- Enforces allowed and blocked domains.
 - Blocks IP navigation when configured.
 
 ### DownloadsWatchdog
-- Tracks download paths and file metadata.
-- Emits ActionResult attachments for downloaded files.
+- (Optional) Tracks download paths and file metadata.
+- Emits ActionResult attachments for downloaded files when wired.
 
 ### CrashWatchdog
-- Detects renderer crashes and returns error results.
+- Detects missing/crashed webContents before executing events.
 
 ### PopupsWatchdog
-- Closes or redirects unwanted popups to keep control on the main tab.
+- (Optional) Closes or redirects unwanted popups to keep control on the main tab.
 
 ## Error Semantics
 - Validation errors return ActionResult.error with type "validation".
@@ -41,5 +39,5 @@ This document proposes an event-driven action layer inspired by browser-use. Eac
 - All errors should include context to help the orchestrator decide retries.
 
 ## Timeout Strategy
-- Each event type has a default timeout (e.g., click=15s, type=60s).
-- Timeouts are configurable via environment variables.
+- Each event type has a default timeout (element=15s, input=60s, navigate=30s).
+- Page wait uses ms as its timeout floor.

@@ -215,3 +215,7 @@ ipcMain.handle('agent:read-page', async () => {
 ipcMain.handle('agent:action', async (_, action) => {
   return await agentExecutor?.executeAction(action)
 })
+
+ipcMain.handle('agent:tool', async (_, toolCall) => {
+  return await agentExecutor?.executeTool(toolCall)
+})

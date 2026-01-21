@@ -45,4 +45,5 @@ contextBridge.exposeInMainWorld('browserAPI', {
 contextBridge.exposeInMainWorld('agentAPI', {
   readPage: () => ipcRenderer.invoke('agent:read-page'),
   executeAction: (action: any) => ipcRenderer.invoke('agent:action', action),
+  executeTool: (toolCall: any) => ipcRenderer.invoke('agent:tool', toolCall),
 })

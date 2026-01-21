@@ -171,6 +171,24 @@ export class TabManager {
     return this.tabs.get(this.activeTabId)
   }
 
+  getActiveTabId(): number | null {
+    return this.activeTabId
+  }
+
+  getTab(id: number): Tab | undefined {
+    return this.tabs.get(id)
+  }
+
+  listTabs(): Array<{ id: number; title: string; url: string; favicon?: string; active: boolean }> {
+    return Array.from(this.tabs.values()).map((tab) => ({
+      id: tab.id,
+      title: tab.title,
+      url: tab.url,
+      favicon: tab.favicon,
+      active: tab.id === this.activeTabId,
+    }))
+  }
+
   // Navigation Methods
   loadURL(id: number, url: string) {
     const tab = this.tabs.get(id)

@@ -1,4 +1,18 @@
 import { TabManager } from './TabManager'
+import type { WebContents } from 'electron'
+import {
+  AgentEventBus,
+  CrashWatchdog,
+  DefaultActionWatchdog,
+  SecurityWatchdog,
+  type ActionErrorType,
+  type ActionResult,
+  type ElementAction,
+  type NavigateAction,
+  type TabsAction,
+  type KeyboardAction,
+  type PageAction,
+} from './AgentEventBus'
 
 type BBox = { x: number; y: number; width: number; height: number }
 
@@ -24,36 +38,38 @@ type ReadPageResult = {
   activeModal?: { name: string; bbox: BBox } | null
 }
 
-type ActionErrorType = 'validation' | 'execution' | 'policy'
-
-type ActionError = {
-  type: ActionErrorType
-  message: string
-  context?: Record<string, unknown>
-}
-
-type ActionResult = {
-  success: boolean
-  error?: ActionError
-  extracted_content?: string
-  attachments?: string[]
-  metadata?: Record<string, unknown>
-}
-
 export class AgentExecutor {
-  constructor(private tabManager: TabManager) {}
+  private eventBus: AgentEventBus
+
+  constructor(private tabManager: TabManager) {
+    this.eventBus = new AgentEventBus(
+      { tabManager },
+      [new CrashWatchdog(), new SecurityWatchdog(), new DefaultActionWatchdog()]
+    )
+  }
 
   async readPage(): Promise<ReadPageResult | null> {
     const tab = this.tabManager.getActiveTab()
     if (!tab) return null
+    const webContents = tab.view.webContents
 
-    const result = await tab.view.webContents.executeJavaScript(`
-      (function() {
-        const ID_ATTR = 'data-bret-id';
-        const MAX_ELEMENTS = 300;
-        const MAX_CHARS = 6000;
-        const MAX_LABEL_LEN = 120;
-        const MAX_VALUE_LEN = 120;
+    if (webContents.isDestroyed() || webContents.isCrashed()) {
+      return null
+    }
+
+    if (webContents.isLoading()) {
+      await this.waitForDomReady(webContents, 8000)
+    }
+
+    try {
+      const result = await this.withTimeout(
+        webContents.executeJavaScript(`
+          (function() {
+            const ID_ATTR = 'data-bret-id';
+            const MAX_ELEMENTS = 300;
+            const MAX_CHARS = 6000;
+            const MAX_LABEL_LEN = 120;
+            const MAX_VALUE_LEN = 120;
 
         function toArray(list) {
           return Array.prototype.slice.call(list);
@@ -332,30 +348,35 @@ export class AgentExecutor {
           };
         }
 
-        return {
-          url: location.href,
-          title: document.title || '',
-          content: lines.join('\\n').trim(),
-          elements: elements,
-          pageRevision: Date.now(),
-          activeModal: activeModal
-        };
-      })();
-    `)
+            return {
+              url: location.href,
+              title: document.title || '',
+              content: lines.join('\\n').trim(),
+              elements: elements,
+              pageRevision: Date.now(),
+              activeModal: activeModal
+            };
+          })();
+        `),
+        15000,
+        'readPage timed out'
+      )
 
-    return {
-      url: result.url || tab.url,
-      title: result.title || tab.title,
-      content: result.content,
-      elements: result.elements,
-      pageRevision: result.pageRevision,
-      activeModal: result.activeModal ?? null
+      return {
+        url: result.url || tab.url,
+        title: result.title || tab.title,
+        content: result.content,
+        elements: result.elements,
+        pageRevision: result.pageRevision,
+        activeModal: result.activeModal ?? null
+      }
+    } catch (error) {
+      console.error('readPage failed:', error)
+      return null
     }
   }
 
   async executeAction(action: { type: 'click' | 'input'; id?: number; selector?: string; value?: string }): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
-    if (!tab) return { success: false, error: { type: 'execution', message: 'No active tab' } }
     if (action.selector) {
       return { success: false, error: { type: 'policy', message: 'Selector-based actions are not allowed' } }
     }
@@ -363,112 +384,216 @@ export class AgentExecutor {
       return { success: false, error: { type: 'validation', message: 'Action requires id' } }
     }
 
+    return this.eventBus.dispatch({
+      type: 'element',
+      payload: {
+        action: action.type,
+        id: action.id,
+        value: action.value,
+      },
+    })
+  }
+
+  async executeTool(toolCall: { name: string; args?: any }): Promise<ActionResult> {
+    if (!toolCall?.name) {
+      return this.error('validation', 'Tool name is required')
+    }
+
+    const args = toolCall.args || {}
+
+    if (toolCall.name === 'elementAction') {
+      return this.dispatchElementAction(args)
+    }
+    if (toolCall.name === 'navigate') {
+      return this.dispatchNavigate(args)
+    }
+    if (toolCall.name === 'tabsManage') {
+      return this.dispatchTabs(args)
+    }
+    if (toolCall.name === 'keyboard') {
+      return this.dispatchKeyboard(args)
+    }
+    if (toolCall.name === 'pageAction') {
+      return this.dispatchPage(args)
+    }
+    if (toolCall.name === 'clickElement') {
+      return this.dispatchElementAction({ action: 'click', id: args.id })
+    }
+    if (toolCall.name === 'inputElement') {
+      return this.dispatchElementAction({ action: 'input', id: args.id, value: args.value })
+    }
+
+    return this.error('policy', `Unsupported tool: ${toolCall.name}`)
+  }
+
+  private error(type: ActionErrorType, message: string, context?: Record<string, unknown>): ActionResult {
+    return { success: false, error: { type, message, context } }
+  }
+
+  private dispatchElementAction(args: any): Promise<ActionResult> {
+    const action = args?.action as ElementAction
+    if (!this.isElementAction(action)) {
+      return Promise.resolve(this.error('validation', 'Unsupported element action', { action }))
+    }
+    const id = this.parseNumber(args?.id)
+    if (!id) {
+      return Promise.resolve(this.error('validation', 'Element id required'))
+    }
+
+    return this.eventBus.dispatch({
+      type: 'element',
+      payload: {
+        action,
+        id,
+        value: args?.value,
+        label: args?.label,
+        clear: args?.clear,
+        align: args?.align,
+      },
+    })
+  }
+
+  private dispatchNavigate(args: any): Promise<ActionResult> {
+    const action = args?.action as NavigateAction
+    if (!this.isNavigateAction(action)) {
+      return Promise.resolve(this.error('validation', 'Unsupported navigate action', { action }))
+    }
+
+    return this.eventBus.dispatch({
+      type: 'navigate',
+      payload: {
+        action,
+        url: args?.url,
+        newTab: args?.newTab,
+      },
+    })
+  }
+
+  private dispatchTabs(args: any): Promise<ActionResult> {
+    const action = args?.action as TabsAction
+    if (!this.isTabsAction(action)) {
+      return Promise.resolve(this.error('validation', 'Unsupported tabs action', { action }))
+    }
+
+    return this.eventBus.dispatch({
+      type: 'tabs',
+      payload: {
+        action,
+        id: this.parseNumber(args?.id) ?? undefined,
+        url: args?.url,
+      },
+    })
+  }
+
+  private dispatchKeyboard(args: any): Promise<ActionResult> {
+    const action = args?.action as KeyboardAction
+    if (!this.isKeyboardAction(action)) {
+      return Promise.resolve(this.error('validation', 'Unsupported keyboard action', { action }))
+    }
+
+    return this.eventBus.dispatch({
+      type: 'keyboard',
+      payload: {
+        action,
+        key: args?.key,
+        text: args?.text,
+        modifiers: Array.isArray(args?.modifiers) ? args.modifiers : undefined,
+      },
+    })
+  }
+
+  private dispatchPage(args: any): Promise<ActionResult> {
+    const action = args?.action as PageAction
+    if (!this.isPageAction(action)) {
+      return Promise.resolve(this.error('validation', 'Unsupported page action', { action }))
+    }
+
+    return this.eventBus.dispatch({
+      type: 'page',
+      payload: {
+        action,
+        direction: args?.direction,
+        amount: args?.amount,
+        x: args?.x,
+        y: args?.y,
+        ms: args?.ms,
+      },
+    })
+  }
+
+  private parseNumber(value: unknown): number | null {
+    if (typeof value === 'number' && Number.isFinite(value)) return value
+    if (typeof value === 'string' && value.trim()) {
+      const parsed = Number(value)
+      return Number.isFinite(parsed) ? parsed : null
+    }
+    return null
+  }
+
+  private isElementAction(value: any): value is ElementAction {
+    return ['click', 'input', 'select', 'focus', 'blur', 'hover', 'scrollIntoView'].includes(value)
+  }
+
+  private isNavigateAction(value: any): value is NavigateAction {
+    return ['to', 'back', 'forward', 'refresh'].includes(value)
+  }
+
+  private isTabsAction(value: any): value is TabsAction {
+    return ['list', 'new', 'close', 'switch'].includes(value)
+  }
+
+  private isKeyboardAction(value: any): value is KeyboardAction {
+    return ['press', 'type', 'shortcut'].includes(value)
+  }
+
+  private isPageAction(value: any): value is PageAction {
+    return ['scroll', 'wait'].includes(value)
+  }
+
+  private waitForDomReady(webContents: WebContents, timeoutMs: number): Promise<boolean> {
+    if (webContents.isDestroyed()) return Promise.resolve(false)
+    if (!webContents.isLoading()) return Promise.resolve(true)
+
+    return new Promise((resolve) => {
+      let settled = false
+      const done = (result: boolean) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        resolve(result)
+      }
+
+      const cleanup = () => {
+        clearTimeout(timer)
+        webContents.removeListener('dom-ready', onReady)
+        webContents.removeListener('did-finish-load', onReady)
+        webContents.removeListener('did-fail-load', onFail)
+        webContents.removeListener('destroyed', onFail)
+      }
+
+      const onReady = () => done(true)
+      const onFail = () => done(false)
+      const timer = setTimeout(() => done(false), timeoutMs)
+
+      webContents.once('dom-ready', onReady)
+      webContents.once('did-finish-load', onReady)
+      webContents.once('did-fail-load', onFail)
+      webContents.once('destroyed', onFail)
+    })
+  }
+
+  private async withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+    let timeoutId: NodeJS.Timeout | null = null
+    const timeoutPromise = new Promise<T>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error(message))
+      }, timeoutMs)
+    })
+
     try {
-      if (action.type === 'click') {
-        const selector = `[data-bret-id="${action.id}"]`
-        const script = `
-          (function() {
-            const el = document.querySelector(${JSON.stringify(selector)});
-            if (!el) throw new Error('Element not found: ' + ${JSON.stringify(selector)});
-            if (typeof el.scrollIntoView === 'function') {
-              el.scrollIntoView({ block: 'center', inline: 'center' });
-            }
-            if (typeof el.focus === 'function') {
-              el.focus({ preventScroll: true });
-            }
-            const eventOpts = { bubbles: true, cancelable: true, view: window };
-            el.dispatchEvent(new MouseEvent('mouseover', eventOpts));
-            el.dispatchEvent(new MouseEvent('mousedown', eventOpts));
-            el.dispatchEvent(new MouseEvent('mouseup', eventOpts));
-            if (typeof el.click === 'function') {
-              el.click();
-            } else {
-              el.dispatchEvent(new MouseEvent('click', eventOpts));
-            }
-            return true;
-          })();
-        `
-        await tab.view.webContents.executeJavaScript(script)
-      } else if (action.type === 'input') {
-        if (action.value === undefined) {
-          return { success: false, error: { type: 'validation', message: 'Value required for input action' } }
-        }
-        const selector = `[data-bret-id="${action.id}"]`
-        const script = `
-          (function() {
-            const el = document.querySelector(${JSON.stringify(selector)});
-            if (!el) throw new Error('Element not found: ' + ${JSON.stringify(selector)});
-            if (typeof el.scrollIntoView === 'function') {
-              el.scrollIntoView({ block: 'center', inline: 'center' });
-            }
-            if (typeof el.focus === 'function') {
-              el.focus({ preventScroll: true });
-            }
-            const value = ${JSON.stringify(action.value)};
-            const tag = el.tagName ? el.tagName.toLowerCase() : '';
-            function setNativeValue(target, nextValue) {
-              if (!target) return;
-              const proto = Object.getPrototypeOf(target);
-              const desc = Object.getOwnPropertyDescriptor(proto, 'value');
-              if (desc && typeof desc.set === 'function') {
-                desc.set.call(target, nextValue);
-              } else {
-                target.value = nextValue;
-              }
-            }
-            if (el.isContentEditable) {
-              el.textContent = value;
-            } else if (tag === 'input') {
-              setNativeValue(el, value);
-            } else if (tag === 'textarea') {
-              const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
-              if (setter && typeof setter.set === 'function') {
-                setter.set.call(el, value);
-              } else {
-                el.value = value;
-              }
-            } else if (tag === 'select') {
-              el.value = value;
-            } else {
-              el.textContent = value;
-            }
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-            el.dispatchEvent(new Event('change', { bubbles: true }));
-            if (typeof el.blur === 'function') {
-              el.blur();
-            }
-            return true;
-          })();
-        `
-        await tab.view.webContents.executeJavaScript(script)
-      } else {
-        return { success: false, error: { type: 'validation', message: `Unknown action type: ${(action as any).type}` } }
-      }
-      
-      return {
-        success: true,
-        metadata: {
-          action: {
-            type: action.type,
-            id: action.id
-          }
-        }
-      }
-    } catch (error: any) {
-      console.error('Agent Execution Error:', error)
-      return {
-        success: false,
-        error: {
-          type: 'execution',
-          message: error.message || 'Unknown execution error',
-          context: {
-            action: {
-              type: action.type,
-              id: action.id
-            }
-          }
-        }
-      }
+      return await Promise.race([promise, timeoutPromise])
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId)
     }
   }
 }

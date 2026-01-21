@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Tab } from './BrowserLayout';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import type { Tab } from './BrowserLayout';
+import { Omnibox } from './Omnibox';
 
 // Local Assets
-import imgPadlock from '../../assets/images/padlock.svg';
 import imgRefresh from '../../assets/images/refresh.svg';
 import imgForwardArrow from '../../assets/images/forward-arrow.svg';
 import imgBackArrow from '../../assets/images/back-arrow.svg';
@@ -19,6 +19,7 @@ const TAB_HEIGHT = 34;
 const NEW_TAB_BUTTON_WIDTH = 36; // 新建 tab 按钮的宽度（包含 margin）
 const TAB_LEFT_PADDING = 86;  // 左侧 traffic lights 区域
 const TAB_RIGHT_PADDING = 32; // 右侧边距
+const HEADER_BASE_HEIGHT = 78;
 
 interface HeaderProps {
   tabs: Tab[];
@@ -29,9 +30,10 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChange, onToggleSidebar }) => {
   // Total Height = 42px (Tabs) + 36px (Address Bar) = 78px
-  const [urlInput, setUrlInput] = useState('');
+  const [omniboxExtraHeight, setOmniboxExtraHeight] = useState(0);
   const [containerWidth, setContainerWidth] = useState(0);
   const tabContainerRef = useRef<HTMLDivElement>(null);
+  const headerHeight = HEADER_BASE_HEIGHT + omniboxExtraHeight;
 
   // 监听容器宽度变化
   useEffect(() => {
@@ -69,31 +71,20 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
   const isCompact = tabWidth < TAB_COMPACT_WIDTH;
   // 判断是否为最小模式（只显示 favicon）
   const isMinimal = tabWidth <= TAB_MIN_WIDTH + 20;
+  const activeTab = useMemo(() => tabs.find((tab) => tab.id === activeTabId) || null, [tabs, activeTabId]);
 
-  // Sync URL input with active tab
   useEffect(() => {
-    const activeTab = tabs.find(t => t.id === activeTabId);
-    if (activeTab) {
-      if(activeTab.url.endsWith('/new-tab.html')) {
-        setUrlInput('');
-      } else {
-        setUrlInput(activeTab.url);
-      }
-    }
-  }, [activeTabId, tabs]);
+    onHeightChange?.(headerHeight);
+  }, [headerHeight, onHeightChange]);
 
-  const handleWindowControl = (action: 'minimize' | 'maximize' | 'close') => {
-    window.browserAPI?.windowControl(action);
-  };
-
-  const handleNavigate = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && activeTabId !== null) {
-      window.browserAPI?.navigate(activeTabId, urlInput);
-    }
-  };
-  
+  const handleOmniboxExtraHeight = useCallback((height: number) => {
+    setOmniboxExtraHeight((prev) => (prev === height ? prev : height));
+  }, []);
   return (
-    <div className="relative w-full h-[78px] bg-white font-sans select-none draggable-region">
+    <div
+      className="relative w-full bg-white font-sans select-none draggable-region"
+      style={{ height: headerHeight }}
+    >
       {/* --- Top Bar (Tabs) --- */}
       <div 
         ref={tabContainerRef}
@@ -220,20 +211,16 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
           />
         </div>
 
-        {/* Omnibox */}
-        <div className="flex-1 h-[28px] bg-[#f0f3f4] rounded-[14px] flex items-center px-[14px] relative group no-drag focus-within:bg-white focus-within:shadow-md transition-all">
-           {/* Padlock */}
-           <img src={imgPadlock} className="w-[8px] h-[10px] mr-[12px] opacity-60" alt="Secure" />
-           
-           {/* URL Input */}
-           <input 
-             className="flex-1 bg-transparent border-none outline-none text-[#202124] text-[14px] truncate"
-             value={urlInput}
-             onChange={(e) => setUrlInput(e.target.value)}
-             onKeyDown={handleNavigate}
-             onFocus={(e) => e.target.select()}
-           />
-        </div>
+        <Omnibox
+          tabs={tabs}
+          activeTab={activeTab}
+          onNavigate={(url) => {
+            if (activeTabId !== null) {
+              window.browserAPI?.navigate(activeTabId, url);
+            }
+          }}
+          onExtraHeightChange={handleOmniboxExtraHeight}
+        />
 
         {/* Ask LiteAgent Button */}
         <button 

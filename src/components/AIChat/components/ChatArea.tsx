@@ -115,6 +115,55 @@ function formatToolCallLabel(toolCall: ToolCall): string {
     const valueInfo = length ? ` value(${length} chars)` : '';
     return `${name} id=${id}${valueInfo}`;
   }
+  if (name === 'elementAction') {
+    const action = args.action ?? '?';
+    const id = args.id ?? '?';
+    if (action === 'input') {
+      const length = args.value === undefined || args.value === null ? 0 : String(args.value).length;
+      const valueInfo = length ? ` value(${length} chars)` : '';
+      return `${name} ${action} id=${id}${valueInfo}`;
+    }
+    if (action === 'select') {
+      const label = args.label ? ` label=${args.label}` : '';
+      const value = args.value ? ` value=${args.value}` : '';
+      return `${name} ${action} id=${id}${label || value ? `${label}${value}` : ''}`;
+    }
+    return `${name} ${action} id=${id}`;
+  }
+  if (name === 'navigate') {
+    const action = args.action ?? 'to';
+    if (action === 'to') {
+      return `${name} to ${args.url ?? '?'}`;
+    }
+    return `${name} ${action}`;
+  }
+  if (name === 'tabsManage') {
+    const action = args.action ?? '?';
+    if (action === 'list') return `${name} list`;
+    if (action === 'new') return `${name} new ${args.url ?? ''}`.trim();
+    if (action === 'close') return `${name} close id=${args.id ?? '?'}`;
+    if (action === 'switch') return `${name} switch id=${args.id ?? '?'}`;
+    return `${name} ${action}`;
+  }
+  if (name === 'keyboard') {
+    const action = args.action ?? '?';
+    if (action === 'type') {
+      const length = args.text === undefined || args.text === null ? 0 : String(args.text).length;
+      return `${name} type (${length} chars)`;
+    }
+    const key = args.key ?? '?';
+    return `${name} ${action} key=${key}`;
+  }
+  if (name === 'pageAction') {
+    const action = args.action ?? '?';
+    if (action === 'wait') return `${name} wait ${args.ms ?? '?'}ms`;
+    if (action === 'scroll') {
+      const direction = args.direction ? ` ${args.direction}` : '';
+      const amount = args.amount ? ` ${args.amount}` : '';
+      return `${name} scroll${direction}${amount}`.trim();
+    }
+    return `${name} ${action}`;
+  }
   return name;
 }
 

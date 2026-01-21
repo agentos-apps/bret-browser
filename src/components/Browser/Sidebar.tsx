@@ -6,13 +6,13 @@ interface SidebarProps {
   width: number;
   isOpen: boolean;
   onResize: (width: number) => void;
-  activeTabId?: number | null;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize, activeTabId }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize }) => {
   const [isDragging, setIsDragging] = useState(false);
   const startXRef = useRef<number>(0);
   const startWidthRef = useRef<number>(0);
+  const effectiveWidth = isOpen ? width : 0;
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -40,28 +40,32 @@ export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize, activ
   }, [isDragging, onResize]);
 
   const startResize = (e: React.MouseEvent) => {
+    if (!isOpen) return;
     setIsDragging(true);
     startXRef.current = e.clientX;
     startWidthRef.current = width;
     document.body.style.cursor = 'col-resize';
   };
 
-  if (!isOpen) return null;
-
   return (
     <div 
-      className="flex h-full box-border bg-white relative"
-      style={{ width, borderLeft: '1px solid #dbdcdd' }}
+      className="flex h-full box-border bg-white relative overflow-hidden transition-[width] duration-200 ease-out"
+      style={{ width: effectiveWidth, borderLeft: isOpen ? '1px solid #dbdcdd' : 'none' }}
     >
       {/* Resize Handle */}
-      <div 
-        className="absolute left-0 top-0 bottom-0 w-[4px] cursor-col-resize hover:bg-blue-400 z-10 transition-colors"
-        onMouseDown={startResize}
-      />
+      {isOpen && (
+        <div 
+          className="absolute left-0 top-0 bottom-0 w-[4px] cursor-col-resize hover:bg-blue-400 z-10 transition-colors"
+          onMouseDown={startResize}
+        />
+      )}
 
       {/* Chat UI */}
-      <div className="flex flex-col w-full h-full">
-        <ChatUI activeTabId={activeTabId} />
+      <div
+        className="flex flex-col h-full transition-opacity duration-150"
+        style={{ width, opacity: isOpen ? 1 : 0, pointerEvents: isOpen ? 'auto' : 'none' }}
+      >
+        <ChatUI />
       </div>
     </div>
   );

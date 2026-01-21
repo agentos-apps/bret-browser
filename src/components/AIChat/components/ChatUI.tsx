@@ -2,7 +2,7 @@
  * ChatUI 主组件 - AI 聊天界面
  */
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { ChatArea } from './ChatArea';
 import { InputArea } from './InputArea';
 import { EventBus } from '../utils/EventBus';
@@ -13,15 +13,7 @@ import { defaultAgentConfig } from '../config';
 import type { Message, ToolCall } from '../types';
 import { EventType } from '../types';
 
-interface ChatUIProps {
-  /** 当前激活的标签页 ID，用于多会话管理 */
-  activeTabId?: number | null;
-}
-
-// 会话状态存储（按 tabId 存储消息历史）
-const sessionStore = new Map<number, Message[]>();
-
-export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
+export const ChatUI: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   
@@ -31,8 +23,6 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
   const [agentService] = useState(() => new AgentService(defaultAgentConfig));
   const [orchestrator] = useState(() => new Orchestrator(window.agentAPI));
   
-  const currentTabIdRef = useRef<number | null>(null);
-
   const appendToolCall = useCallback((messageId: string, toolCall: ToolCall): number => {
     const message = messageManager.getMessage(messageId);
     const toolCalls = message?.toolCalls ? [...message.toolCalls] : [];
@@ -63,37 +53,6 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
       agentService.destroy();
     };
   }, [eventBus, agentService]);
-
-  // 处理标签页切换 - 保存/恢复会话状态
-  useEffect(() => {
-    const prevTabId = currentTabIdRef.current;
-    
-    // 如果是同一个 tab，不做任何处理
-    if (prevTabId === activeTabId) {
-      return;
-    }
-
-    // 保存当前会话（使用 ref 获取最新的 messages，避免依赖 messages）
-    if (prevTabId !== null) {
-      sessionStore.set(prevTabId, messageManager.getMessages());
-    }
-
-    // 恢复新会话
-    if (activeTabId !== null && activeTabId !== undefined) {
-      const savedMessages = sessionStore.get(activeTabId) || [];
-      
-      // 重新初始化 MessageManager 的消息
-      messageManager.clear();
-      savedMessages.forEach(msg => {
-        messageManager.addMessage(msg);
-      });
-      
-      setMessages(savedMessages);
-    }
-
-    currentTabIdRef.current = activeTabId ?? null;
-    orchestrator.reset();
-  }, [activeTabId, messageManager, orchestrator]); // 移除 messages 依赖，避免循环触发
 
   // 处理用户发送消息
   const handleUserMessage = useCallback(async (data: unknown) => {
@@ -131,16 +90,17 @@ export const ChatUI: React.FC<ChatUIProps> = ({ activeTabId }) => {
           setMessages(messageManager.getMessages());
         },
         onToolCall: (toolCall: any) => {
-          const shouldAutoRun = orchestrator.shouldAutoRun(toolCall.name);
-          const initialStatus = shouldAutoRun ? 'executing' : 'pending';
-
           const normalizedToolCall: ToolCall = {
             id: toolCall.id,
             name: toolCall.name,
             args: toolCall.args || {},
-            status: initialStatus,
+            status: 'pending',
             sequence: toolCall.sequence,
           };
+
+          const shouldAutoRun = orchestrator.shouldAutoRun(normalizedToolCall);
+          const initialStatus = shouldAutoRun ? 'executing' : 'pending';
+          normalizedToolCall.status = initialStatus;
           const toolCallIndex = appendToolCall(aiMessage.id, normalizedToolCall);
 
           if (shouldAutoRun) {

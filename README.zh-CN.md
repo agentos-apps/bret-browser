@@ -142,7 +142,7 @@ bret-browser/
 - [x] Phase 0（P0）：稳定执行闭环
   - readPage DOM 蒸馏：elements + tagged markdown，ID-only 交互
   - Orchestrator 状态机：重试/预算/确认，ActionResult 结构化
-- [ ] Phase 1（P1）：工具补齐与控制增强
+- [x] Phase 1（P1）：工具补齐与控制增强
   - 导航/标签/键盘/表单等工具补齐
   - 事件驱动执行 + watchdog 统一错误语义与超时
   - Planner 结构化输出（仅提议，不直接调用）

@@ -1,4 +1,4 @@
-import type { ActionError, ActionResult, AgentAPI, ReadPageResult, ToolCall, ToolCallName } from '../types';
+import type { ActionError, ActionResult, AgentAPI, ReadPageResult, ToolCall } from '../types';
 
 type OrchestratorState = {
   step: number;
@@ -13,6 +13,8 @@ type ToolOutcome = {
   actionResult: ActionResult;
   summary: string;
 };
+
+type ElementActionName = 'click' | 'input' | 'select' | 'focus' | 'blur' | 'hover' | 'scrollIntoView';
 
 const DEFAULT_MAX_ACTIONS = 4;
 const DEFAULT_MAX_FAILURES = 2;
@@ -34,8 +36,14 @@ export class Orchestrator {
     this.state = this.createInitialState();
   }
 
-  shouldAutoRun(toolName: ToolCallName): boolean {
-    return toolName === 'readPage' || toolName === 'clickElement';
+  shouldAutoRun(toolCall: ToolCall): boolean {
+    if (toolCall.name === 'readPage') return true;
+    if (toolCall.name === 'clickElement' || toolCall.name === 'inputElement') return true;
+    if (toolCall.name === 'elementAction') {
+      const action = toolCall.args?.action;
+      return action === 'click' || action === 'input';
+    }
+    return false;
   }
 
   getState(): OrchestratorState {
@@ -57,8 +65,12 @@ export class Orchestrator {
       return this.runReadPage(true);
     }
 
-    if (toolCall.name === 'clickElement' || toolCall.name === 'inputElement') {
+    if (toolCall.name === 'clickElement' || toolCall.name === 'inputElement' || toolCall.name === 'elementAction') {
       return this.runElementAction(toolCall);
+    }
+
+    if (toolCall.name === 'navigate' || toolCall.name === 'tabsManage' || toolCall.name === 'keyboard' || toolCall.name === 'pageAction') {
+      return this.runSimpleTool(toolCall);
     }
 
     return this.fail('policy', `Unsupported tool: ${toolCall.name}`);
@@ -150,15 +162,19 @@ export class Orchestrator {
   }
 
   private async runElementAction(toolCall: ToolCall): Promise<ToolOutcome> {
-    const rawId = toolCall.args?.id;
-    const id = this.normalizeId(rawId);
-
     if (toolCall.args?.selector) {
       return this.fail('policy', 'Selector-based actions are not allowed.', { selector: toolCall.args.selector });
     }
 
+    const rawId = toolCall.args?.id;
+    const id = this.normalizeId(rawId);
     if (!id) {
       return this.fail('validation', 'Missing element id.', { tool: toolCall.name });
+    }
+
+    const actionType = this.resolveElementAction(toolCall);
+    if (!actionType) {
+      return this.fail('validation', 'Unsupported element action.', { tool: toolCall.name });
     }
 
     if (!this.state.lastReadPage) {
@@ -174,19 +190,48 @@ export class Orchestrator {
       return this.fail('validation', 'Element is not actionable.', { id, visible: element.visible, enabled: element.enabled });
     }
 
-    const actionType = toolCall.name === 'clickElement' ? 'click' : 'input';
     let value: string | undefined;
+    let label: string | undefined;
+    let clear: boolean | undefined;
+    let align: string | undefined;
+
     if (actionType === 'input') {
       const rawValue = toolCall.args?.value;
       if (rawValue === undefined || rawValue === null) {
         return this.fail('validation', 'Missing input value.', { id });
       }
       value = typeof rawValue === 'string' ? rawValue : String(rawValue);
+      clear = typeof toolCall.args?.clear === 'boolean' ? toolCall.args.clear : undefined;
     }
 
-    const actionResult = await this.agentAPI.executeAction({ type: actionType, id, value });
-    if (!actionResult.success && actionResult.error?.type === 'execution') {
-      return this.retryAction({ id, actionType, value, firstError: actionResult.error });
+    if (actionType === 'select') {
+      const rawValue = toolCall.args?.value;
+      const rawLabel = toolCall.args?.label;
+      value = rawValue !== undefined && rawValue !== null ? String(rawValue) : undefined;
+      label = rawLabel !== undefined && rawLabel !== null ? String(rawLabel) : undefined;
+      if (!value && !label) {
+        return this.fail('validation', 'Select action requires value or label.', { id });
+      }
+    }
+
+    if (actionType === 'scrollIntoView') {
+      align = typeof toolCall.args?.align === 'string' ? toolCall.args.align : undefined;
+    }
+
+    const actionResult = await this.agentAPI.executeTool({
+      name: 'elementAction',
+      args: {
+        action: actionType,
+        id,
+        value,
+        label,
+        clear,
+        align,
+      },
+    });
+
+    if (!actionResult.success && actionResult.error?.type === 'execution' && (actionType === 'click' || actionType === 'input')) {
+      return this.retryAction({ id, actionType, value, label, clear, align, firstError: actionResult.error });
     }
 
     this.recordOutcome(actionResult);
@@ -196,7 +241,15 @@ export class Orchestrator {
     };
   }
 
-  private async retryAction(params: { id: number; actionType: 'click' | 'input'; value?: string; firstError?: ActionResult['error'] }): Promise<ToolOutcome> {
+  private async retryAction(params: {
+    id: number;
+    actionType: ElementActionName;
+    value?: string;
+    label?: string;
+    clear?: boolean;
+    align?: string;
+    firstError?: ActionResult['error'];
+  }): Promise<ToolOutcome> {
     if (!this.consumeBudget()) {
       return this.fail('budget', 'Action budget exhausted before retry.');
     }
@@ -218,10 +271,16 @@ export class Orchestrator {
       return this.fail('budget', 'Action budget exhausted before retry action.');
     }
 
-    const retryResult = await this.agentAPI.executeAction({
-      type: params.actionType,
-      id: params.id,
-      value: params.value,
+    const retryResult = await this.agentAPI.executeTool({
+      name: 'elementAction',
+      args: {
+        action: params.actionType,
+        id: params.id,
+        value: params.value,
+        label: params.label,
+        clear: params.clear,
+        align: params.align,
+      },
     });
 
     const finalResult: ActionResult = retryResult.success
@@ -240,6 +299,35 @@ export class Orchestrator {
     return {
       actionResult: finalResult,
       summary: finalResult.success ? 'Success (after retry)' : `Error: ${finalResult.error?.message || 'Unknown error'}`,
+    };
+  }
+
+  private resolveElementAction(toolCall: ToolCall): ElementActionName | null {
+    if (toolCall.name === 'clickElement') return 'click';
+    if (toolCall.name === 'inputElement') return 'input';
+    if (toolCall.name !== 'elementAction') return null;
+    const action = toolCall.args?.action;
+    return this.isElementActionName(action) ? action : null;
+  }
+
+  private isElementActionName(value: unknown): value is ElementActionName {
+    return (
+      value === 'click' ||
+      value === 'input' ||
+      value === 'select' ||
+      value === 'focus' ||
+      value === 'blur' ||
+      value === 'hover' ||
+      value === 'scrollIntoView'
+    );
+  }
+
+  private async runSimpleTool(toolCall: ToolCall): Promise<ToolOutcome> {
+    const actionResult = await this.agentAPI.executeTool({ name: toolCall.name, args: toolCall.args });
+    this.recordOutcome(actionResult);
+    return {
+      actionResult,
+      summary: actionResult.success ? 'Success' : `Error: ${actionResult.error?.message || 'Unknown error'}`,
     };
   }
 }

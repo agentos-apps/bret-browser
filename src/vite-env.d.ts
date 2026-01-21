@@ -41,7 +41,14 @@ interface Window {
     } | null>
     executeAction: (action: { type: 'click' | 'input'; id: number; value?: string }) => Promise<{
       success: boolean;
-      error?: { type: 'validation' | 'execution' | 'policy' | 'budget' | 'unknown'; message: string; context?: Record<string, unknown> };
+      error?: { type: 'validation' | 'execution' | 'policy' | 'budget' | 'timeout' | 'unknown'; message: string; context?: Record<string, unknown> };
+      extracted_content?: string;
+      attachments?: string[];
+      metadata?: Record<string, unknown>;
+    }>
+    executeTool: (toolCall: { name: string; args?: any }) => Promise<{
+      success: boolean;
+      error?: { type: 'validation' | 'execution' | 'policy' | 'budget' | 'timeout' | 'unknown'; message: string; context?: Record<string, unknown> };
       extracted_content?: string;
       attachments?: string[];
       metadata?: Record<string, unknown>;
