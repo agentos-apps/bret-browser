@@ -21,7 +21,7 @@ export class DefaultActionWatchdog implements AgentWatchdog {
       case 'visual':
         return this.handleVisual(event.payload, context)
       default:
-        return { success: false, error: { type: 'validation', message: `Unsupported event type: ${event.type}` } }
+        return { success: false, error: { type: 'validation', message: `Unsupported event type: ${(event as any).type}` } }
     }
   }
 
@@ -368,8 +368,8 @@ export class DefaultActionWatchdog implements AgentWatchdog {
     if (action === 'press' || action === 'shortcut') {
       const key = payload.key
       if (!key) return this.error('validation', 'Key required for keyboard press')
-      tab.view.webContents.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers })
-      tab.view.webContents.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers })
+      tab.view.webContents.sendInputEvent({ type: 'keyDown', keyCode: key, modifiers: modifiers as any })
+      tab.view.webContents.sendInputEvent({ type: 'keyUp', keyCode: key, modifiers: modifiers as any })
       return { success: true, metadata: { action, key, modifiers } }
     }
 

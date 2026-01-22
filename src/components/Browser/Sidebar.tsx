@@ -55,7 +55,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize }) => 
       {/* Resize Handle */}
       {isOpen && (
         <div 
-          className="absolute left-0 top-0 bottom-0 w-[4px] cursor-col-resize hover:bg-blue-400 z-10 transition-colors"
+          className="absolute left-0 top-0 bottom-0 w-[4px] cursor-col-resize hover:bg-[#1a73e8] z-10 transition-colors"
           onMouseDown={startResize}
         />
       )}
