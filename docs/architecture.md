@@ -91,7 +91,6 @@ These additions are based on patterns proven in browser-use and should be adopte
 - Standardize tool outputs with an `ActionResult` shape (success, error, extracted_content, attachments).
 - Use a fixed loop: read -> plan -> act -> verify -> respond.
 - Enforce action budgets and retry limits per user request.
-- Keep a structured `AgentHistory` for debugging and replay.
 
 ### Event-Driven Action Layer
 - Model each browser action as a typed event (navigate, click, type, scroll, screenshot).
@@ -133,5 +132,4 @@ These additions are based on patterns proven in browser-use and should be adopte
 
 ## Open Questions
 - LLM provider and authentication strategy (recommend ChatBrowserUse for browser automation).
-- Where to persist history and agent sessions.
 - Multi-window support timing.

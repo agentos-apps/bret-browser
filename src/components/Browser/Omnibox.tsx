@@ -206,8 +206,8 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
         id: `search:${input}`,
         kind: 'search',
         url: toSearchUrl(input),
-        label: `搜索 "${input}"`,
-        meta: 'Google',
+        label: `搜索“${input}”`,
+        meta: 'Google 搜索',
         score: likelyUrl ? 80 : 95,
       });
     }
@@ -305,6 +305,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
     onExtraHeightChange(panelHeight + SUGGESTION_PANEL_GAP);
   }, [onExtraHeightChange, isFocused, suggestions]);
 
+
   const resolveNavigationUrl = (input: string) => {
     const value = input.trim();
     if (!value) return null;
@@ -364,7 +365,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
   return (
     <div className="flex-1 h-[28px] bg-[#f0f3f4] rounded-[14px] flex items-center px-[14px] relative group no-drag focus-within:bg-white focus-within:shadow-md transition-all">
       {/* Padlock */}
-      <img src={imgPadlock} className="w-[8px] h-[10px] mr-[12px] opacity-60" alt="Secure" />
+      <img src={imgPadlock} className="w-[8px] h-[10px] mr-[12px] opacity-60" alt="安全连接" />
 
       <div className="relative flex-1 h-full">
         {inlineSuggestion?.completion && (

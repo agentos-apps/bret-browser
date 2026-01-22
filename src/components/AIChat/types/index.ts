@@ -17,6 +17,13 @@ export interface AgentConfig {
   iconUrl?: string;
 }
 
+export type AgentRole = 'navigator' | 'reader' | 'form_filler' | 'verifier';
+
+export interface AgentProfile {
+  role: AgentRole;
+  config: AgentConfig;
+}
+
 // ============ 消息相关 ============
 
 export type MessageRole = 'user' | 'assistant' | 'system';
@@ -30,13 +37,26 @@ export type ToolCallName =
   | 'tabsManage'
   | 'keyboard'
   | 'pageAction'
+  | 'visualAction'
+  | 'capturePage'
   | 'clickElement'
   | 'inputElement';
 
 export type ToolCallStatus = 'pending' | 'approved' | 'rejected' | 'executing' | 'executed' | 'failed';
 
 export interface ActionError {
-  type: 'validation' | 'execution' | 'policy' | 'budget' | 'timeout' | 'unknown';
+  type:
+    | 'validation'
+    | 'execution'
+    | 'policy'
+    | 'budget'
+    | 'timeout'
+    | 'unknown'
+    | 'not_found'
+    | 'not_visible'
+    | 'blocked'
+    | 'stale_id'
+    | 'navigation';
   message: string;
   context?: Record<string, unknown>;
 }
@@ -49,12 +69,50 @@ export interface ActionResult {
   metadata?: Record<string, unknown>;
 }
 
+export interface WorkspaceItem {
+  id: string;
+  type: 'note' | 'snippet' | 'link' | 'image';
+  content: string;
+  source?: {
+    url?: string;
+    elementId?: number;
+    frameId?: number;
+    screenshotId?: string;
+  };
+  tags?: string[];
+  timestamp: number;
+}
+
+export interface ViewportMetrics {
+  width: number;
+  height: number;
+}
+
+export interface ScrollMetrics {
+  x: number;
+  y: number;
+}
+
+export interface FrameInfo {
+  id: number;
+  parentId?: number;
+  url: string;
+  name?: string;
+  origin?: string;
+  depth: number;
+  rect?: { x: number; y: number; width: number; height: number } | null;
+  viewport: ViewportMetrics;
+  scroll: ScrollMetrics;
+  readable: boolean;
+}
+
 export interface ReadPageResult {
   url: string;
   title: string;
   content: string;
   elements: Array<{
     id: number;
+    frameId?: number;
     tagName: string;
     role: string;
     name: string;
@@ -65,13 +123,16 @@ export interface ReadPageResult {
     visible: boolean;
     enabled: boolean;
   }>;
+  viewport: ViewportMetrics;
+  scroll: ScrollMetrics;
+  frames: FrameInfo[];
   pageRevision: number;
   activeModal?: { name: string; bbox: { x: number; y: number; width: number; height: number } } | null;
 }
 
 export interface AgentAPI {
   readPage: () => Promise<ReadPageResult | null>;
-  executeAction: (action: { type: 'click' | 'input'; id: number; value?: string }) => Promise<ActionResult>;
+  executeAction: (action: { type: 'click' | 'input'; id: number; value?: string; frameId?: number }) => Promise<ActionResult>;
   executeTool: (toolCall: { name: ToolCallName; args?: any }) => Promise<ActionResult>;
 }
 
@@ -115,6 +176,9 @@ export enum EventType {
   TYPING_STOP = 'typing:stop',
   TOOL_CONFIRM = 'tool:confirm',
   TOOL_REJECT = 'tool:reject',
+  WORKSPACE_ADD = 'workspace:add',
+  WORKSPACE_REMOVE = 'workspace:remove',
+  WORKSPACE_CLEAR = 'workspace:clear',
 }
 
 // ============ 输入消息类型 ============

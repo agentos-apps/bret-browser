@@ -16,7 +16,7 @@ type ToolOutcome = {
 
 type ElementActionName = 'click' | 'input' | 'select' | 'focus' | 'blur' | 'hover' | 'scrollIntoView';
 
-const DEFAULT_MAX_ACTIONS = 4;
+const DEFAULT_MAX_ACTIONS = 8;
 const DEFAULT_MAX_FAILURES = 2;
 
 export class Orchestrator {
@@ -52,28 +52,40 @@ export class Orchestrator {
 
   async executeTool(toolCall: ToolCall): Promise<ToolOutcome> {
     if (this.state.consecutiveFailures >= this.maxFailures) {
-      return this.fail('policy', 'Too many consecutive failures. Ask the user to clarify.');
+      return this.fail('policy', '连续失败过多，请用户补充说明。');
     }
 
     if (!this.consumeBudget()) {
-      return this.fail('budget', 'Action budget exhausted.');
+      return this.fail('budget', '动作预算已耗尽。');
     }
 
     this.state.step += 1;
 
+    let outcome: ToolOutcome;
+
     if (toolCall.name === 'readPage') {
-      return this.runReadPage(true);
+      outcome = await this.runReadPage(true);
+      return outcome;
     }
 
     if (toolCall.name === 'clickElement' || toolCall.name === 'inputElement' || toolCall.name === 'elementAction') {
-      return this.runElementAction(toolCall);
+      outcome = await this.runElementAction(toolCall);
+      return outcome;
     }
 
-    if (toolCall.name === 'navigate' || toolCall.name === 'tabsManage' || toolCall.name === 'keyboard' || toolCall.name === 'pageAction') {
-      return this.runSimpleTool(toolCall);
+    if (
+      toolCall.name === 'navigate' ||
+      toolCall.name === 'tabsManage' ||
+      toolCall.name === 'keyboard' ||
+      toolCall.name === 'pageAction' ||
+      toolCall.name === 'visualAction' ||
+      toolCall.name === 'capturePage'
+    ) {
+      outcome = await this.runSimpleTool(toolCall);
+      return outcome;
     }
 
-    return this.fail('policy', `Unsupported tool: ${toolCall.name}`);
+    return this.fail('policy', `不支持的工具：${toolCall.name}`);
   }
 
   private createInitialState(): OrchestratorState {
@@ -126,13 +138,13 @@ export class Orchestrator {
   private fail(type: ActionError['type'], message: string, context?: Record<string, unknown>): ToolOutcome {
     const result = this.buildError(type, message, context);
     this.recordOutcome(result);
-    return { actionResult: result, summary: `Error: ${message}` };
+    return { actionResult: result, summary: `错误：${message}` };
   }
 
   private async runReadPage(recordResult: boolean): Promise<ToolOutcome> {
     const page = await this.agentAPI.readPage();
     if (!page) {
-      const outcome = this.fail('execution', 'Failed to read page.');
+      const outcome = this.fail('execution', '读取页面失败。');
       return outcome;
     }
 
@@ -157,39 +169,40 @@ export class Orchestrator {
 
     return {
       actionResult: result,
-      summary: `Read ${page.content.length} chars. ${page.elements.length} elements.`,
+      summary: `已读取 ${page.content.length} 个字符，${page.elements.length} 个元素。`,
     };
   }
 
   private async runElementAction(toolCall: ToolCall): Promise<ToolOutcome> {
     if (toolCall.args?.selector) {
-      return this.fail('policy', 'Selector-based actions are not allowed.', { selector: toolCall.args.selector });
+      return this.fail('policy', '不允许使用选择器执行操作。', { selector: toolCall.args.selector });
     }
 
     const rawId = toolCall.args?.id;
     const id = this.normalizeId(rawId);
     if (!id) {
-      return this.fail('validation', 'Missing element id.', { tool: toolCall.name });
+      return this.fail('validation', '缺少元素 id。', { tool: toolCall.name });
     }
 
     const actionType = this.resolveElementAction(toolCall);
     if (!actionType) {
-      return this.fail('validation', 'Unsupported element action.', { tool: toolCall.name });
+      return this.fail('validation', '不支持的元素操作。', { tool: toolCall.name });
     }
 
     if (!this.state.lastReadPage) {
-      return this.fail('validation', 'readPage is required before actions.', { id });
+      return this.fail('validation', '执行操作前必须先读取页面。', { id });
     }
 
     const element = this.state.lastReadPage.elements.find(item => item.id === id);
     if (!element) {
-      return this.fail('validation', 'Element id not found in the latest readPage.', { id });
+      return this.fail('validation', '最新读取中未找到该元素 id。', { id });
     }
 
     if (!element.visible || !element.enabled) {
-      return this.fail('validation', 'Element is not actionable.', { id, visible: element.visible, enabled: element.enabled });
+      return this.fail('validation', '元素当前不可操作。', { id, visible: element.visible, enabled: element.enabled });
     }
 
+    const frameId = element.frameId;
     let value: string | undefined;
     let label: string | undefined;
     let clear: boolean | undefined;
@@ -198,7 +211,7 @@ export class Orchestrator {
     if (actionType === 'input') {
       const rawValue = toolCall.args?.value;
       if (rawValue === undefined || rawValue === null) {
-        return this.fail('validation', 'Missing input value.', { id });
+        return this.fail('validation', '缺少输入内容。', { id });
       }
       value = typeof rawValue === 'string' ? rawValue : String(rawValue);
       clear = typeof toolCall.args?.clear === 'boolean' ? toolCall.args.clear : undefined;
@@ -210,12 +223,34 @@ export class Orchestrator {
       value = rawValue !== undefined && rawValue !== null ? String(rawValue) : undefined;
       label = rawLabel !== undefined && rawLabel !== null ? String(rawLabel) : undefined;
       if (!value && !label) {
-        return this.fail('validation', 'Select action requires value or label.', { id });
+        return this.fail('validation', '选择操作需要 value 或 label。', { id });
       }
     }
 
     if (actionType === 'scrollIntoView') {
       align = typeof toolCall.args?.align === 'string' ? toolCall.args.align : undefined;
+    }
+
+    if ((actionType === 'click' || actionType === 'input') && this.needsScroll(element)) {
+      if (!this.consumeBudget()) {
+        return this.fail('budget', '滚动前动作预算已耗尽。');
+      }
+      const scrollResult = await this.agentAPI.executeTool({
+        name: 'elementAction',
+        args: {
+          action: 'scrollIntoView',
+          id,
+          align: 'center',
+          frameId,
+        },
+      });
+      this.recordOutcome(scrollResult);
+      if (!scrollResult.success) {
+        return {
+          actionResult: scrollResult,
+          summary: `错误：${scrollResult.error?.message || '滚动失败'}`,
+        };
+      }
     }
 
     const actionResult = await this.agentAPI.executeTool({
@@ -227,17 +262,22 @@ export class Orchestrator {
         label,
         clear,
         align,
+        frameId,
       },
     });
 
-    if (!actionResult.success && actionResult.error?.type === 'execution' && (actionType === 'click' || actionType === 'input')) {
-      return this.retryAction({ id, actionType, value, label, clear, align, firstError: actionResult.error });
+    if (
+      !actionResult.success &&
+      this.isRetryableError(actionResult.error?.type) &&
+      (actionType === 'click' || actionType === 'input')
+    ) {
+      return this.retryAction({ id, actionType, value, label, clear, align, frameId, firstError: actionResult.error });
     }
 
     this.recordOutcome(actionResult);
     return {
       actionResult,
-      summary: actionResult.success ? 'Success' : `Error: ${actionResult.error?.message || 'Unknown error'}`,
+      summary: actionResult.success ? '成功' : `错误：${actionResult.error?.message || '未知错误'}`,
     };
   }
 
@@ -248,10 +288,11 @@ export class Orchestrator {
     label?: string;
     clear?: boolean;
     align?: string;
+    frameId?: number;
     firstError?: ActionResult['error'];
   }): Promise<ToolOutcome> {
     if (!this.consumeBudget()) {
-      return this.fail('budget', 'Action budget exhausted before retry.');
+      return this.fail('budget', '重试前动作预算已耗尽。');
     }
 
     const readOutcome = await this.runReadPage(false);
@@ -264,11 +305,12 @@ export class Orchestrator {
 
     const refreshed = this.state.lastReadPage?.elements.find(item => item.id === params.id);
     if (!refreshed) {
-      return this.fail('validation', 'Element id not found after refresh.', { id: params.id });
+      return this.fail('validation', '刷新后未找到元素 id。', { id: params.id });
     }
+    const frameId = refreshed.frameId ?? params.frameId;
 
     if (!this.consumeBudget()) {
-      return this.fail('budget', 'Action budget exhausted before retry action.');
+      return this.fail('budget', '重试操作前动作预算已耗尽。');
     }
 
     const retryResult = await this.agentAPI.executeTool({
@@ -280,6 +322,7 @@ export class Orchestrator {
         label: params.label,
         clear: params.clear,
         align: params.align,
+        frameId,
       },
     });
 
@@ -298,7 +341,7 @@ export class Orchestrator {
 
     return {
       actionResult: finalResult,
-      summary: finalResult.success ? 'Success (after retry)' : `Error: ${finalResult.error?.message || 'Unknown error'}`,
+      summary: finalResult.success ? '重试后成功' : `错误：${finalResult.error?.message || '未知错误'}`,
     };
   }
 
@@ -322,12 +365,31 @@ export class Orchestrator {
     );
   }
 
+  private needsScroll(element: ReadPageResult['elements'][number]): boolean {
+    const page = this.state.lastReadPage
+    if (!page) return false
+    const frameViewport = page.frames.find(frame => frame.id === element.frameId)?.viewport ?? page.viewport
+    const padding = 8
+    const { bbox } = element
+    if (bbox.width <= 0 || bbox.height <= 0) return false
+    return (
+      bbox.x < -padding ||
+      bbox.y < -padding ||
+      bbox.x + bbox.width > frameViewport.width + padding ||
+      bbox.y + bbox.height > frameViewport.height + padding
+    )
+  }
+
+  private isRetryableError(type?: ActionError['type']): boolean {
+    return type === 'execution' || type === 'not_found' || type === 'not_visible' || type === 'blocked' || type === 'stale_id'
+  }
+
   private async runSimpleTool(toolCall: ToolCall): Promise<ToolOutcome> {
     const actionResult = await this.agentAPI.executeTool({ name: toolCall.name, args: toolCall.args });
     this.recordOutcome(actionResult);
     return {
       actionResult,
-      summary: actionResult.success ? 'Success' : `Error: ${actionResult.error?.message || 'Unknown error'}`,
+      summary: actionResult.success ? '成功' : `错误：${actionResult.error?.message || '未知错误'}`,
     };
   }
 }

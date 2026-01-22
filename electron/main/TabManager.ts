@@ -156,7 +156,7 @@ export class TabManager {
       }
     }
 
-    // 2. Add new view to window
+    // 2. Add new view below the main renderer layer
     this.window.contentView.addChildView(newTab.view)
     
     // 3. Update bounds

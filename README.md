@@ -134,6 +134,9 @@ The browser exposes a standardized toolbox for external AI orchestrators:
 | `shell:tabs:created` | `{ id, title, url }` | Tab created event |
 | `shell:tabs:updated` | `{ id, change }` | Tab state changed |
 
+## Language
+All text is in Chinese
+
 ## Roadmap
 
 - [x] Browser shell: tabs, omnibox, navigation
@@ -146,7 +149,7 @@ The browser exposes a standardized toolbox for external AI orchestrators:
   - Fill in navigation/tabs/keyboard/forms tools
   - Event-driven execution + watchdogs with unified error semantics and timeouts
   - Planner structured output (proposal-only, no direct tool calls)
-- [ ] Phase 2 (P2): visual aids and complex scenarios
+- [x] Phase 2 (P2): visual aids and complex scenarios
   - Visual assist: screenshots/coordinates/highlights, cross-frame handling
   - Stronger recovery strategies and complex interactions
   - Multi-agent orchestration & Knowledge workspace (Atlas style)

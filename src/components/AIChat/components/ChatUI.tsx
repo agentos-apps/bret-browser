@@ -5,23 +5,28 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { ChatArea } from './ChatArea';
 import { InputArea } from './InputArea';
+import { WorkspacePanel } from './WorkspacePanel';
 import { EventBus } from '../utils/EventBus';
 import { MessageManager } from '../services/MessageManager';
 import { AgentService } from '../services/AgentService';
 import { Orchestrator } from '../services/Orchestrator';
+import { WorkspaceManager } from '../services/WorkspaceManager';
 import { defaultAgentConfig } from '../config';
-import type { Message, ToolCall } from '../types';
+import type { Message, ToolCall, WorkspaceItem } from '../types';
 import { EventType } from '../types';
 
 export const ChatUI: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [workspaceItems, setWorkspaceItems] = useState<WorkspaceItem[]>([]);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   
   // 使用 useState 保证在首次渲染时服务已就绪
   const [eventBus] = useState(() => new EventBus());
   const [messageManager] = useState(() => new MessageManager(eventBus));
   const [agentService] = useState(() => new AgentService(defaultAgentConfig));
   const [orchestrator] = useState(() => new Orchestrator(window.agentAPI));
+  const [workspaceManager] = useState(() => new WorkspaceManager(eventBus));
   
   const appendToolCall = useCallback((messageId: string, toolCall: ToolCall): number => {
     const message = messageManager.getMessage(messageId);
@@ -53,6 +58,27 @@ export const ChatUI: React.FC = () => {
       agentService.destroy();
     };
   }, [eventBus, agentService]);
+
+  const syncWorkspace = useCallback(() => {
+    setWorkspaceItems(workspaceManager.getItems());
+  }, [workspaceManager]);
+
+  useEffect(() => {
+    eventBus.on(EventType.WORKSPACE_ADD, syncWorkspace);
+    eventBus.on(EventType.WORKSPACE_REMOVE, syncWorkspace);
+    eventBus.on(EventType.WORKSPACE_CLEAR, syncWorkspace);
+    syncWorkspace();
+    return () => {
+      eventBus.off(EventType.WORKSPACE_ADD, syncWorkspace);
+      eventBus.off(EventType.WORKSPACE_REMOVE, syncWorkspace);
+      eventBus.off(EventType.WORKSPACE_CLEAR, syncWorkspace);
+    };
+  }, [eventBus, syncWorkspace]);
+
+  const handleWorkspaceClear = useCallback(() => {
+    workspaceManager.clear();
+    syncWorkspace();
+  }, [workspaceManager, syncWorkspace]);
 
   // 处理用户发送消息
   const handleUserMessage = useCallback(async (data: unknown) => {
@@ -189,7 +215,7 @@ export const ChatUI: React.FC = () => {
     // Notify Agent of rejection
     if (toolCall.id) {
       try {
-        await agentService.sendToolResult(toolCall.id, { success: false, error: { type: 'policy', message: 'User rejected the action' } });
+        await agentService.sendToolResult(toolCall.id, { success: false, error: { type: 'policy', message: '用户拒绝执行该操作' } });
       } catch (e) { console.error('Failed to send rejection', e); }
     }
 
@@ -219,19 +245,39 @@ export const ChatUI: React.FC = () => {
         <div className="lk-header-left">
           <span className="lk-header-title">LiteAgent</span>
         </div>
+        <div className="lk-header-right">
+          <button
+            className={`lk-header-btn ${workspaceOpen ? 'is-active' : ''}`}
+            onClick={() => setWorkspaceOpen((prev) => !prev)}
+            aria-pressed={workspaceOpen}
+          >
+            工作区
+          </button>
+        </div>
       </div>
 
-      {/* Chat Area */}
-      <ChatArea 
-        eventBus={eventBus} 
-        messages={messages} 
-      />
+      <div className="lk-body">
+        <div className="lk-chat-pane">
+          {/* Chat Area */}
+          <ChatArea 
+            eventBus={eventBus} 
+            messages={messages} 
+          />
 
-      {/* Input Area */}
-      <InputArea 
-        eventBus={eventBus} 
-        disabled={isLoading}
-      />
+          {/* Input Area */}
+          <InputArea 
+            eventBus={eventBus} 
+            disabled={isLoading}
+          />
+        </div>
+
+        {workspaceOpen && (
+          <WorkspacePanel
+            items={workspaceItems}
+            onClear={handleWorkspaceClear}
+          />
+        )}
+      </div>
     </div>
   );
 };

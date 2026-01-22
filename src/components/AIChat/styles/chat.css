@@ -35,11 +35,39 @@
   gap: 12px;
 }
 
+.lk-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .lk-header-title {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.5;
   color: #333333;
+}
+
+.lk-header-btn {
+  border: 1px solid #e0e0e0;
+  background: #ffffff;
+  color: #444444;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.lk-header-btn.is-active {
+  background: #5b7cfa;
+  border-color: #5b7cfa;
+  color: #ffffff;
+}
+
+.lk-header-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* === Chat Area 组件 === */
@@ -48,6 +76,117 @@
   overflow-y: auto;
   background-color: #FFF;
   padding: 16px;
+}
+
+.lk-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lk-chat-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid #eeeeee;
+}
+
+.lk-workspace-pane {
+  flex: 0 0 200px;
+  min-height: 160px;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+}
+
+.lk-workspace-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e6e6e6;
+  font-size: 12px;
+  background: #fdfdfd;
+}
+
+.lk-workspace-title {
+  font-weight: 600;
+  color: #2f2f2f;
+}
+
+.lk-workspace-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lk-workspace-count {
+  font-size: 11px;
+  color: #8b8b8b;
+}
+
+.lk-workspace-clear {
+  border: 1px solid #d6d6d6;
+  background: #ffffff;
+  color: #444444;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lk-workspace-list {
+  padding: 10px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lk-workspace-item {
+  background: #ffffff;
+  border: 1px solid #eeeeee;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lk-workspace-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #666666;
+}
+
+.lk-workspace-type {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #5b7cfa;
+  font-weight: 600;
+}
+
+.lk-workspace-content {
+  font-size: 12px;
+  color: #222222;
+  white-space: pre-wrap;
+}
+
+.lk-workspace-source {
+  font-size: 11px;
+  color: #5b7cfa;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.lk-workspace-empty {
+  padding: 16px;
+  font-size: 12px;
+  color: #777777;
 }
 
 .lk-messages {

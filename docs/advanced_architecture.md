@@ -62,7 +62,6 @@ Instead of `#btn-123`, we use a multi-modal approach:
 ### Action/Result Protocol
 - Tools return a consistent `ActionResult` shape to the orchestrator.
 - Errors should be structured (type, message, context) to support automatic retries.
-- Maintain per-step history for debug and replay.
 
 ### LLM Strategy
 - **Router:** Fast routing model (e.g., Gemini Flash / GPT-4o-mini).

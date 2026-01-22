@@ -58,7 +58,6 @@ The `readPage` function in `AgentExecutor.ts` will be overhauled to generate **T
     
     ## Actions
     * [Deposit Funds] (ID: 101)
-    * [View History] (ID: 102)
     
     ## Search
     [Input: Search transactions...] (ID: 103) [Go] (ID: 104)

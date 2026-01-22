@@ -26,6 +26,7 @@ interface Window {
       content: string;
       elements: Array<{
         id: number;
+        frameId?: number;
         tagName: string;
         role: string;
         name: string;
@@ -36,19 +37,63 @@ interface Window {
         visible: boolean;
         enabled: boolean;
       }>;
+      viewport: { width: number; height: number };
+      scroll: { x: number; y: number };
+      frames: Array<{
+        id: number;
+        parentId?: number;
+        url: string;
+        name?: string;
+        origin?: string;
+        depth: number;
+        rect?: { x: number; y: number; width: number; height: number } | null;
+        viewport: { width: number; height: number };
+        scroll: { x: number; y: number };
+        readable: boolean;
+      }>;
       pageRevision: number;
       activeModal?: { name: string; bbox: { x: number; y: number; width: number; height: number } } | null;
     } | null>
-    executeAction: (action: { type: 'click' | 'input'; id: number; value?: string }) => Promise<{
+    executeAction: (action: { type: 'click' | 'input'; id: number; value?: string; frameId?: number }) => Promise<{
       success: boolean;
-      error?: { type: 'validation' | 'execution' | 'policy' | 'budget' | 'timeout' | 'unknown'; message: string; context?: Record<string, unknown> };
+      error?: {
+        type:
+          | 'validation'
+          | 'execution'
+          | 'policy'
+          | 'budget'
+          | 'timeout'
+          | 'unknown'
+          | 'not_found'
+          | 'not_visible'
+          | 'blocked'
+          | 'stale_id'
+          | 'navigation';
+        message: string;
+        context?: Record<string, unknown>;
+      };
       extracted_content?: string;
       attachments?: string[];
       metadata?: Record<string, unknown>;
     }>
     executeTool: (toolCall: { name: string; args?: any }) => Promise<{
       success: boolean;
-      error?: { type: 'validation' | 'execution' | 'policy' | 'budget' | 'timeout' | 'unknown'; message: string; context?: Record<string, unknown> };
+      error?: {
+        type:
+          | 'validation'
+          | 'execution'
+          | 'policy'
+          | 'budget'
+          | 'timeout'
+          | 'unknown'
+          | 'not_found'
+          | 'not_visible'
+          | 'blocked'
+          | 'stale_id'
+          | 'navigation';
+        message: string;
+        context?: Record<string, unknown>;
+      };
       extracted_content?: string;
       attachments?: string[];
       metadata?: Record<string, unknown>;

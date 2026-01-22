@@ -44,18 +44,6 @@ AgentState {
 }
 ```
 
-### AgentHistory
-Keep a rolling history for debug and replay:
-```
-AgentHistoryItem {
-  step: number
-  tool: string
-  params: object
-  result: ActionResult
-  timestamp: string
-}
-```
-
 ## Tool Inventory (P1)
 - `readPage()` for DOM distillation and tagged content.
 - `elementAction({ action, id, value?, label?, clear?, align? })` for click/input/select/focus/blur/hover/scrollIntoView.

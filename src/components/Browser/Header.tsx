@@ -80,6 +80,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
   const handleOmniboxExtraHeight = useCallback((height: number) => {
     setOmniboxExtraHeight((prev) => (prev === height ? prev : height));
   }, []);
+
   return (
     <div
       className="relative w-full bg-white font-sans select-none draggable-region"
@@ -130,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                    <img 
                      src={tab.favicon || imgFavIcon} 
                      className="w-[16px] h-[16px] flex-shrink-0 rounded-sm" 
-                     alt="Favicon"
+                     alt="网站图标"
                      onError={(e) => {
                        // 加载失败时使用默认图标
                        (e.target as HTMLImageElement).src = imgFavIcon;
@@ -144,7 +145,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                          isActive ? 'text-[#3c4043]' : 'text-[#5f6368]'
                        }`}
                      >
-                       {tab.title || 'New Tab'}
+                       {tab.title || '新标签页'}
                      </span>
                    )}
                    
@@ -164,7 +165,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                      <img 
                        src={imgClose} 
                        className="w-[8px] h-[8px]" 
-                       alt="Close Tab"
+                       alt="关闭标签页"
                      />
                    </div>
                  </div>
@@ -181,8 +182,9 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
           <div 
             className="w-[28px] h-[28px] flex items-center justify-center rounded-full hover:bg-[#e8eaed] cursor-pointer no-drag z-20 shrink-0 mb-[3px] ml-2"
             onClick={() => window.browserAPI?.createTab()}
+            title="新建标签页"
           >
-            <img src={imgNewTab} className="w-[12px] h-[12px] opacity-70" alt="New Tab" />
+            <img src={imgNewTab} className="w-[12px] h-[12px] opacity-70" alt="新标签页" />
           </div>
         </div>
       </div>
@@ -194,19 +196,22 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
           <img 
             src={imgBackArrow} 
             className="w-[13px] h-[13px] opacity-60 hover:opacity-100 cursor-pointer active:scale-95 transition-transform" 
-            alt="Back" 
+            alt="后退" 
+            title="后退"
             onClick={() => activeTabId && window.browserAPI?.goBack(activeTabId)}
           />
           <img 
             src={imgForwardArrow} 
             className="w-[13px] h-[13px] opacity-60 hover:opacity-100 cursor-pointer active:scale-95 transition-transform" 
-            alt="Forward" 
+            alt="前进" 
+            title="前进"
             onClick={() => activeTabId && window.browserAPI?.goForward(activeTabId)}
           />
           <img 
             src={imgRefresh} 
             className="w-[14px] h-[14px] opacity-80 hover:opacity-100 cursor-pointer active:rotate-180 transition-transform duration-300" 
-            alt="Refresh" 
+            alt="刷新" 
+            title="刷新"
             onClick={() => activeTabId && window.browserAPI?.reload(activeTabId)}
           />
         </div>
@@ -227,7 +232,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
           className="flex items-center border-none ml-[16px] px-[10px] py-[5px] rounded-xl text-[#5f6368] text-[13px] no-drag cursor-pointer transition-colors duration-150 hover:bg-[#f1f3f4] active:bg-[#e8eaed]"
           onClick={onToggleSidebar}
         >
-          <img src={imgLogo} className="w-[16px] h-[16px] mr-[6px]" alt="LiteAgent" />
+          <img src={imgLogo} className="w-[16px] h-[16px] mr-[6px]" alt="LiteAgent 标识" />
           <span>询问 LiteAgent</span>
         </button>
       </div>

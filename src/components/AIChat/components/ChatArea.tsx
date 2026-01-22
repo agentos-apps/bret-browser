@@ -45,8 +45,63 @@ const languageMap: Record<string, string> = {
   'sql': 'SQL',
 };
 
+const toolNameLabels: Record<string, string> = {
+  clickElement: '点击元素',
+  inputElement: '输入元素',
+  elementAction: '元素操作',
+  navigate: '导航',
+  tabsManage: '标签页',
+  keyboard: '键盘',
+  pageAction: '页面操作',
+  visualAction: '视觉操作',
+  capturePage: '截取页面',
+  readPage: '读取页面',
+};
+
+const actionLabels: Record<string, string> = {
+  click: '点击',
+  input: '输入',
+  select: '选择',
+  focus: '聚焦',
+  blur: '失焦',
+  hover: '悬停',
+  scrollIntoView: '滚动到可见',
+  to: '前往',
+  list: '列表',
+  new: '新建',
+  close: '关闭',
+  switch: '切换',
+  type: '输入',
+  wait: '等待',
+  scroll: '滚动',
+  highlight: '高亮',
+  back: '后退',
+  forward: '前进',
+  reload: '刷新',
+  press: '按下',
+  down: '按下',
+  up: '抬起',
+  shortcut: '快捷键',
+};
+
+const directionLabels: Record<string, string> = {
+  up: '向上',
+  down: '向下',
+  left: '向左',
+  right: '向右',
+};
+
 function getLanguageLabel(language: string): string {
   return languageMap[language.toLowerCase()] || language.toUpperCase();
+}
+
+function getToolLabel(name: string): string {
+  return toolNameLabels[name] || name;
+}
+
+function getActionLabel(action?: string): string {
+  if (!action) return '?';
+  return actionLabels[action] || action;
 }
 
 // 增强代码块
@@ -102,78 +157,96 @@ function renderMarkdown(content: string, role: string): string {
 }
 
 function formatToolCallLabel(toolCall: ToolCall): string {
-  const name = toolCall.name || 'tool';
+  const name = toolCall.name || '工具';
+  const nameLabel = getToolLabel(name);
   const args = toolCall.args || {};
   if (name === 'clickElement') {
     const id = args.id ?? '?';
-    return `${name} id=${id}`;
+    return `${nameLabel} id=${id}`;
   }
   if (name === 'inputElement') {
     const id = args.id ?? '?';
     const value = args.value;
     const length = value === undefined || value === null ? 0 : String(value).length;
-    const valueInfo = length ? ` value(${length} chars)` : '';
-    return `${name} id=${id}${valueInfo}`;
+    const valueInfo = length ? `，内容长度 ${length} 字符` : '';
+    return `${nameLabel} id=${id}${valueInfo}`;
   }
   if (name === 'elementAction') {
     const action = args.action ?? '?';
+    const actionLabel = getActionLabel(action);
     const id = args.id ?? '?';
     if (action === 'input') {
       const length = args.value === undefined || args.value === null ? 0 : String(args.value).length;
-      const valueInfo = length ? ` value(${length} chars)` : '';
-      return `${name} ${action} id=${id}${valueInfo}`;
+      const valueInfo = length ? `，内容长度 ${length} 字符` : '';
+      return `${nameLabel} ${actionLabel} id=${id}${valueInfo}`;
     }
     if (action === 'select') {
-      const label = args.label ? ` label=${args.label}` : '';
-      const value = args.value ? ` value=${args.value}` : '';
-      return `${name} ${action} id=${id}${label || value ? `${label}${value}` : ''}`;
+      const label = args.label ? ` 文本=${args.label}` : '';
+      const value = args.value ? ` 值=${args.value}` : '';
+      return `${nameLabel} ${actionLabel} id=${id}${label || value ? `${label}${value}` : ''}`;
     }
-    return `${name} ${action} id=${id}`;
+    return `${nameLabel} ${actionLabel} id=${id}`;
   }
   if (name === 'navigate') {
     const action = args.action ?? 'to';
+    const actionLabel = getActionLabel(action);
     if (action === 'to') {
-      return `${name} to ${args.url ?? '?'}`;
+      return `${nameLabel} ${actionLabel} ${args.url ?? '?'}`;
     }
-    return `${name} ${action}`;
+    return `${nameLabel} ${actionLabel}`;
   }
   if (name === 'tabsManage') {
     const action = args.action ?? '?';
-    if (action === 'list') return `${name} list`;
-    if (action === 'new') return `${name} new ${args.url ?? ''}`.trim();
-    if (action === 'close') return `${name} close id=${args.id ?? '?'}`;
-    if (action === 'switch') return `${name} switch id=${args.id ?? '?'}`;
-    return `${name} ${action}`;
+    const actionLabel = getActionLabel(action);
+    if (action === 'list') return `${nameLabel} ${actionLabel}`;
+    if (action === 'new') return `${nameLabel} ${actionLabel} ${args.url ?? ''}`.trim();
+    if (action === 'close') return `${nameLabel} ${actionLabel} id=${args.id ?? '?'}`;
+    if (action === 'switch') return `${nameLabel} ${actionLabel} id=${args.id ?? '?'}`;
+    return `${nameLabel} ${actionLabel}`;
   }
   if (name === 'keyboard') {
     const action = args.action ?? '?';
+    const actionLabel = getActionLabel(action);
     if (action === 'type') {
       const length = args.text === undefined || args.text === null ? 0 : String(args.text).length;
-      return `${name} type (${length} chars)`;
+      return `${nameLabel} ${actionLabel}（${length} 字符）`;
     }
     const key = args.key ?? '?';
-    return `${name} ${action} key=${key}`;
+    return `${nameLabel} ${actionLabel} 键=${key}`;
   }
   if (name === 'pageAction') {
     const action = args.action ?? '?';
-    if (action === 'wait') return `${name} wait ${args.ms ?? '?'}ms`;
+    const actionLabel = getActionLabel(action);
+    if (action === 'wait') return `${nameLabel} ${actionLabel} ${args.ms ?? '?'}ms`;
     if (action === 'scroll') {
-      const direction = args.direction ? ` ${args.direction}` : '';
+      const direction = args.direction ? ` ${directionLabels[args.direction] || args.direction}` : '';
       const amount = args.amount ? ` ${args.amount}` : '';
-      return `${name} scroll${direction}${amount}`.trim();
+      return `${nameLabel} ${actionLabel}${direction}${amount}`.trim();
     }
-    return `${name} ${action}`;
+    return `${nameLabel} ${actionLabel}`;
   }
-  return name;
+  if (name === 'visualAction') {
+    const action = args.action ?? '?';
+    const actionLabel = getActionLabel(action);
+    if (action === 'highlight') {
+      const count = Array.isArray(args.targets) ? args.targets.length : 0;
+      return `${nameLabel} ${actionLabel}（${count}）`;
+    }
+    return `${nameLabel} ${actionLabel}`;
+  }
+  if (name === 'capturePage' || name === 'readPage') {
+    return nameLabel;
+  }
+  return nameLabel;
 }
 
 function getStatusLabel(status: ToolCall['status']): string {
-  if (status === 'executed') return 'Done';
-  if (status === 'failed') return 'Error';
-  if (status === 'rejected') return 'Rejected';
-  if (status === 'executing') return 'Running';
-  if (status === 'approved') return 'Approved';
-  return 'Pending';
+  if (status === 'executed') return '已完成';
+  if (status === 'failed') return '失败';
+  if (status === 'rejected') return '已拒绝';
+  if (status === 'executing') return '执行中';
+  if (status === 'approved') return '已批准';
+  return '待确认';
 }
 
 function getStatusColor(status: ToolCall['status']): string {
@@ -217,19 +290,19 @@ const ToolCallList: React.FC<{ message: Message; eventBus: EventBus }> = ({ mess
                     onClick={handleConfirm}
                     style={{ border: '1px solid #d0d0d0', background: '#fff', borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}
                   >
-                    Allow
+                    允许
                   </button>
                   <button
                     onClick={handleReject}
                     style={{ border: '1px solid #d0d0d0', background: '#fff', borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}
                   >
-                    Deny
+                    拒绝
                   </button>
                 </div>
               )}
               {!isPending && (
                 <span style={{ color: getStatusColor(toolCall.status), fontSize: '12px' }}>
-                  {isExecuting ? 'Running' : getStatusLabel(toolCall.status)}
+                  {isExecuting ? '执行中' : getStatusLabel(toolCall.status)}
                 </span>
               )}
             </div>
@@ -313,7 +386,7 @@ const MessageBubble: React.FC<{ message: Message; eventBus: EventBus }> = ({ mes
       <div className={`lk-message lk-message-${message.role}`} data-message-id={message.id}>
         {/* AI 头像 */}
         <div className="lk-avatar lk-avatar-default lk-avatar-assistant">
-          <img src={logoImg} alt="AI" className="lk-avatar-img" />
+          <img src={logoImg} alt="助手" className="lk-avatar-img" />
         </div>
         {/* Loading 指示器 */}
         <div className="lk-loading-indicator">
@@ -330,7 +403,7 @@ const MessageBubble: React.FC<{ message: Message; eventBus: EventBus }> = ({ mes
     <div className={`lk-message lk-message-${message.role}`} data-message-id={message.id}>
       {/* 头像 */}
       <div className={`lk-avatar lk-avatar-default lk-avatar-${message.role}`}>
-        {isUser ? null : <img src={logoImg} alt="AI" className="lk-avatar-img" />}
+        {isUser ? null : <img src={logoImg} alt="助手" className="lk-avatar-img" />}
       </div>
 
       {/* 消息内容 */}

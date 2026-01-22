@@ -73,16 +73,19 @@ export class AgentService {
    */
   async sendMessage(
     content: string,
-    callbacks?: ChatCallbacks
+    callbacks?: ChatCallbacks,
+    options?: { context?: string }
   ): Promise<void> {
     this.toolCallSeq = 0;
     if (!this.session) {
       await this.initSession();
     }
 
-    const messages: InputMessage[] = [
-      { type: 'text', message: content }
-    ];
+    const messages: InputMessage[] = [];
+    if (options?.context) {
+      messages.push({ type: 'text', message: options.context });
+    }
+    messages.push({ type: 'text', message: content });
 
     let fullMessage = '';
 

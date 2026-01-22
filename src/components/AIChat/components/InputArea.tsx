@@ -58,7 +58,7 @@ export const InputArea: React.FC<InputAreaProps> = ({ eventBus, disabled = false
         <textarea
           ref={textareaRef}
           className="lk-input"
-          placeholder="询问任何问题..."
+          placeholder="输入问题或指令…"
           rows={2}
           value={value}
           onChange={(e) => setValue(e.target.value)}
