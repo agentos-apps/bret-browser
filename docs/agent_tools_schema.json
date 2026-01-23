@@ -234,6 +234,67 @@
           "required": false
         }
       ]
+    },
+    {
+      "name": "visualAction",
+      "description": "Visual feedback actions. action=highlight|clear|ghostCursor. Used for debugging or user guidance.",
+      "parameters": [
+        {
+          "name": "action",
+          "description": "Visual action type.",
+          "schema": {
+            "type": "string",
+            "enum": ["highlight", "clear", "ghostCursor"]
+          },
+          "required": true
+        },
+        {
+          "name": "targets",
+          "description": "List of targets for highlight/ghostCursor. Each target needs id (number). Optional: frameId, label, color.",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "number" },
+                "frameId": { "type": "number" },
+                "label": { "type": "string" },
+                "color": { "type": "string" }
+              },
+              "required": ["id"]
+            }
+          },
+          "required": false
+        },
+        {
+          "name": "durationMs",
+          "description": "Duration to show highlight in ms.",
+          "schema": {
+            "type": "number"
+          },
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "capturePage",
+      "description": "Capture a screenshot of the current page or a specific area.",
+      "parameters": [
+        {
+          "name": "rect",
+          "description": "Optional capture area {x, y, width, height}.",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "width": { "type": "number" },
+              "height": { "type": "number" }
+            }
+          },
+          "required": false
+        }
+      ]
     }
   ]
 }

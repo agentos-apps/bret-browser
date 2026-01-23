@@ -20,23 +20,27 @@
 {
   "intent": "search",
   "candidates": [
-    { "id": 12, "label": "Search", "confidence": 0.78, "preActions": ["focusElement"] }
+    { "id": 12, "label": "Search Input", "confidence": 0.95, "preActions": ["focusElement"] }
   ],
   "followUpActions": [
-    { "type": "input", "id": 13, "value": "hello" },
-    { "type": "click", "id": 12 }
+    { "type": "input", "id": 12, "value": "electron js" },
+    { "type": "click", "id": 14, "notes": "Search Button" }
   ],
   "needsConfirmation": false,
   "question": "",
-  "notes": "Search bar in top nav"
+  "notes": "Typing query and clicking search."
 }
 ```
+*特殊情况示例：*
+*   **需要滚动加载**: `followUpActions` 包含 `{ "type": "scroll", "direction": "down", "amount": 500 }`
+*   **需要导航**: `followUpActions` 包含 `{ "type": "navigate", "action": "to", "url": "https://google.com" }`
 
 # 提议规则
-1. 若匹配到多个候选元素，必须列出 2-5 个候选（选项编号 + 名称 + 位置/附近标题）请求确认。
-2. 若目标不明确，先提问再提议。
-3. 建议的动作必须基于 elements 数组信息（role/name/可见性）。
-4. 禁止输出 CSS selector、XPath 或直接工具调用。
+1. **多候选处理**: 若匹配到多个相似元素，必须在 `candidates` 中列出 2-5 个选项（包含编号 + 名称 + 上下文），请求 Orchestrator/User 确认。
+2. **滚动加载**: 如果页面似乎有更多内容（如 infinite scroll）且当前找不到目标，建议 `scroll` 动作而非直接报错。
+3. **导航**: 若当前页面明显错误，建议 `navigate` 动作。
+4. **依据明确**: 建议的动作必须基于 elements 数组信息（role/name/可见性）。
+5. **禁止臆测**: 禁止输出 CSS selector、XPath 或假想的 ID。
 
 # readPage 输出与 ID 规则
 1. content 为 tagged markdown（例如 `[Login] (ID: 12)`），elements 为结构化数组。
