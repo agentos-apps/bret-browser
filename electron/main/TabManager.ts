@@ -1,4 +1,4 @@
-import { BrowserWindow, WebContentsView, BaseWindow, Menu, MenuItem, shell } from 'electron'
+import { BrowserWindow, WebContentsView, Menu, MenuItem, shell } from 'electron'
 import { ViewLayoutManager } from './ViewLayoutManager'
 
 export interface Tab {
@@ -16,11 +16,26 @@ export class TabManager {
   private layoutManager: ViewLayoutManager
   private nextTabId = 1
   private newTabUrl: string
+  private broadcastToUI?: (channel: string, payload?: any) => void
 
-  constructor(window: BrowserWindow, layoutManager: ViewLayoutManager, publicPath: string) {
+  constructor(
+    window: BrowserWindow,
+    layoutManager: ViewLayoutManager,
+    publicPath: string,
+    broadcastToUI?: (channel: string, payload?: any) => void,
+  ) {
     this.window = window
     this.layoutManager = layoutManager
     this.newTabUrl = `file://${publicPath}/new-tab.html`
+    this.broadcastToUI = broadcastToUI
+  }
+
+  private sendToUI(channel: string, payload?: any) {
+    if (this.broadcastToUI) {
+      this.broadcastToUI(channel, payload)
+    } else {
+      this.window.webContents.send(channel, payload)
+    }
   }
 
   createTab(url?: string) {
@@ -62,18 +77,18 @@ export class TabManager {
     // Listen for title updates
     view.webContents.on('page-title-updated', (_, title) => {
       tab.title = title
-      this.window.webContents.send('tab:updated', { id, change: { title } })
+      this.sendToUI('tab:updated', { id, change: { title } })
     })
 
     // Listen for URL updates (navigation)
     view.webContents.on('did-navigate', (_, newUrl) => {
       tab.url = newUrl
-      this.window.webContents.send('tab:updated', { id, change: { url: newUrl } })
+      this.sendToUI('tab:updated', { id, change: { url: newUrl } })
     })
     
     view.webContents.on('did-navigate-in-page', (_, newUrl) => {
       tab.url = newUrl
-      this.window.webContents.send('tab:updated', { id, change: { url: newUrl } })
+      this.sendToUI('tab:updated', { id, change: { url: newUrl } })
     })
 
     // Context Menu
@@ -128,12 +143,12 @@ export class TabManager {
       // favicons 是一个数组，通常取第一个（最高分辨率的）
       if (favicons && favicons.length > 0) {
         tab.favicon = favicons[0]
-        this.window.webContents.send('tab:updated', { id, change: { favicon: favicons[0] } })
+        this.sendToUI('tab:updated', { id, change: { favicon: favicons[0] } })
       }
     })
 
     // 通知 Renderer 创建了新标签页
-    this.window.webContents.send('tab:created', { id, title: tab.title, url: tab.url, favicon: tab.favicon })
+    this.sendToUI('tab:created', { id, title: tab.title, url: tab.url, favicon: tab.favicon })
     
     // 始终激活新创建的标签页
     this.setActiveTab(id)
@@ -157,13 +172,13 @@ export class TabManager {
     }
 
     // 2. Add new view below the main renderer layer
-    this.window.contentView.addChildView(newTab.view)
+    this.window.contentView.addChildView(newTab.view, 0)
     
     // 3. Update bounds
-    this.layoutManager.applyToView(newTab.view)
+    this.layoutManager.applyToPageView(newTab.view)
 
     this.activeTabId = id
-    this.window.webContents.send('tab:active', { id })
+    this.sendToUI('tab:active', { id })
   }
 
   getActiveTab(): Tab | undefined {
@@ -235,7 +250,7 @@ export class TabManager {
     }
 
     // 4. Notify Renderer
-    this.window.webContents.send('tab:destroyed', { id })
+    this.sendToUI('tab:destroyed', { id })
   }
 
   reload(id: number) {
@@ -254,13 +269,12 @@ export class TabManager {
   refreshLayout() {
     const activeTab = this.getActiveTab()
     if (activeTab) {
-      this.layoutManager.applyToView(activeTab.view)
+      this.layoutManager.applyToPageView(activeTab.view)
     }
   }
 
   handleWindowResize() {
-    const [width, height] = this.window.getContentSize()
-    this.layoutManager.updateMetrics({ width, height })
+    this.layoutManager.refreshWindowSize()
     this.refreshLayout()
   }
 }

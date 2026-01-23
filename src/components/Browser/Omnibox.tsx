@@ -1,5 +1,6 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Tab } from './BrowserLayout';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Tab } from './types';
+import type { OmniboxOverlayPayload, OmniboxSuggestion } from './omniboxTypes';
 
 // Local Assets
 import imgPadlock from '../../assets/images/padlock.svg';
@@ -8,31 +9,15 @@ const HISTORY_KEY = 'bret:omnibox:history';
 const MAX_HISTORY = 60;
 const MAX_SUGGESTIONS = 6;
 const TLD_COMPLETIONS = ['.com', '.cn', '.net'];
+const SUGGESTION_ROW_HEIGHT = 48; // Standard chrome-like height
 const SUGGESTION_PANEL_GAP = 6;
+const SUGGESTION_PANEL_PADDING = 8; // Reduced vertical padding
+const SHADOW_MARGIN = 20; // Margin for shadow rendering
 
 type HistoryEntry = {
   url: string;
   title?: string;
   lastVisited: number;
-};
-
-type OmniboxSuggestionKind = 'url' | 'search' | 'tab' | 'history';
-
-type OmniboxSuggestion = {
-  id: string;
-  kind: OmniboxSuggestionKind;
-  url: string;
-  label: string;
-  meta?: string;
-  score: number;
-  lastVisited?: number;
-};
-
-const SUGGESTION_KIND_LABELS: Record<OmniboxSuggestionKind, string> = {
-  url: '访问',
-  search: '搜索',
-  tab: '标签页',
-  history: '历史',
 };
 
 const stripHttp = (url: string) => url.replace(/^https?:\/\//i, '');
@@ -98,42 +83,45 @@ const upsertHistory = (entries: HistoryEntry[], url: string, title?: string) => 
   return next.slice(0, MAX_HISTORY);
 };
 
+// Adjusted Scoring for Priority: Search > History/Tabs
 const getMatchScore = (inputLower: string, url: string, title?: string) => {
   if (!inputLower) return 0;
   const urlLower = stripHttp(url).toLowerCase();
-  let score = 0;
-  if (urlLower.startsWith(inputLower)) score += 6;
-  else if (urlLower.includes(inputLower)) score += 2;
-  if (title) {
-    const titleLower = title.toLowerCase();
-    if (titleLower.startsWith(inputLower)) score += 3;
-    else if (titleLower.includes(inputLower)) score += 1;
-  }
-  return score;
+  
+  // Exact or Prefix Match on URL
+  if (urlLower === inputLower || urlLower.startsWith(inputLower)) return 600;
+  
+  // Prefix Match on Title
+  if (title?.toLowerCase().startsWith(inputLower)) return 500;
+  
+  // Substring Match
+  if (urlLower.includes(inputLower)) return 300;
+  if (title?.toLowerCase().includes(inputLower)) return 250;
+  
+  return 0;
 };
 
 type OmniboxProps = {
   tabs: Tab[];
   activeTab: Tab | null;
   onNavigate: (url: string) => void;
-  onExtraHeightChange?: (height: number) => void;
 };
 
-export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, onExtraHeightChange }) => {
+export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate }) => {
   const [urlInput, setUrlInput] = useState('');
+  const [userQuery, setUserQuery] = useState(''); // Store original user input
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>(() => loadHistory());
   const [isFocused, setIsFocused] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const blurTimeoutRef = useRef<number | null>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (activeTab) {
-      if (isNewTabUrl(activeTab.url)) {
-        setUrlInput('');
-      } else {
-        setUrlInput(activeTab.url);
-      }
+      const val = isNewTabUrl(activeTab.url) ? '' : activeTab.url;
+      setUrlInput(val);
+      setUserQuery(val);
     }
   }, [activeTab]);
 
@@ -147,10 +135,6 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
   }, [activeTab?.url, activeTab?.title]);
 
   useEffect(() => {
-    setSelectedIndex(-1);
-  }, [urlInput]);
-
-  useEffect(() => {
     return () => {
       if (blurTimeoutRef.current !== null) {
         window.clearTimeout(blurTimeoutRef.current);
@@ -158,120 +142,125 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
     };
   }, []);
 
+  // Suggestion logic uses `userQuery` instead of `urlInput` to generate suggestions
   const suggestions = useMemo(() => {
     if (!isFocused) return [];
 
-    const input = urlInput.trim();
+    const input = userQuery.trim();
     const inputLower = input.toLowerCase();
+    const candidates: OmniboxSuggestion[] = [];
     const showScheme = /^https?:\/\//i.test(input) || /^file:\/\//i.test(input);
-    const results: OmniboxSuggestion[] = [];
-    const seen = new Set<string>();
-
-    const pushSuggestion = (suggestion: OmniboxSuggestion) => {
-      if (!suggestion.url) return;
-      if (seen.has(suggestion.url)) return;
-      seen.add(suggestion.url);
-      results.push(suggestion);
-    };
 
     if (input) {
-      const likelyUrl = isLikelyUrl(input);
-      const normalized = normalizeUrl(input);
-      if (likelyUrl) {
+      // 1. Likely URL (Direct Visit) - Priority 1 (1000)
+      if (isLikelyUrl(input)) {
+        const normalized = normalizeUrl(input);
         const label = showScheme ? normalized : stripHttp(normalized);
-        pushSuggestion({
+        candidates.push({
           id: `url:${normalized}`,
           kind: 'url',
           url: normalized,
           label,
+          displayValue: label,
           meta: '直接访问',
-          score: 100,
-        });
-      } else if (!/\s/.test(input) && !input.includes('.')) {
-        TLD_COMPLETIONS.forEach((tld, index) => {
-          const host = `${input}${tld}`;
-          const normalizedHost = normalizeUrl(host);
-          pushSuggestion({
-            id: `url:${normalizedHost}`,
-            kind: 'url',
-            url: normalizedHost,
-            label: showScheme ? normalizedHost : host,
-            meta: '补全域名',
-            score: 90 - index,
-          });
+          score: 1000,
         });
       }
 
-      pushSuggestion({
+      // 2. Search - Priority 2 (800)
+      candidates.push({
         id: `search:${input}`,
         kind: 'search',
         url: toSearchUrl(input),
         label: `搜索“${input}”`,
+        displayValue: input, // Show only search query in input
         meta: 'Google 搜索',
-        score: likelyUrl ? 80 : 95,
+        score: 800,
       });
-    }
 
-    const extras: OmniboxSuggestion[] = [];
+      // 3. Domain Completions - Priority 4 (50)
+      if (!/\s/.test(input) && !input.includes('.')) {
+        TLD_COMPLETIONS.forEach((tld, index) => {
+          const host = `${input}${tld}`;
+          const normalizedHost = normalizeUrl(host);
+          candidates.push({
+            id: `url:${normalizedHost}`,
+            kind: 'url',
+            url: normalizedHost,
+            label: showScheme ? normalizedHost : host,
+            displayValue: showScheme ? normalizedHost : host,
+            meta: '补全域名',
+            score: 50 - index,
+          });
+        });
+      }
 
-    if (input) {
+      // 4. Tabs & History - Priority 3 (250 - 600)
       tabs.forEach((tab) => {
         if (isNewTabUrl(tab.url)) return;
         const score = getMatchScore(inputLower, tab.url, tab.title);
         if (score === 0) return;
         const displayUrl = stripHttp(tab.url);
-        extras.push({
+        candidates.push({
           id: `tab:${tab.id}`,
           kind: 'tab',
           url: tab.url,
           label: tab.title || displayUrl,
+          displayValue: displayUrl,
           meta: tab.title ? displayUrl : undefined,
-          score: score + 2,
+          score: score + 1,
         });
       });
-    }
 
-    historyEntries.forEach((entry) => {
-      if (isNewTabUrl(entry.url)) return;
-      if (input) {
+      historyEntries.forEach((entry) => {
+        if (isNewTabUrl(entry.url)) return;
         const score = getMatchScore(inputLower, entry.url, entry.title);
         if (score === 0) return;
         const displayUrl = stripHttp(entry.url);
-        extras.push({
+        candidates.push({
           id: `history:${entry.url}`,
           kind: 'history',
           url: entry.url,
           label: entry.title || displayUrl,
+          displayValue: displayUrl,
           meta: entry.title ? displayUrl : undefined,
           score,
           lastVisited: entry.lastVisited,
         });
-      } else {
-        const displayUrl = stripHttp(entry.url);
-        extras.push({
-          id: `history:${entry.url}`,
-          kind: 'history',
-          url: entry.url,
-          label: entry.title || displayUrl,
-          meta: entry.title ? displayUrl : undefined,
-          score: 1,
-          lastVisited: entry.lastVisited,
-        });
-      }
-    });
+      });
+    }
 
-    extras.sort((a, b) => {
+    candidates.sort((a, b) => {
       if (a.score !== b.score) return b.score - a.score;
       return (b.lastVisited || 0) - (a.lastVisited || 0);
     });
 
-    extras.forEach(pushSuggestion);
-    return results.slice(0, MAX_SUGGESTIONS);
-  }, [urlInput, tabs, historyEntries, isFocused]);
+    const seen = new Set<string>();
+    const results: OmniboxSuggestion[] = [];
+    for (const item of candidates) {
+      if (!seen.has(item.url)) {
+        seen.add(item.url);
+        results.push(item);
+        if (results.length >= MAX_SUGGESTIONS) break;
+      }
+    }
+
+    return results;
+  }, [userQuery, tabs, historyEntries, isFocused]);
+
+  // Auto-fill effect using displayValue
+  useEffect(() => {
+    if (selectedIndex >= 0 && suggestions[selectedIndex]) {
+      const item = suggestions[selectedIndex];
+      setUrlInput(item.displayValue || item.url);
+    } else if (selectedIndex === -1) {
+      setUrlInput(userQuery);
+    }
+  }, [selectedIndex, suggestions, userQuery]);
 
   const inlineSuggestion = useMemo(() => {
-    if (!isFocused) return null;
-    if (!urlInput.trim()) return null;
+    if (!isFocused || selectedIndex >= 0) return null;
+    if (!userQuery.trim()) return null;
 
     const candidate =
       suggestions.find((suggestion) => suggestion.kind === 'url') ||
@@ -281,7 +270,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
 
     if (!candidate) return null;
 
-    const input = urlInput;
+    const input = userQuery;
     const inputLower = input.toLowerCase();
     const showScheme = /^https?:\/\//i.test(input) || /^file:\/\//i.test(input);
     const displayValue = showScheme ? candidate.url : stripHttp(candidate.url);
@@ -293,18 +282,75 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
       completion: displayValue.slice(input.length),
       acceptValue: displayValue,
     };
-  }, [suggestions, urlInput, isFocused]);
+  }, [suggestions, userQuery, isFocused, selectedIndex]);
 
-  useLayoutEffect(() => {
-    if (!onExtraHeightChange) return;
-    if (!isFocused || suggestions.length === 0) {
-      onExtraHeightChange(0);
+  const isPanelVisible = isFocused && suggestions.length > 0;
+
+  const buildOverlayPayload = useCallback(
+    (rect: { x: number; y: number; width: number; height: number }): OmniboxOverlayPayload => {
+      return {
+        rect,
+        suggestions,
+        selectedIndex,
+      };
+    },
+    [selectedIndex, suggestions],
+  );
+
+  const pushOverlay = useCallback(() => {
+    if (!isPanelVisible) {
+      window.browserAPI?.hideOmnibox();
+      window.browserAPI?.setOverlayBounds(null);
       return;
     }
-    const panelHeight = panelRef.current?.getBoundingClientRect().height ?? 0;
-    onExtraHeightChange(panelHeight + SUGGESTION_PANEL_GAP);
-  }, [onExtraHeightChange, isFocused, suggestions]);
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    
+    const panelHeight =
+      suggestions.length * SUGGESTION_ROW_HEIGHT + SUGGESTION_PANEL_PADDING * 2;
+      
+    const contentBounds = {
+      x: Math.round(rect.x),
+      y: Math.round(rect.y + rect.height + SUGGESTION_PANEL_GAP),
+      width: Math.round(rect.width),
+      height: Math.round(panelHeight),
+    };
 
+    const viewBounds = {
+      x: contentBounds.x - SHADOW_MARGIN,
+      y: contentBounds.y - SHADOW_MARGIN,
+      width: contentBounds.width + SHADOW_MARGIN * 2,
+      height: contentBounds.height + SHADOW_MARGIN * 2,
+    };
+
+    window.browserAPI?.setOverlayBounds(viewBounds);
+    
+    const payload = buildOverlayPayload({
+      x: SHADOW_MARGIN,
+      y: SHADOW_MARGIN,
+      width: contentBounds.width,
+      height: contentBounds.height,
+    });
+    window.browserAPI?.showOmnibox(payload);
+  }, [buildOverlayPayload, isPanelVisible, suggestions.length]);
+
+  useLayoutEffect(() => {
+    pushOverlay();
+  }, [pushOverlay]);
+
+  useEffect(() => {
+    if (!isPanelVisible) return;
+    const handleResize = () => pushOverlay();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [isPanelVisible, pushOverlay]);
+
+  useEffect(() => {
+    return () => {
+      window.browserAPI?.hideOmnibox();
+      window.browserAPI?.setOverlayBounds(null);
+    };
+  }, []);
 
   const resolveNavigationUrl = (input: string) => {
     const value = input.trim();
@@ -312,6 +358,21 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
     if (isLikelyUrl(value)) return normalizeUrl(value);
     return toSearchUrl(value);
   };
+
+  const closePanel = useCallback((blurInput: boolean) => {
+    setIsFocused(false);
+    setSelectedIndex(-1);
+    if (blurInput) {
+      inputRef.current?.blur();
+    }
+    window.browserAPI?.hideOmnibox();
+    window.browserAPI?.setOverlayBounds(null);
+  }, []);
+
+  const commitNavigation = useCallback((targetUrl: string) => {
+    onNavigate(targetUrl);
+    closePanel(true);
+  }, [closePanel, onNavigate]);
 
   const handleInputFocus = (e: React.FocusEvent<HTMLInputElement>) => {
     if (blurTimeoutRef.current !== null) {
@@ -327,29 +388,50 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
       window.clearTimeout(blurTimeoutRef.current);
     }
     blurTimeoutRef.current = window.setTimeout(() => {
-      setIsFocused(false);
-      setSelectedIndex(-1);
+      closePanel(false);
     }, 120);
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setUrlInput(val);
+    setUserQuery(val);
+    setSelectedIndex(-1);
+    setIsFocused(true);
   };
 
   const handleNavigate = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       if (!suggestions.length) return;
       e.preventDefault();
-      setSelectedIndex((prev) => Math.min(prev + 1, suggestions.length - 1));
+      setSelectedIndex((prev) => {
+        if (prev === suggestions.length - 1) return 0;
+        return prev + 1;
+      });
       return;
     }
     if (e.key === 'ArrowUp') {
       if (!suggestions.length) return;
       e.preventDefault();
-      setSelectedIndex((prev) => Math.max(prev - 1, -1));
+      setSelectedIndex((prev) => {
+        if (prev <= 0) return suggestions.length - 1;
+        return prev - 1;
+      });
       return;
     }
     if (e.key === 'Tab') {
       if (inlineSuggestion?.completion) {
         e.preventDefault();
-        setUrlInput(inlineSuggestion.acceptValue);
+        const val = inlineSuggestion.acceptValue;
+        setUrlInput(val);
+        setUserQuery(val);
       }
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setUrlInput(userQuery); // Revert
+      closePanel(true);
       return;
     }
     if (e.key === 'Enter') {
@@ -357,14 +439,40 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
       const selected = selectedIndex >= 0 ? suggestions[selectedIndex] : null;
       const targetUrl = selected ? selected.url : resolveNavigationUrl(urlInput);
       if (targetUrl) {
-        onNavigate(targetUrl);
+        commitNavigation(targetUrl);
       }
     }
   };
 
+  useEffect(() => {
+    const removeClose = window.ipcRenderer.on('omnibox:request-close', () => {
+      closePanel(true);
+    });
+    const removeSelect = window.ipcRenderer.on('omnibox:select', (_event, payload: { url?: string }) => {
+      if (payload?.url) {
+        setUrlInput(payload.url);
+        commitNavigation(payload.url);
+      } else {
+        closePanel(true);
+      }
+    });
+    return () => {
+      removeClose();
+      removeSelect();
+    };
+  }, [closePanel, commitNavigation]);
+
+  useEffect(() => {
+    const handleWindowBlur = () => closePanel(true);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => window.removeEventListener('blur', handleWindowBlur);
+  }, [closePanel]);
+
   return (
-    <div className="flex-1 h-[28px] bg-[#f0f3f4] rounded-[14px] flex items-center px-[14px] relative group no-drag focus-within:bg-white focus-within:shadow-md transition-all">
-      {/* Padlock */}
+    <div
+      ref={containerRef}
+      className="flex-1 h-[28px] bg-[#f0f3f4] rounded-[14px] flex items-center px-[14px] relative group no-drag focus-within:bg-white focus-within:shadow-md transition-all"
+    >
       <img src={imgPadlock} className="w-[8px] h-[10px] mr-[12px] opacity-60" alt="安全连接" />
 
       <div className="relative flex-1 h-full">
@@ -375,52 +483,16 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate, o
           </div>
         )}
 
-        {/* URL Input */}
         <input
+          ref={inputRef}
           className="relative z-10 w-full h-full bg-transparent border-none outline-none text-[#202124] text-[14px] truncate"
           value={urlInput}
-          onChange={(e) => {
-            setUrlInput(e.target.value);
-            setIsFocused(true);
-          }}
+          onChange={handleInputChange}
           onKeyDown={handleNavigate}
           onFocus={handleInputFocus}
           onBlur={handleInputBlur}
         />
       </div>
-
-      {isFocused && suggestions.length > 0 && (
-        <div
-          ref={panelRef}
-          className="absolute left-0 right-0 top-full mt-[6px] bg-white border border-[#e0e0e0] rounded-[10px] shadow-lg overflow-hidden z-30 no-drag"
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          {suggestions.map((suggestion, index) => (
-            <div
-              key={suggestion.id}
-              className={`flex items-center px-3 py-2 text-[13px] cursor-pointer ${
-                index === selectedIndex ? 'bg-[#f1f3f4]' : 'hover:bg-[#f1f3f4]'
-              }`}
-              onMouseEnter={() => setSelectedIndex(index)}
-              onClick={() => {
-                onNavigate(suggestion.url);
-                setSelectedIndex(-1);
-                setIsFocused(false);
-              }}
-            >
-              <div className="flex-1 min-w-0">
-                <div className="text-[#202124] truncate">{suggestion.label}</div>
-                {suggestion.meta && (
-                  <div className="text-[#5f6368] text-[11px] truncate">{suggestion.meta}</div>
-                )}
-              </div>
-              <div className="text-[#1a73e8] text-[11px] ml-2 whitespace-nowrap">
-                {SUGGESTION_KIND_LABELS[suggestion.kind]}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 };

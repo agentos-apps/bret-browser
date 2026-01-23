@@ -1,5 +1,37 @@
 /// <reference types="vite/client" />
 
+type OverlayRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+type OmniboxSuggestionKind = 'url' | 'search' | 'tab' | 'history';
+
+type OmniboxSuggestion = {
+  id: string;
+  kind: OmniboxSuggestionKind;
+  url: string;
+  label: string;
+  meta?: string;
+  score: number;
+  lastVisited?: number;
+};
+
+type OmniboxOverlayPayload = {
+  rect: OverlayRect;
+  suggestions: OmniboxSuggestion[];
+  selectedIndex: number;
+};
+
+type TooltipPayload = {
+  text: string;
+  rect: OverlayRect;
+  placement?: 'bottom';
+  offset?: number;
+};
+
 interface Window {
   // expose in the `electron/preload/index.ts`
   ipcRenderer: {
@@ -14,6 +46,16 @@ interface Window {
     switchTab: (id: number) => void
     closeTab: (id: number) => void
     windowControl: (action: 'minimize' | 'maximize' | 'close') => void
+    updateLayout: (metrics: { headerHeight?: number; sidebarWidth?: number; sidebarOpen?: boolean }) => void
+    toggleSidebar: () => void
+    showTooltip: (payload: TooltipPayload) => void
+    hideTooltip: () => void
+    showOmnibox: (payload: OmniboxOverlayPayload) => void
+    hideOmnibox: () => void
+    setOverlayInteractive: (interactive: boolean) => void
+    setOverlayBounds: (bounds: OverlayRect | null) => void
+    requestOmniboxClose: () => void
+    selectOmniboxSuggestion: (url: string) => void
     navigate: (id: number, url: string) => void
     reload: (id: number) => void
     goBack: (id: number) => void

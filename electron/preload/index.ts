@@ -34,6 +34,15 @@ contextBridge.exposeInMainWorld('browserAPI', {
   switchTab: (id: number) => ipcRenderer.send('shell:tabs:switch', { id }),
   closeTab: (id: number) => ipcRenderer.send('shell:tabs:close', { id }),
   windowControl: (action: string) => ipcRenderer.send(`window:${action}`),
+  toggleSidebar: () => ipcRenderer.send('shell:sidebar:toggle'),
+  showTooltip: (payload: any) => ipcRenderer.send('shell:overlay:tooltip:show', payload),
+  hideTooltip: () => ipcRenderer.send('shell:overlay:tooltip:hide'),
+  showOmnibox: (payload: any) => ipcRenderer.send('shell:overlay:omnibox:show', payload),
+  hideOmnibox: () => ipcRenderer.send('shell:overlay:omnibox:hide'),
+  setOverlayInteractive: (interactive: boolean) => ipcRenderer.send('shell:overlay:interactive', { interactive }),
+  setOverlayBounds: (bounds: any | null) => ipcRenderer.send('shell:overlay:bounds', bounds),
+  requestOmniboxClose: () => ipcRenderer.send('shell:omnibox:request-close'),
+  selectOmniboxSuggestion: (url: string) => ipcRenderer.send('shell:omnibox:select', { url }),
   
   // Navigation
   navigate: (id: number, url: string) => ipcRenderer.send('shell:navigate', { id, url }),

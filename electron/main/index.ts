@@ -1,12 +1,13 @@
 import { app, BrowserWindow, shell, ipcMain, session, Notification } from 'electron'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
 import os from 'node:os'
 import { update } from './update'
 import { ViewLayoutManager } from './ViewLayoutManager'
 import { TabManager } from './TabManager'
 import { AgentExecutor } from './AgentExecutor'
+import { ShellViewManager } from './ShellViewManager'
 
 const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -36,9 +37,18 @@ let win: BrowserWindow | null = null
 let viewLayoutManager: ViewLayoutManager | null = null
 let tabManager: TabManager | null = null
 let agentExecutor: AgentExecutor | null = null
+let shellViewManager: ShellViewManager | null = null
 
 const preload = path.join(__dirname, '../preload/index.mjs')
 const indexHtml = path.join(RENDERER_DIST, 'index.html')
+const getRendererUrl = (view: 'host' | 'top' | 'side' | 'overlay') => {
+  if (VITE_DEV_SERVER_URL) {
+    return `${VITE_DEV_SERVER_URL}?view=${view}`
+  }
+  const url = pathToFileURL(indexHtml)
+  url.searchParams.set('view', view)
+  return url.toString()
+}
 
 async function createWindow() {
   win = new BrowserWindow({
@@ -60,14 +70,25 @@ async function createWindow() {
 
   // Initialize Managers
   viewLayoutManager = new ViewLayoutManager(win)
-  tabManager = new TabManager(win, viewLayoutManager, process.env.VITE_PUBLIC!)
+  shellViewManager = new ShellViewManager(win, viewLayoutManager, preload, getRendererUrl)
+  shellViewManager.initialize()
+  {
+    const [width, height] = win.getContentSize()
+    shellViewManager.broadcast('shell:window:metrics', { width, height })
+  }
+  tabManager = new TabManager(
+    win,
+    viewLayoutManager,
+    process.env.VITE_PUBLIC!,
+    shellViewManager.broadcast.bind(shellViewManager),
+  )
   agentExecutor = new AgentExecutor(tabManager)
 
   if (VITE_DEV_SERVER_URL) {
-    win.loadURL(VITE_DEV_SERVER_URL)
+    win.loadURL(getRendererUrl('host'))
     win.webContents.openDevTools({ mode: 'detach' })
   } else {
-    win.loadFile(indexHtml)
+    win.loadURL(getRendererUrl('host'))
   }
 
   // Handle Downloads
@@ -113,7 +134,13 @@ async function createWindow() {
 
   // Handle Window Resize
   win.on('resize', () => {
-    tabManager?.handleWindowResize()
+    viewLayoutManager?.refreshWindowSize()
+    tabManager?.refreshLayout()
+    shellViewManager?.refreshLayout()
+    if (win && shellViewManager) {
+      const [width, height] = win.getContentSize()
+      shellViewManager.broadcast('shell:window:metrics', { width, height })
+    }
   })
 
   // Make all links open with the browser, not with the application
@@ -172,7 +199,27 @@ ipcMain.on('shell:layout:update', (_, metrics) => {
   if (viewLayoutManager && tabManager) {
     viewLayoutManager.updateMetrics(metrics)
     tabManager.refreshLayout()
+    shellViewManager?.refreshLayout()
   }
+})
+
+ipcMain.on('shell:tabs:sync:request', (event) => {
+  if (!tabManager) return
+  event.sender.send('tab:sync', {
+    tabs: tabManager.listTabs().map((tab) => ({
+      id: tab.id,
+      title: tab.title,
+      url: tab.url,
+      favicon: tab.favicon,
+    })),
+    activeTabId: tabManager.getActiveTabId(),
+  })
+})
+
+ipcMain.on('shell:window:metrics:request', (event) => {
+  if (!win) return
+  const [width, height] = win.getContentSize()
+  event.sender.send('shell:window:metrics', { width, height })
 })
 
 // Renderer -> Main: Create Tab
@@ -205,6 +252,60 @@ ipcMain.on('shell:goBack', (_, { id }) => {
 
 ipcMain.on('shell:goForward', (_, { id }) => {
   tabManager?.goForward(id)
+})
+
+ipcMain.on('shell:overlay:tooltip:show', (_event, payload) => {
+  shellViewManager?.sendToOverlay('overlay:tooltip:show', payload)
+})
+
+ipcMain.on('shell:overlay:tooltip:hide', () => {
+  shellViewManager?.sendToOverlay('overlay:tooltip:hide')
+})
+
+ipcMain.on('shell:overlay:omnibox:show', (_event, payload) => {
+  shellViewManager?.sendToOverlay('overlay:omnibox:show', payload)
+})
+
+ipcMain.on('shell:overlay:omnibox:update', (_event, payload) => {
+  shellViewManager?.sendToOverlay('overlay:omnibox:update', payload)
+})
+
+ipcMain.on('shell:overlay:omnibox:hide', () => {
+  shellViewManager?.sendToOverlay('overlay:omnibox:hide')
+})
+
+ipcMain.on('shell:overlay:interactive', (_event, { interactive }) => {
+  shellViewManager?.setOverlayInteractive(Boolean(interactive))
+})
+
+ipcMain.on('shell:overlay:bounds', (_event, bounds) => {
+  if (!shellViewManager) return
+  if (!bounds) {
+    shellViewManager.setOverlayBounds(null)
+    return
+  }
+  shellViewManager.setOverlayBounds(bounds)
+})
+
+ipcMain.on('shell:omnibox:request-close', () => {
+  shellViewManager?.sendToTop('omnibox:request-close')
+})
+
+ipcMain.on('shell:omnibox:select', (_event, { url }) => {
+  shellViewManager?.sendToTop('omnibox:select', { url })
+})
+
+ipcMain.on('shell:sidebar:toggle', () => {
+  if (!viewLayoutManager) {
+    shellViewManager?.sendToSide('sidebar:toggle')
+    return
+  }
+  const metrics = viewLayoutManager.getMetrics()
+  const nextOpen = !metrics.sidebarOpen
+  viewLayoutManager.updateMetrics({ sidebarOpen: nextOpen })
+  tabManager?.refreshLayout()
+  shellViewManager?.refreshLayout()
+  shellViewManager?.sendToSide('sidebar:set', { open: nextOpen })
 })
 
 // Agent Handlers
