@@ -3,7 +3,7 @@
  */
 
 import { LiteAgentClient } from 'liteagent-sdk';
-import type { AgentConfig, InputMessage, ChatCallbacks } from '../types';
+import type { AgentConfig, InputMessage, ChatCallbacks } from '../type/ai-chat';
 
 interface ChatSession {
   chat: (

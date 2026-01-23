@@ -2,8 +2,8 @@
  * Workspace 管理器 - 管理知识工作区条目
  */
 
-import type { WorkspaceItem } from '../types';
-import { EventType } from '../types';
+import type { WorkspaceItem } from '../type/ai-chat';
+import { EventType } from '../type/ai-chat';
 import { EventBus } from '../utils/EventBus';
 
 export class WorkspaceManager {

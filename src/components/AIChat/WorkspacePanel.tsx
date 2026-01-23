@@ -3,7 +3,7 @@
  */
 
 import React from 'react';
-import type { WorkspaceItem } from '../types';
+import type { WorkspaceItem } from '../../type/ai-chat';
 
 interface WorkspacePanelProps {
   items: WorkspaceItem[];

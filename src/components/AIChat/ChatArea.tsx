@@ -4,10 +4,10 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { marked } from 'marked';
-import type { Message, ToolCall } from '../types';
-import { EventType } from '../types';
-import type { EventBus } from '../utils/EventBus';
-import logoImg from '../../../assets/images/logo.png';
+import type { Message, ToolCall } from '@/type/ai-chat';
+import { EventType } from '@/type/ai-chat';
+import type { EventBus } from '@/utils/EventBus';
+import logoImg from '@/assets/images/logo.png';
 
 interface ChatAreaProps {
   eventBus: EventBus;

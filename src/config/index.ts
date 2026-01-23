@@ -3,7 +3,7 @@
  * TODO: 后续可改为从设置界面配置
  */
 
-import type { AgentConfig } from '../types';
+import type { AgentConfig } from '../type/ai-chat';
 
 // 硬编码配置 - 请替换为实际的 baseUrl 和 apiKey
 export const defaultAgentConfig: AgentConfig = {

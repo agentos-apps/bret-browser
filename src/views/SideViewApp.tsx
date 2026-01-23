@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Sidebar } from '../components/Browser/Sidebar';
+import { Sidebar } from '@/components/Browser/Sidebar';
 
 export const SideViewApp: React.FC = () => {
   const [sidebarWidth, setSidebarWidth] = useState(300);

@@ -3,7 +3,7 @@
  */
 
 import { AgentService } from './AgentService';
-import type { AgentProfile, AgentRole } from '../types';
+import type { AgentProfile, AgentRole } from '../type/ai-chat';
 
 export class MultiAgentCoordinator {
   private agents = new Map<AgentRole, AgentService>();

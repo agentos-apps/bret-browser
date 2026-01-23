@@ -2,8 +2,8 @@
  * 消息管理器 - 管理聊天消息的增删改查
  */
 
-import type { Message, MessageRole, MessageStatus } from '../types';
-import { EventType } from '../types';
+import type { Message, MessageRole, MessageStatus } from '../type/ai-chat';
+import { EventType } from '../type/ai-chat';
 import { EventBus } from '../utils/EventBus';
 
 export class MessageManager {

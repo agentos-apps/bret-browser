@@ -1,4 +1,4 @@
-import type { ActionError, ActionResult, AgentAPI, ReadPageResult, ToolCall } from '../types';
+import type { ActionError, ActionResult, AgentAPI, ReadPageResult, ToolCall } from '../type/ai-chat';
 
 type OrchestratorState = {
   step: number;

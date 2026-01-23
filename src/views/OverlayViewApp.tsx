@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { OmniboxOverlayPayload, TooltipPayload } from '../components/Browser/omniboxTypes';
+import type { OmniboxOverlayPayload, TooltipPayload } from '@/components/Browser/omniboxTypes';
 
 export const OverlayViewApp: React.FC = () => {
   const [tooltip, setTooltip] = useState<TooltipPayload | null>(null);

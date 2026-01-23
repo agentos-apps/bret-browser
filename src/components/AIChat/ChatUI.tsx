@@ -6,14 +6,14 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { ChatArea } from './ChatArea';
 import { InputArea } from './InputArea';
 import { WorkspacePanel } from './WorkspacePanel';
-import { EventBus } from '../utils/EventBus';
-import { MessageManager } from '../services/MessageManager';
-import { AgentService } from '../services/AgentService';
-import { Orchestrator } from '../services/Orchestrator';
-import { WorkspaceManager } from '../services/WorkspaceManager';
-import { defaultAgentConfig } from '../config';
-import type { Message, ToolCall, WorkspaceItem } from '../types';
-import { EventType } from '../types';
+import { EventBus } from '@/utils/EventBus';
+import { MessageManager } from '@/services/MessageManager';
+import { AgentService } from '@/services/AgentService';
+import { Orchestrator } from '@/services/Orchestrator';
+import { WorkspaceManager } from '@/services/WorkspaceManager';
+import { defaultAgentConfig } from '@/config';
+import type { Message, ToolCall, WorkspaceItem } from '@/type/ai-chat';
+import { EventType } from '@/type/ai-chat';
 
 export const ChatUI: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);

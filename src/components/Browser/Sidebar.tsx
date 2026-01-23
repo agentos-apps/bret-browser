@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { ChatUI } from '../AIChat';
-import '../AIChat/styles/chat.css';
+import '@/components/AIChat/chat.css';
 
 interface SidebarProps {
   width: number;

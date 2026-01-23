@@ -3,8 +3,8 @@
  */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import type { EventBus } from '../utils/EventBus';
-import { EventType } from '../types';
+import type { EventBus } from '../../utils/EventBus';
+import { EventType } from '../../type/ai-chat';
 
 interface InputAreaProps {
   eventBus: EventBus;
