@@ -30,19 +30,24 @@ Bret Browser is a minimal, Chrome-like browser shell built on Electron, featurin
 ## Architecture
 
 ```
-External Orchestrator (LLM Service)
-        ↑↓ API / WebSocket
-Main Process (Electron) - "The Body"
-  ├── AgentExecutor (receives commands → drives webContents)
-  ├── TabManager (tab lifecycle & state)
-  └── ViewLayoutManager (positions WebContentsViews)
+User Interaction (Renderer - SideView)
         ↓
-BrowserWindow
-  ├── React UI (Chrome shell + Chat Panel)
-  └── WebContentsView (Active Tab Content)
+Orchestrator (Renderer Service) - "The Brain"
+  ├── Manages Steps, Budget, & Retries
+  └── Sends Commands via IPC
+        ↓
+Main Process (Electron) - "The Body"
+  ├── ShellViewManager (Manages Host, Top, Side, Overlay views)
+  ├── AgentExecutor (Agent Runtime Facade)
+  │     ├── agent-runtime/ (EventBus, Watchdogs, ToolDispatchers)
+  │     └── Direct DOM Injection (via executeJavaScript)
+  ├── TabManager (Tab lifecycle & state)
+  └── ViewLayoutManager (Positions WebContentsViews)
+        ↓
+WebContentsView (Active Tab Content)
 ```
 
-**Key Design Principle:** The orchestration logic resides externally. This app acts as the **Proxy + Executor** — capturing page context and executing tool calls.
+**Key Design Principle:** The orchestration logic (steps, budget) resides in the Renderer (`Orchestrator`), acting as a "Remote Control". The Main process provides a robust `agent-runtime` that executes atomic actions safely.
 
 ## Getting Started
 
@@ -83,37 +88,40 @@ bret-browser/
 ├── electron/
 │   ├── main/
 │   │   ├── index.ts           # Main process entry
+│   │   ├── ShellViewManager.ts # Multi-view architecture manager
+│   │   ├── AgentExecutor.ts   # Agent runtime entry point
+│   │   ├── agent-runtime/     # Core agent logic (watchdogs, dispatchers)
 │   │   ├── TabManager.ts      # Tab lifecycle management
-│   │   ├── ViewLayoutManager.ts # View positioning
-│   │   └── update.ts          # Auto-update logic
+│   │   └── ViewLayoutManager.ts # View positioning
 │   └── preload/
 │       └── index.ts           # Preload scripts (IPC bridge)
 ├── src/
-│   ├── components/
-│   │   └── Browser/
-│   │       ├── BrowserLayout.tsx
-│   │       ├── Header.tsx
-│   │       └── Sidebar.tsx
-│   ├── App.tsx
-│   └── main.tsx
+│   ├── views/                 # Electron View Entry Points
+│   │   ├── HostViewApp.tsx
+│   │   ├── TopViewApp.tsx
+│   │   ├── SideViewApp.tsx
+│   │   └── OverlayViewApp.tsx
+│   ├── services/              # Business Logic
+│   │   ├── Orchestrator.ts    # Agent execution loop & state
+│   │   └── AgentService.ts    # AI Backend Interface
+│   ├── components/            # React Components
+│   └── App.tsx
 ├── docs/
 │   ├── architecture.md        # System design
-│   ├── mvp_technical_spec.md  # MVP implementation details
-│   └── advanced_architecture.md # Phase 2 features
 └── public/
 ```
 
 ## Agent Executor API
 
-The browser exposes a standardized toolbox for external AI orchestrators:
+The browser exposes a standardized internal toolset accessed via the `Orchestrator`:
 
-| Action | Description |
-|--------|-------------|
-| `nav.load(url)` | Navigate to URL |
-| `dom.click(selector)` | Click element |
-| `dom.type(selector, text)` | Type into input |
-| `dom.read(selector?)` | Extract text/markdown |
-| `page.screenshot()` | Capture page screenshot |
+| Tool Name | Description |
+|-----------|-------------|
+| `elementAction` | Interact with elements (click, input, scroll, focus) |
+| `navigate` | Navigation controls (goto, back, forward, reload) |
+| `readPage` | Distill page content into structured data (IDs, text, interactables) |
+| `tabsManage` | Create, close, and switch tabs |
+| `capturePage` | Capture screenshots for visual grounding |
 
 ## IPC Protocol
 

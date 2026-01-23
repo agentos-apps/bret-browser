@@ -30,19 +30,24 @@ Bret Browser 是一款基于 Electron 构建的极简 Chrome 风格浏览器，�
 ## 架构
 
 ```
-外部编排器 (LLM 服务)
-        ↑↓ API / WebSocket
+用户交互 (渲染进程 - SideView)
+        ↓
+编排器 (渲染进程服务) - "大脑"
+  ├── 管理步骤、预算和重试
+  └── 通过 IPC 发送指令
+        ↓
 主进程 (Electron) - "身体"
-  ├── AgentExecutor (接收命令 → 驱动 webContents)
+  ├── ShellViewManager (管理 Host, Top, Side, Overlay 视图)
+  ├── AgentExecutor (代理运行时门面)
+  │     ├── agent-runtime/ (EventBus, Watchdogs, ToolDispatchers)
+  │     └── 直接 DOM 注入 (通过 executeJavaScript)
   ├── TabManager (标签页生命周期与状态)
   └── ViewLayoutManager (定位 WebContentsViews)
         ↓
-BrowserWindow
-  ├── React UI (Chrome 外壳 + 聊天面板)
-  └── WebContentsView (活动标签页内容)
+WebContentsView (活动标签页内容)
 ```
 
-**核心设计理念：** 编排逻辑位于外部。本应用充当 **代理 + 执行器** —— 捕获页面上下文并执行工具调用。
+**核心设计理念：** 编排逻辑（步骤、预算）位于渲染进程 (`Orchestrator`)，充当"远程控制器"。主进程提供健壮的 `agent-runtime` 以安全执行原子操作。
 
 ## 快速开始
 
@@ -83,37 +88,40 @@ bret-browser/
 ├── electron/
 │   ├── main/
 │   │   ├── index.ts           # 主进程入口
+│   │   ├── ShellViewManager.ts # 多视图架构管理器
+│   │   ├── AgentExecutor.ts   # 代理运行时入口
+│   │   ├── agent-runtime/     # 核心代理逻辑 (watchdogs, dispatchers)
 │   │   ├── TabManager.ts      # 标签页生命周期管理
-│   │   ├── ViewLayoutManager.ts # 视图定位
-│   │   └── update.ts          # 自动更新逻辑
+│   │   └── ViewLayoutManager.ts # 视图定位
 │   └── preload/
 │       └── index.ts           # 预加载脚本 (IPC 桥接)
 ├── src/
-│   ├── components/
-│   │   └── Browser/
-│   │       ├── BrowserLayout.tsx
-│   │       ├── Header.tsx
-│   │       └── Sidebar.tsx
-│   ├── App.tsx
-│   └── main.tsx
+│   ├── views/                 # Electron 视图入口点
+│   │   ├── HostViewApp.tsx
+│   │   ├── TopViewApp.tsx
+│   │   ├── SideViewApp.tsx
+│   │   └── OverlayViewApp.tsx
+│   ├── services/              # 业务逻辑
+│   │   ├── Orchestrator.ts    # 代理执行循环与状态
+│   │   └── AgentService.ts    # AI 后端接口
+│   ├── components/            # React 组件
+│   └── App.tsx
 ├── docs/
 │   ├── architecture.md        # 系统设计
-│   ├── mvp_technical_spec.md  # MVP 实现细节
-│   └── advanced_architecture.md # 第二阶段特性
 └── public/
 ```
 
 ## 代理执行器 API
 
-浏览器为外部 AI 编排器暴露标准化工具箱：
+浏览器通过 `Orchestrator` 暴露了一套标准化的内部工具箱：
 
-| 操作 | 描述 |
-|------|------|
-| `nav.load(url)` | 导航到 URL |
-| `dom.click(selector)` | 点击元素 |
-| `dom.type(selector, text)` | 向输入框输入文本 |
-| `dom.read(selector?)` | 提取文本/Markdown |
-| `page.screenshot()` | 捕获页面截图 |
+| 工具名称 | 描述 |
+|----------|------|
+| `elementAction` | 与元素交互 (点击, 输入, 滚动, 聚焦) |
+| `navigate` | 导航控制 (跳转, 后退, 前进, 刷新) |
+| `readPage` | 将页面内容提炼为结构化数据 (IDs, 文本, 可交互元素) |
+| `tabsManage` | 创建, 关闭, 切换标签页 |
+| `capturePage` | 捕获截图以提供视觉依据 |
 
 ## IPC 协议
 

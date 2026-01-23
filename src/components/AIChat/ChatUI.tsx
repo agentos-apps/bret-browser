@@ -286,6 +286,7 @@ export const ChatUI: React.FC = () => {
 function getErrorMessage(error: Error): string {
   const errorMessage = error.message || error.toString() || '';
   
+  console.log('errorMessage', errorMessage);
   if (errorMessage.includes('500') || errorMessage.includes('Server responded with 500')) {
     return '连接已断开，请稍后重试。';
   }
