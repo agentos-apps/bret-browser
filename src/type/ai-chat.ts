@@ -33,6 +33,8 @@ export type MessageStatus = 'sending' | 'sent' | 'error' | 'streaming';
 export type ToolCallName =
   | 'readPage'
   | 'elementAction'
+  | 'pageInfo'
+  | 'evaluate'
   | 'navigate'
   | 'tabsManage'
   | 'keyboard'
@@ -40,7 +42,41 @@ export type ToolCallName =
   | 'visualAction'
   | 'capturePage'
   | 'clickElement'
-  | 'inputElement';
+  | 'inputElement'
+  | 'browser_navigate'
+  | 'browser_navigate_back'
+  | 'browser_navigate_forward'
+  | 'browser_scroll'
+  | 'browser_click'
+  | 'browser_type'
+  | 'browser_select'
+  | 'browser_select_option'
+  | 'browser_press_key'
+  | 'browser_drag'
+  | 'browser_file_upload'
+  | 'browser_fill_form'
+  | 'browser_extract'
+  | 'browser_snapshot'
+  | 'browser_get_page_info'
+  | 'browser_wait_for'
+  | 'browser_take_screenshot'
+  | 'browser_evaluate'
+  | 'browser_resize'
+  | 'browser_close'
+  | 'browser_tabs'
+  | 'browser_handle_dialog'
+  | 'browser_console_messages'
+  | 'browser_network_requests'
+  | 'fileops'
+  | 'bark'
+  | 'git'
+  | 'pyexec'
+  | 'webfetch'
+  | 'scriptList'
+  | 'scriptGet'
+  | 'scriptUpsert'
+  | 'scriptDelete'
+  | 'scriptImport';
 
 export type ToolCallStatus = 'pending' | 'approved' | 'rejected' | 'executing' | 'executed' | 'failed';
 
@@ -112,6 +148,7 @@ export interface ReadPageResult {
   content: string;
   elements: Array<{
     id: number;
+    ref?: string;
     frameId?: number;
     tagName: string;
     role: string;

@@ -31,6 +31,7 @@ export type ScrollMetrics = { x: number; y: number }
 
 export type InteractiveElement = {
   id: number
+  ref?: string
   frameId?: number
   tagName: string
   role: string
@@ -149,6 +150,7 @@ export type AgentEvent =
 
 export type EventContext = {
   tabManager: TabManager
+  refStore?: import('./refStore').RefStore
 }
 
 export interface AgentWatchdog {

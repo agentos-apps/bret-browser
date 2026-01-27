@@ -6,6 +6,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { ChatArea } from './ChatArea';
 import { InputArea } from './InputArea';
 import { WorkspacePanel } from './WorkspacePanel';
+import { ToolTestPanel } from './ToolTestPanel';
 import { EventBus } from '@/utils/EventBus';
 import { MessageManager } from '@/services/MessageManager';
 import { AgentService } from '@/services/AgentService';
@@ -20,6 +21,7 @@ export const ChatUI: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [workspaceItems, setWorkspaceItems] = useState<WorkspaceItem[]>([]);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [toolTestOpen, setToolTestOpen] = useState(false);
   
   // 使用 useState 保证在首次渲染时服务已就绪
   const [eventBus] = useState(() => new EventBus());
@@ -253,6 +255,13 @@ export const ChatUI: React.FC = () => {
           >
             工作区
           </button>
+          <button
+            className={`lk-header-btn ${toolTestOpen ? 'is-active' : ''}`}
+            onClick={() => setToolTestOpen((prev) => !prev)}
+            aria-pressed={toolTestOpen}
+          >
+            工具测试
+          </button>
         </div>
       </div>
 
@@ -270,6 +279,8 @@ export const ChatUI: React.FC = () => {
             disabled={isLoading}
           />
         </div>
+
+        {toolTestOpen && <ToolTestPanel />}
 
         {workspaceOpen && (
           <WorkspacePanel

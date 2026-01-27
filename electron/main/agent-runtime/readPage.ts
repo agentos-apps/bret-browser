@@ -7,6 +7,7 @@ import type {
   ScrollMetrics,
   ViewportMetrics,
 } from './types'
+import type { RefStore } from './refStore'
 
 type ReadPageOptions = {
   maxElements?: number
@@ -14,7 +15,61 @@ type ReadPageOptions = {
   timeoutMs?: number
 }
 
-export async function readPageFromTab(tab: Tab, options: ReadPageOptions = {}): Promise<ReadPageResult | null> {
+type FrameContent = {
+  url: string
+  title: string
+  headings: string[]
+  textSnippet: string[]
+  viewport: ViewportMetrics
+  scroll: ScrollMetrics
+  frameRect: { x: number; y: number; width: number; height: number } | null
+  activeModal: ReadPageResult['activeModal']
+}
+
+type AXValue = {
+  type?: string
+  value?: any
+}
+
+type AXProperty = {
+  name: string
+  value?: AXValue
+}
+
+type AXNode = {
+  nodeId?: string
+  backendDOMNodeId?: number
+  ignored?: boolean
+  role?: AXValue
+  name?: AXValue
+  value?: AXValue
+  description?: AXValue
+  properties?: AXProperty[]
+  childIds?: string[]
+  frameId?: string
+}
+
+const CLICKABLE_ROLES = new Set([
+  'button',
+  'link',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'tab',
+  'checkbox',
+  'radio',
+  'switch',
+  'treeitem',
+  'option',
+])
+
+const INPUT_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider', 'listbox'])
+
+export async function readPageFromTab(
+  tab: Tab,
+  options: ReadPageOptions = {},
+  refStore?: RefStore
+): Promise<ReadPageResult | null> {
   const webContents = tab.view.webContents
   const mainFrame = webContents.mainFrame
 
@@ -26,498 +81,594 @@ export async function readPageFromTab(tab: Tab, options: ReadPageOptions = {}): 
     await waitForDomReady(webContents, 8000)
   }
 
-  const buildReadScript = (opts: {
-    startId: number
-    maxElements: number
-    maxChars: number
-    includeContent: boolean
-    frameId: number
-    includeModal: boolean
-  }) => String.raw`
-          (function() {
-            const ID_ATTR = 'data-bret-id';
-            const MAX_ELEMENTS = ${opts.maxElements};
-            const MAX_CHARS = ${opts.maxChars};
-            const MAX_LABEL_LEN = 120;
-            const MAX_VALUE_LEN = 120;
-            const START_ID = ${opts.startId};
-            const FRAME_ID = ${opts.frameId};
-            const INCLUDE_CONTENT = ${opts.includeContent ? 'true' : 'false'};
-            const INCLUDE_MODAL = ${opts.includeModal ? 'true' : 'false'};
+  const pageRevision = Date.now()
+  const maxElements = options.maxElements ?? 260
+  const maxChars = options.maxChars ?? 6000
 
-        function toArray(list) {
-          return Array.prototype.slice.call(list);
+  const frames: FrameInfo[] = []
+  const mainFrameId = mainFrame.frameTreeNodeId
+  const framesById = new Map<number, typeof mainFrame>()
+
+  const addFrame = (frame: typeof mainFrame | undefined) => {
+    if (!frame) return
+    if (frame.isDestroyed() || frame.detached) return
+    const id = frame.frameTreeNodeId
+    if (typeof id !== 'number') return
+    if (!framesById.has(id)) {
+      framesById.set(id, frame)
+    }
+  }
+
+  addFrame(mainFrame)
+  for (const frame of mainFrame.framesInSubtree) {
+    addFrame(frame)
+  }
+
+  const framesToScan = Array.from(framesById.values())
+  const getFrameDepth = (frame: typeof mainFrame) => {
+    let depth = 0
+    let parent = frame.parent
+    while (parent) {
+      depth += 1
+      parent = parent.parent
+    }
+    return depth
+  }
+  const sortedFrames = framesToScan.sort((a, b) => getFrameDepth(a) - getFrameDepth(b))
+
+  let contentData: FrameContent | null = null
+
+  for (const frame of sortedFrames) {
+    const frameId = frame.frameTreeNodeId
+    const isMainFrame = frame === mainFrame || frameId === mainFrameId
+    const frameDepth = getFrameDepth(frame)
+
+    let frameResult: any = null
+    try {
+      frameResult = await withTimeout(
+        frame.executeJavaScript(buildFrameScript({ includeContent: isMainFrame })),
+        options.timeoutMs ?? 15000,
+        'readPage timed out'
+      )
+    } catch (error) {
+      console.error('readPage frame script failed:', frameId, error)
+    }
+
+    if (frameResult) {
+      frames.push({
+        id: frameId,
+        parentId: frame.parent ? frame.parent.frameTreeNodeId : undefined,
+        url: frameResult.url || frame.url,
+        name: frame.name || undefined,
+        origin: frame.origin || undefined,
+        depth: frameDepth,
+        rect: frameResult.frameRect ?? null,
+        viewport: frameResult.viewport || { width: 0, height: 0 },
+        scroll: frameResult.scroll || { x: 0, y: 0 },
+        readable: true,
+      })
+
+      if (isMainFrame) {
+        contentData = {
+          url: frameResult.url || frame.url || tab.url,
+          title: frameResult.title || tab.title || '',
+          headings: Array.isArray(frameResult.headings) ? frameResult.headings : [],
+          textSnippet: Array.isArray(frameResult.textSnippet) ? frameResult.textSnippet : [],
+          viewport: frameResult.viewport || { width: 0, height: 0 },
+          scroll: frameResult.scroll || { x: 0, y: 0 },
+          frameRect: frameResult.frameRect ?? null,
+          activeModal: frameResult.activeModal ?? null,
         }
+      }
+    } else {
+      frames.push({
+        id: frameId,
+        parentId: frame.parent ? frame.parent.frameTreeNodeId : undefined,
+        url: frame.url,
+        name: frame.name || undefined,
+        origin: frame.origin || undefined,
+        depth: frameDepth,
+        rect: null,
+        viewport: { width: 0, height: 0 },
+        scroll: { x: 0, y: 0 },
+        readable: false,
+      })
+    }
+  }
 
-        function getStyle(el) {
-          return window.getComputedStyle(el);
+  const pageUrl = contentData?.url || tab.url
+  const pageTitle = contentData?.title || tab.title
+  refStore?.ensureTab(tab.id, pageUrl)
+
+  const frameUrlIndex = new Map<string, number[]>()
+  for (const frame of frames) {
+    if (!frame.url) continue
+    const list = frameUrlIndex.get(frame.url) ?? []
+    list.push(frame.id)
+    frameUrlIndex.set(frame.url, list)
+  }
+
+  let elements: InteractiveElement[] = []
+  let viewport: ViewportMetrics = { width: 0, height: 0 }
+  let scroll: ScrollMetrics = { x: 0, y: 0 }
+  let activeModal: ReadPageResult['activeModal'] | null = null
+  try {
+    const result = await buildAccessibilityElements(
+      webContents,
+      maxElements,
+      tab.id,
+      refStore,
+      mainFrameId,
+      frameUrlIndex
+    )
+    elements = result.elements
+    viewport = result.viewport
+    scroll = result.scroll
+    activeModal = result.activeModal
+  } catch (error) {
+    console.error('readPage accessibility failed:', error)
+  }
+
+  const content = buildPageContent({
+    title: pageTitle,
+    headings: contentData?.headings || [],
+    textSnippet: contentData?.textSnippet || [],
+    elements,
+    maxChars,
+  })
+
+  return {
+    url: pageUrl,
+    title: pageTitle,
+    content,
+    elements,
+    viewport: contentData?.viewport || viewport,
+    scroll: contentData?.scroll || scroll,
+    frames,
+    pageRevision,
+    activeModal: contentData?.activeModal ?? activeModal ?? null,
+  }
+}
+
+function buildFrameScript(options: { includeContent: boolean }): string {
+  return String.raw`
+    (function() {
+      const ID_ATTR = 'data-bret-id';
+      document.querySelectorAll('[' + ID_ATTR + ']').forEach(function(el) {
+        el.removeAttribute(ID_ATTR);
+      });
+
+      const viewport = {
+        width: Math.round(window.innerWidth || 0),
+        height: Math.round(window.innerHeight || 0)
+      };
+      const scroll = {
+        x: Math.round(window.scrollX || 0),
+        y: Math.round(window.scrollY || 0)
+      };
+
+      let frameRect = null;
+      if (window.frameElement && typeof window.frameElement.getBoundingClientRect === 'function') {
+        try {
+          const rect = window.frameElement.getBoundingClientRect();
+          frameRect = {
+            x: Math.round(rect.x),
+            y: Math.round(rect.y),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height)
+          };
+        } catch (error) {
+          frameRect = null;
         }
+      } else if (window.top === window) {
+        frameRect = {
+          x: 0,
+          y: 0,
+          width: Math.round(window.innerWidth || 0),
+          height: Math.round(window.innerHeight || 0)
+        };
+      }
 
-        function isDisabled(el) {
-          if (el.hasAttribute('disabled')) return true;
-          const ariaDisabled = el.getAttribute('aria-disabled');
-          return ariaDisabled === 'true';
-        }
-
-        function isHidden(el) {
-          if (!el.isConnected) return true;
-          const style = getStyle(el);
-          if (style.display === 'none') return true;
-          if (style.visibility === 'hidden') return true;
-          if (parseFloat(style.opacity || '1') <= 0.01) return true;
-          if (el.closest('[aria-hidden="true"]')) return true;
-          const rect = el.getBoundingClientRect();
-          if (rect.width < 4 || rect.height < 4) return true;
-          return false;
-        }
-
-        function getLabelFromLabelFor(el) {
-          if (!el.id) return '';
-          if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
-            const label = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
-            return label ? label.textContent.trim() : '';
-          }
-          const labels = document.querySelectorAll('label');
-          for (let i = 0; i < labels.length; i += 1) {
-            const label = labels[i];
-            if (label.htmlFor === el.id) return label.textContent.trim();
-          }
-          return '';
-        }
-
-        function getAccessibleName(el) {
-          const ariaLabel = el.getAttribute('aria-label');
-          if (ariaLabel) return ariaLabel.trim();
-
-          const ariaLabelledBy = el.getAttribute('aria-labelledby');
-          if (ariaLabelledBy) {
-            const ids = ariaLabelledBy.split(' ').map(function(v) { return v.trim(); }).filter(Boolean);
-            const parts = ids.map(function(id) {
-              const node = document.getElementById(id);
-              return node ? node.textContent.trim() : '';
-            }).filter(Boolean);
-            if (parts.length) return parts.join(' ');
-          }
-
-          if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
-            const labelText = getLabelFromLabelFor(el);
-            if (labelText) return labelText;
-          }
-
-          const alt = el.getAttribute('alt');
-          if (alt) return alt.trim();
-
-          const placeholder = el.getAttribute('placeholder');
-          if (placeholder) return placeholder.trim();
-
-          const title = el.getAttribute('title');
-          if (title) return title.trim();
-
-          const text = el.textContent ? el.textContent.trim() : '';
-          if (text) return text;
-
-          return '';
-        }
-
-        function getRole(el) {
-          const role = el.getAttribute('role');
-          if (role) return role.trim();
-          const tag = el.tagName.toLowerCase();
-          if (tag === 'a') return 'link';
-          if (tag === 'button') return 'button';
-          if (tag === 'input' || tag === 'textarea') return 'textbox';
-          if (tag === 'select') return 'listbox';
-          return tag;
-        }
-
-        function isInteractive(el) {
-          const tag = el.tagName.toLowerCase();
-          if (tag === 'a' || tag === 'button' || tag === 'input' || tag === 'select' || tag === 'textarea') {
-            if (tag === 'input') {
-              const type = (el.getAttribute('type') || '').toLowerCase();
-              if (type === 'hidden') return false;
-            }
-            return true;
-          }
-
-          if (el.isContentEditable) return true;
-
-          const role = (el.getAttribute('role') || '').toLowerCase();
-          if (role === 'button' || role === 'link' || role === 'textbox') return true;
-
-          if (el.hasAttribute('onclick')) return true;
-          if (typeof el.onclick === 'function') return true;
-
-          if (typeof el.tabIndex === 'number' && el.tabIndex >= 0) return true;
-
-          return false;
-        }
-
-        function shorten(value, maxLen) {
-          if (!value) return '';
-          const trimmed = value.trim();
-          if (trimmed.length <= maxLen) return trimmed;
-          return trimmed.slice(0, maxLen - 3) + '...';
-        }
-
-        function sanitizeText(value) {
-          if (!value) return '';
-          return value.replace(/\s+/g, ' ').trim();
-        }
-
-        function isLikelySensitive(el, name) {
-          const type = (el.getAttribute('type') || '').toLowerCase();
-          if (type === 'password') return true;
-          const hint = [
-            name,
-            el.getAttribute('name') || '',
-            el.getAttribute('autocomplete') || '',
-            el.getAttribute('placeholder') || '',
-            el.getAttribute('aria-label') || ''
-          ].join(' ').toLowerCase();
-          return /(password|passcode|otp|one[- ]time|verification|code|pin|secret|token)/.test(hint);
-        }
-
-        function maskValue(value, el, name) {
-          if (!value) return '';
-          if (isLikelySensitive(el, name)) return '[REDACTED]';
-          return value;
-        }
-
-        function formatTaggedLine(item) {
-          const label = shorten(item.name || '', MAX_LABEL_LEN) || item.role || item.tagName;
-          if (item.tagName === 'input' || item.tagName === 'textarea' || item.tagName === 'select' || item.role === 'textbox') {
-            const valueText = item.value ? ' (Value: "' + shorten(item.value, MAX_VALUE_LEN) + '")' : '';
-            return '[Input: ' + label + ']' + valueText + ' (ID: ' + item.id + ')';
-          }
-          if (item.tagName === 'img') {
-            return '![' + label + '] (ID: ' + item.id + ')';
-          }
-          return '[' + label + '] (ID: ' + item.id + ')';
-        }
-
-        function pushLine(lines, state, line) {
-          if (state.charCount >= MAX_CHARS) return;
-          const next = line + '\n';
-          if (state.charCount + next.length > MAX_CHARS) {
-            const remaining = MAX_CHARS - state.charCount;
-            if (remaining > 1) {
-              lines.push(line.slice(0, remaining - 1));
-              state.charCount = MAX_CHARS;
-            }
-            return;
-          }
-          lines.push(line);
-          state.charCount += next.length;
-        }
-
-        // Cleanup existing IDs
-        toArray(document.querySelectorAll('[' + ID_ATTR + ']')).forEach(function(el) {
-          el.removeAttribute(ID_ATTR);
-        });
-
-        const elements = [];
-        const candidates = toArray(document.querySelectorAll('a,button,input,select,textarea,[role],[tabindex],[contenteditable]'));
-        let idCounter = START_ID;
-
-        for (let i = 0; i < candidates.length; i += 1) {
-          if (elements.length >= MAX_ELEMENTS) break;
-          const el = candidates[i];
-          if (!(el instanceof HTMLElement)) continue;
-          if (!isInteractive(el)) continue;
-          const visible = !isHidden(el);
-          const enabled = !isDisabled(el);
-          if (!visible || !enabled) continue;
-
-          const id = idCounter++;
-          el.setAttribute(ID_ATTR, String(id));
-
-          const rect = el.getBoundingClientRect();
-          const name = shorten(sanitizeText(getAccessibleName(el)), MAX_LABEL_LEN);
-          const role = getRole(el);
-          const tagName = el.tagName.toLowerCase();
-          const value = (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)
-            ? (el.value || '')
-            : (el.isContentEditable ? (el.textContent || '') : '');
-          const maskedValue = shorten(maskValue(value, el, name), MAX_VALUE_LEN);
-          const href = tagName === 'a' && el.getAttribute('href') ? el.getAttribute('href') : '';
-          const type = tagName === 'input' && el.getAttribute('type') ? el.getAttribute('type') : '';
-
-          elements.push({
-            id,
-            frameId: FRAME_ID,
-            tagName,
-            role,
-            name,
-            type,
-            value: maskedValue,
-            href,
+      let activeModal = null;
+      const modal = document.querySelector('[role="dialog"][aria-modal="true"], [aria-modal="true"]');
+      if (modal && modal instanceof HTMLElement) {
+        const style = window.getComputedStyle(modal);
+        if (style.display !== 'none' && style.visibility !== 'hidden') {
+          const rect = modal.getBoundingClientRect();
+          activeModal = {
+            name: modal.getAttribute('aria-label') || modal.textContent?.trim() || '',
             bbox: {
               x: Math.round(rect.x),
               y: Math.round(rect.y),
               width: Math.round(rect.width),
               height: Math.round(rect.height)
-            },
-            visible,
-            enabled
-          });
-        }
-
-        const lines = [];
-        const contentState = { charCount: 0 };
-        if (INCLUDE_CONTENT) {
-          const title = document.title || '';
-          if (title) pushLine(lines, contentState, '# ' + title);
-
-          const headings = toArray(document.querySelectorAll('h1, h2, h3')).map(function(el) {
-            if (!(el instanceof HTMLElement)) return null;
-            if (isHidden(el)) return null;
-            const text = el.textContent ? sanitizeText(el.textContent) : '';
-            if (!text) return null;
-            return { tag: el.tagName.toLowerCase(), text: text };
-          }).filter(Boolean);
-
-          if (headings.length) {
-            pushLine(lines, contentState, '');
-            pushLine(lines, contentState, '## Headings');
-            headings.forEach(function(heading) {
-              if (!heading) return;
-              const prefix = heading.tag === 'h1' ? '-' : heading.tag === 'h2' ? '-' : '-';
-              pushLine(lines, contentState, prefix + ' ' + heading.text);
-            });
-          }
-
-          const rawText = document.body && document.body.innerText ? document.body.innerText : '';
-          const normalizedText = rawText.replace(/\n{3,}/g, '\n\n').trim();
-          const textSnippet = normalizedText.slice(0, 1600);
-
-          if (textSnippet) {
-            pushLine(lines, contentState, '');
-            pushLine(lines, contentState, '## Page Text (excerpt)');
-            textSnippet.split('\n').forEach(function(line) {
-              pushLine(lines, contentState, line);
-            });
-          }
-
-          pushLine(lines, contentState, '');
-          pushLine(lines, contentState, '## Tagged Elements');
-          if (!elements.length) {
-            pushLine(lines, contentState, '- (none found)');
-          } else {
-            elements.forEach(function(item) {
-              pushLine(lines, contentState, '- ' + formatTaggedLine(item));
-            });
-          }
-        }
-
-        let activeModal = null;
-        if (INCLUDE_MODAL) {
-          const modal = document.querySelector('[role="dialog"][aria-modal="true"], [aria-modal="true"]');
-          if (modal && modal instanceof HTMLElement && !isHidden(modal)) {
-            const rect = modal.getBoundingClientRect();
-            activeModal = {
-              name: getAccessibleName(modal),
-              bbox: {
-                x: Math.round(rect.x),
-                y: Math.round(rect.y),
-                width: Math.round(rect.width),
-                height: Math.round(rect.height)
-              }
-            };
-          }
-        }
-
-        let frameRect = null;
-        if (window.frameElement && typeof window.frameElement.getBoundingClientRect === 'function') {
-          try {
-            const rect = window.frameElement.getBoundingClientRect();
-            frameRect = {
-              x: Math.round(rect.x),
-              y: Math.round(rect.y),
-              width: Math.round(rect.width),
-              height: Math.round(rect.height)
-            };
-          } catch (error) {
-            frameRect = null;
-          }
-        } else if (window.top === window) {
-          frameRect = {
-            x: 0,
-            y: 0,
-            width: Math.round(window.innerWidth || 0),
-            height: Math.round(window.innerHeight || 0)
+            }
           };
         }
+      }
 
-        const viewport = {
-          width: Math.round(window.innerWidth || 0),
-          height: Math.round(window.innerHeight || 0)
+      if (!${options.includeContent ? 'true' : 'false'}) {
+        return {
+          url: location.href,
+          title: document.title || '',
+          viewport,
+          scroll,
+          frameRect,
+          activeModal
         };
-        const scroll = {
-          x: Math.round(window.scrollX || 0),
-          y: Math.round(window.scrollY || 0)
-        };
+      }
 
-            return {
-              url: location.href,
-              title: document.title || '',
-              content: INCLUDE_CONTENT ? lines.join('\n').trim() : '',
-              elements: elements,
-              nextId: idCounter,
-              frameId: FRAME_ID,
-              frameRect: frameRect,
-              viewport: viewport,
-              scroll: scroll,
-              activeModal: activeModal
-            };
-          })();
-        `
+      function sanitizeText(value) {
+        return (value || '').replace(/\s+/g, ' ').trim();
+      }
 
-  try {
-    const pageRevision = Date.now()
-    const maxElements = options.maxElements ?? 300
-    const maxChars = options.maxChars ?? 6000
-    let remainingElements = maxElements
-    let nextId = 1
-    let content = ''
-    let title = ''
-    let url = ''
-    let viewport: ViewportMetrics = { width: 0, height: 0 }
-    let scroll: ScrollMetrics = { x: 0, y: 0 }
-    let activeModal: ReadPageResult['activeModal'] = null
-    const elements: InteractiveElement[] = []
-    const frames: FrameInfo[] = []
+      const headings = Array.from(document.querySelectorAll('h1, h2, h3'))
+        .map(function(el) {
+          if (!(el instanceof HTMLElement)) return '';
+          const text = sanitizeText(el.textContent || '');
+          return text;
+        })
+        .filter(Boolean)
+        .slice(0, 40);
 
-    const mainFrameId = mainFrame.frameTreeNodeId
-    const framesById = new Map<number, typeof mainFrame>()
-    const addFrame = (frame: typeof mainFrame | undefined) => {
-      if (!frame) return
-      if (frame.isDestroyed() || frame.detached) return
-      const id = frame.frameTreeNodeId
-      if (typeof id !== 'number') return
-      if (!framesById.has(id)) {
-        framesById.set(id, frame)
+      const rawText = document.body && document.body.innerText ? document.body.innerText : '';
+      const normalizedText = rawText.replace(/\n{3,}/g, '\n\n').trim();
+      const snippet = normalizedText.slice(0, 1600);
+      const textSnippet = snippet ? snippet.split('\n').map(function(line) { return line.trim(); }).filter(Boolean) : [];
+
+      return {
+        url: location.href,
+        title: document.title || '',
+        headings,
+        textSnippet,
+        viewport,
+        scroll,
+        frameRect,
+        activeModal
+      };
+    })();
+  `
+}
+
+async function buildAccessibilityElements(
+  webContents: WebContents,
+  maxElements: number,
+  tabId: number,
+  refStore?: RefStore,
+  fallbackFrameId?: number,
+  frameUrlIndex?: Map<string, number[]>
+): Promise<{ elements: InteractiveElement[]; viewport: ViewportMetrics; scroll: ScrollMetrics; activeModal: ReadPageResult['activeModal'] | null }> {
+  const elements: InteractiveElement[] = []
+  const locators: Array<import('./refStore').RefLocator> = []
+
+  let viewport: ViewportMetrics = { width: 0, height: 0 }
+  let scroll: ScrollMetrics = { x: 0, y: 0 }
+
+  await withDebugger(webContents, async (debuggerClient) => {
+    await debuggerClient.sendCommand('Accessibility.enable').catch(() => {})
+    await debuggerClient.sendCommand('DOM.enable').catch(() => {})
+    await debuggerClient.sendCommand('Page.enable').catch(() => {})
+
+    const frameIdUrlMap = new Map<string, string>()
+    if (frameUrlIndex && frameUrlIndex.size) {
+      const frameTreeResponse = await debuggerClient.sendCommand('Page.getFrameTree').catch(() => null)
+      const frameTree = (frameTreeResponse as any)?.frameTree
+      if (frameTree) {
+        const walk = (node: any) => {
+          if (node?.frame?.id && node?.frame?.url) {
+            frameIdUrlMap.set(String(node.frame.id), String(node.frame.url))
+          }
+          const children = Array.isArray(node?.childFrames) ? node.childFrames : []
+          children.forEach(walk)
+        }
+        walk(frameTree)
       }
     }
 
-    addFrame(mainFrame)
-    for (const frame of mainFrame.framesInSubtree) {
-      addFrame(frame)
+    const resolveFrameId = (cdpFrameId?: string): number | undefined => {
+      if (!cdpFrameId || !frameUrlIndex) return undefined
+      const url = frameIdUrlMap.get(cdpFrameId)
+      if (!url) return undefined
+      const candidates = frameUrlIndex.get(url)
+      if (!candidates || !candidates.length) return undefined
+      return candidates[0]
     }
 
-    const framesToScan = Array.from(framesById.values())
+    const response = await debuggerClient.sendCommand('Accessibility.getFullAXTree')
+    const nodes = Array.isArray((response as any)?.nodes) ? ((response as any).nodes as AXNode[]) : []
 
-    const getFrameDepth = (frame: typeof mainFrame) => {
-      let depth = 0
-      let parent = frame.parent
-      while (parent) {
-        depth += 1
-        parent = parent.parent
-      }
-      return depth
-    }
+    const signatureCounts = new Map<string, number>()
 
-    const sortedFrames = framesToScan.sort((a, b) => getFrameDepth(a) - getFrameDepth(b))
+    for (const node of nodes) {
+      if (elements.length >= maxElements) break
+      if (!node || node.ignored) continue
+      const backendNodeId = node.backendDOMNodeId
+      if (!backendNodeId) continue
 
-    for (const frame of sortedFrames) {
-      const frameId = frame.frameTreeNodeId
-      const isMainFrame = frame === mainFrame || frameId === mainFrameId
-      const includeContent = isMainFrame
-      const includeModal = isMainFrame
-      const frameDepth = getFrameDepth(frame)
-      const maxElementsForFrame = Math.max(0, remainingElements)
-      const maxCharsForFrame = includeContent ? maxChars : 0
-      let frameResult: any = null
+      const role = normalizeRole(getAxValue(node.role))
+      if (!role) continue
+      if (!CLICKABLE_ROLES.has(role) && !INPUT_ROLES.has(role)) continue
 
+      const name = normalizeText(
+        getAxValue(node.name) || getAxValue(node.value) || getAxValue(node.description) || ''
+      )
+
+      let tagName = role
+      let href = ''
+      let type = ''
+      let placeholder = ''
+      let value = ''
+      let frameId: number | undefined = undefined
+      let resolvedName = name
+
+      let nodeId: number | undefined = undefined
       try {
-        frameResult = await withTimeout(
-          frame.executeJavaScript(
-            buildReadScript({
-              startId: nextId,
-              maxElements: maxElementsForFrame,
-              maxChars: maxCharsForFrame,
-              includeContent,
-              frameId,
-              includeModal,
-            })
-          ),
-          options.timeoutMs ?? 15000,
-          'readPage timed out'
-        )
+        const nodeInfo = await debuggerClient.sendCommand('DOM.describeNode', {
+          backendNodeId,
+        })
+        const domNode = (nodeInfo as any)?.node
+        if (domNode) {
+          nodeId = domNode.nodeId
+          if (domNode.nodeName) {
+            tagName = String(domNode.nodeName).toLowerCase()
+          }
+          if (typeof domNode.frameId === 'string') {
+            frameId = resolveFrameId(domNode.frameId)
+          }
+          const attrs = parseAttributes(domNode.attributes)
+          href = attrs.href || ''
+          type = (attrs.type || '').toLowerCase()
+          placeholder = attrs.placeholder || ''
+          const ariaLabel = attrs['aria-label'] || ''
+          const alt = attrs.alt || ''
+          const title = attrs.title || ''
+          if (!resolvedName) {
+            const fallback = ariaLabel || placeholder || alt || title || ''
+            if (fallback) resolvedName = fallback
+          }
+          value = attrs.value || ''
+        }
       } catch (error) {
-        console.error('readPage failed for frame:', frameId, error)
+        // ignore describe errors
       }
 
-      if (frameResult) {
-        const frameViewport = frameResult.viewport || { width: 0, height: 0 }
-        const frameScroll = frameResult.scroll || { x: 0, y: 0 }
+      if (!resolvedName) {
+        resolvedName = placeholder || href || ''
+      }
+      resolvedName = normalizeText(resolvedName)
+      if (!frameId && node.frameId) {
+        frameId = resolveFrameId(node.frameId)
+      }
 
-        frames.push({
-          id: frameId,
-          parentId: frame.parent ? frame.parent.frameTreeNodeId : undefined,
-          url: frameResult.url || frame.url,
-          name: frame.name || undefined,
-          origin: frame.origin || undefined,
-          depth: frameDepth,
-          rect: frameResult.frameRect ?? null,
-          viewport: frameViewport,
-          scroll: frameScroll,
-          readable: true,
-        })
+      const signature = `${frameId ?? fallbackFrameId ?? 0}|${role}|${resolvedName || tagName}`
+      const nth = signatureCounts.get(signature) ?? 0
+      signatureCounts.set(signature, nth + 1)
 
-        if (includeContent) {
-          content = frameResult.content || ''
-          title = frameResult.title || ''
-          url = frameResult.url || ''
-          viewport = frameViewport
-          scroll = frameScroll
-          activeModal = frameResult.activeModal ?? null
+      const id = refStore ? refStore.assignId(tabId, signature, nth) : elements.length + 1
+      const ref = `@e${id}`
+
+      if (nodeId) {
+        try {
+          await debuggerClient.sendCommand('DOM.setAttributeValue', {
+            nodeId,
+            name: 'data-bret-id',
+            value: String(id),
+          })
+        } catch (error) {
+          // ignore attribute errors
         }
+      }
 
-        if (Array.isArray(frameResult.elements) && frameResult.elements.length) {
-          const remaining = Math.max(0, remainingElements)
-          const slice = remaining ? frameResult.elements.slice(0, remaining) : []
-          elements.push(...slice)
-          remainingElements -= slice.length
+      let bbox = { x: 0, y: 0, width: 0, height: 0 }
+      try {
+        const box = await debuggerClient.sendCommand('DOM.getBoxModel', { backendNodeId })
+        const model = (box as any)?.model
+        const quad = model?.border || model?.content
+        if (Array.isArray(quad) && quad.length >= 8) {
+          const xs = [quad[0], quad[2], quad[4], quad[6]]
+          const ys = [quad[1], quad[3], quad[5], quad[7]]
+          const minX = Math.min.apply(null, xs)
+          const maxX = Math.max.apply(null, xs)
+          const minY = Math.min.apply(null, ys)
+          const maxY = Math.max.apply(null, ys)
+          bbox = {
+            x: Math.round(minX),
+            y: Math.round(minY),
+            width: Math.round(maxX - minX),
+            height: Math.round(maxY - minY),
+          }
         }
+      } catch (error) {
+        // ignore
+      }
 
-        if (typeof frameResult.nextId === 'number' && Number.isFinite(frameResult.nextId)) {
-          nextId = frameResult.nextId
-        }
-      } else {
-        frames.push({
-          id: frameId,
-          parentId: frame.parent ? frame.parent.frameTreeNodeId : undefined,
-          url: frame.url,
-          name: frame.name || undefined,
-          origin: frame.origin || undefined,
-          depth: frameDepth,
-          rect: null,
-          viewport: { width: 0, height: 0 },
-          scroll: { x: 0, y: 0 },
-          readable: false,
-        })
+      const hidden = Boolean(getAxProperty(node, 'hidden')) || node.ignored === true
+      const disabled = Boolean(getAxProperty(node, 'disabled'))
+      const visible = !hidden && bbox.width > 1 && bbox.height > 1
+      const enabled = !disabled
+
+      const maskedValue = maskValue(value, type, resolvedName)
+
+      elements.push({
+        id,
+        ref,
+        frameId: frameId ?? fallbackFrameId,
+        tagName,
+        role,
+        name: resolvedName,
+        type,
+        value: maskedValue,
+        href,
+        bbox,
+        visible,
+        enabled,
+      })
+
+      locators.push({
+        id,
+        ref,
+        role,
+        name: resolvedName,
+        nth,
+        frameId: frameId ?? fallbackFrameId,
+        tagName,
+        type,
+        placeholder,
+        href,
+      })
+    }
+
+    refStore?.setSnapshot(tabId, locators)
+
+    const metrics = await debuggerClient.sendCommand('Page.getLayoutMetrics').catch(() => null)
+    const layoutViewport = (metrics as any)?.layoutViewport
+    if (layoutViewport) {
+      viewport = {
+        width: Math.round(layoutViewport.clientWidth || 0),
+        height: Math.round(layoutViewport.clientHeight || 0),
+      }
+      scroll = {
+        x: Math.round(layoutViewport.pageX || 0),
+        y: Math.round(layoutViewport.pageY || 0),
       }
     }
+  })
 
-    if (!url) url = tab.url
-    if (!title) title = tab.title
+  return { elements, viewport, scroll, activeModal: null }
+}
 
-    return {
-      url,
-      title,
-      content,
-      elements,
-      viewport,
-      scroll,
-      frames,
-      pageRevision,
-      activeModal,
+function buildPageContent(params: {
+  title: string
+  headings: string[]
+  textSnippet: string[]
+  elements: InteractiveElement[]
+  maxChars: number
+}): string {
+  const { title, headings, textSnippet, elements, maxChars } = params
+  const lines: string[] = []
+  const state = { charCount: 0 }
+
+  const pushLine = (line: string) => {
+    if (state.charCount >= maxChars) return
+    const next = line + '\n'
+    if (state.charCount + next.length > maxChars) {
+      const remaining = maxChars - state.charCount
+      if (remaining > 1) {
+        lines.push(line.slice(0, remaining - 1))
+        state.charCount = maxChars
+      }
+      return
     }
-  } catch (error) {
-    console.error('readPage failed:', error)
-    return null
+    lines.push(line)
+    state.charCount += next.length
   }
+
+  pushLine('=== 交互元素 ===')
+  pushLine('必须使用元素 ID 执行动作（格式：@e12 或 12），不要使用文本标签。')
+
+  const clickable = elements.filter((el) => CLICKABLE_ROLES.has(el.role))
+  const inputs = elements.filter((el) => INPUT_ROLES.has(el.role) || el.tagName === 'input' || el.tagName === 'textarea' || el.tagName === 'select')
+
+  if (clickable.length) {
+    pushLine('')
+  pushLine('可点击:')
+    clickable.forEach((item) => {
+      const label = shorten(item.name || item.role || item.tagName, 80)
+      const roleLabel = item.role && item.role !== item.tagName ? ` (${item.role})` : ''
+      pushLine(`  ${item.ref || `@e${item.id}`} - ${label}${roleLabel}`)
+    })
+  }
+
+  if (inputs.length) {
+    pushLine('')
+  pushLine('输入:')
+    inputs.forEach((item) => {
+      const label = shorten(item.name || item.role || item.tagName, 80)
+      const roleLabel = item.role && item.role !== item.tagName ? ` (${item.role})` : ''
+      const valueText = item.value ? ` [值: ${shorten(item.value, 80)}]` : ''
+      pushLine(`  ${item.ref || `@e${item.id}`} - ${label}${roleLabel}${valueText}`)
+    })
+  }
+
+  pushLine('')
+  pushLine('用法:')
+  pushLine('  点击: {"id":"@e12"} 或 {"id":12}')
+  pushLine('  输入: {"id":"@e5","value":"..."}')
+  pushLine('  选择: {"id":"@e7","value":"..."}')
+
+  if (title) {
+    pushLine('')
+    pushLine('=== 页面摘要 ===')
+    pushLine(`# ${title}`)
+  }
+
+  if (headings.length) {
+    pushLine('')
+    pushLine('## 页面标题')
+    headings.slice(0, 20).forEach((heading) => {
+      pushLine(`- ${heading}`)
+    })
+  }
+
+  if (textSnippet.length) {
+    pushLine('')
+    pushLine('## 文本节选')
+    textSnippet.slice(0, 80).forEach((line) => {
+      pushLine(line)
+    })
+  }
+
+  return lines.join('\n').trim()
+}
+
+function normalizeRole(role: string): string {
+  return (role || '').toLowerCase().trim()
+}
+
+function getAxValue(value: AXValue | undefined): string {
+  if (!value) return ''
+  if (typeof value.value === 'string') return value.value
+  if (typeof value.value === 'number' || typeof value.value === 'boolean') return String(value.value)
+  return ''
+}
+
+function getAxProperty(node: AXNode, name: string): any {
+  const props = node.properties || []
+  const match = props.find((prop) => prop.name?.toLowerCase() === name.toLowerCase())
+  return match?.value?.value
+}
+
+function parseAttributes(attrs?: string[]): Record<string, string> {
+  const map: Record<string, string> = {}
+  if (!Array.isArray(attrs)) return map
+  for (let i = 0; i < attrs.length; i += 2) {
+    const key = attrs[i]
+    const value = attrs[i + 1]
+    if (typeof key === 'string') {
+      map[key] = typeof value === 'string' ? value : String(value ?? '')
+    }
+  }
+  return map
+}
+
+function normalizeText(value: string): string {
+  return (value || '').replace(/\s+/g, ' ').trim()
+}
+
+function shorten(value: string, maxLen: number): string {
+  const trimmed = normalizeText(value)
+  if (!trimmed) return ''
+  if (trimmed.length <= maxLen) return trimmed
+  return trimmed.slice(0, maxLen - 3) + '...'
+}
+
+function maskValue(value: string, inputType: string, name: string): string {
+  if (!value) return ''
+  const hint = `${name} ${inputType}`.toLowerCase()
+  if (inputType === 'password' || /(password|passcode|otp|verification|code|pin|secret|token)/.test(hint)) {
+    return '[REDACTED]'
+  }
+  return value
 }
 
 async function waitForDomReady(webContents: WebContents, timeoutMs: number): Promise<boolean> {
@@ -564,5 +715,30 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: s
     return await Promise.race([promise, timeoutPromise])
   } finally {
     if (timeoutId) clearTimeout(timeoutId)
+  }
+}
+
+async function withDebugger<T>(webContents: WebContents, handler: (debuggerClient: any) => Promise<T>): Promise<T> {
+  const debuggerClient = webContents.debugger
+  let attachedByUs = false
+  if (!debuggerClient.isAttached()) {
+    try {
+      debuggerClient.attach('1.3')
+      attachedByUs = true
+    } catch (error) {
+      throw error
+    }
+  }
+
+  try {
+    return await handler(debuggerClient)
+  } finally {
+    if (attachedByUs && debuggerClient.isAttached()) {
+      try {
+        debuggerClient.detach()
+      } catch (error) {
+        // ignore
+      }
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { BrowserWindow, WebContentsView, Menu, MenuItem, shell } from 'electron'
+import { BrowserWindow, WebContentsView, Menu, MenuItem, shell, session } from 'electron'
 import { ViewLayoutManager } from './ViewLayoutManager'
 
 export interface Tab {
@@ -9,6 +9,24 @@ export interface Tab {
   favicon?: string
 }
 
+export type ConsoleMessageEntry = {
+  level: 'debug' | 'info' | 'warning' | 'error'
+  message: string
+  lineNumber?: number
+  sourceId?: string
+  timestamp: number
+}
+
+export type NetworkRequestEntry = {
+  url: string
+  method: string
+  statusCode?: number
+  error?: string
+  resourceType?: string
+  fromCache?: boolean
+  timestamp: number
+}
+
 export class TabManager {
   private tabs: Map<number, Tab> = new Map()
   private activeTabId: number | null = null
@@ -17,6 +35,11 @@ export class TabManager {
   private nextTabId = 1
   private newTabUrl: string
   private broadcastToUI?: (channel: string, payload?: any) => void
+  private consoleLogs: Map<number, ConsoleMessageEntry[]> = new Map()
+  private networkLogs: Map<number, NetworkRequestEntry[]> = new Map()
+  private webContentsIdToTabId: Map<number, number> = new Map()
+  private networkHooked = false
+  private readonly maxLogEntries = 200
 
   constructor(
     window: BrowserWindow,
@@ -70,6 +93,10 @@ export class TabManager {
     }
 
     this.tabs.set(id, tab)
+    this.consoleLogs.set(id, [])
+    this.networkLogs.set(id, [])
+    this.webContentsIdToTabId.set(view.webContents.id, id)
+    this.ensureNetworkLogging()
 
     // Load URL
     view.webContents.loadURL(targetUrl)
@@ -145,6 +172,23 @@ export class TabManager {
         tab.favicon = favicons[0]
         this.sendToUI('tab:updated', { id, change: { favicon: favicons[0] } })
       }
+    })
+
+    // Console messages
+    view.webContents.on('console-message', (event: any) => {
+      const payload = event && typeof event === 'object' ? event : {}
+      const resolvedMessage = payload?.message ?? ''
+      if (!resolvedMessage) return
+      const rawLevel = payload?.level ?? 1
+      const resolvedLevel = this.normalizeConsoleLevel(rawLevel)
+      const entry: ConsoleMessageEntry = {
+        level: resolvedLevel,
+        message: String(resolvedMessage),
+        lineNumber: payload?.lineNumber ?? undefined,
+        sourceId: payload?.sourceId ?? undefined,
+        timestamp: Date.now(),
+      }
+      this.pushConsoleLog(id, entry)
     })
 
     // 通知 Renderer 创建了新标签页
@@ -236,6 +280,9 @@ export class TabManager {
     // So removing it from our map and the window should be sufficient.
     
     this.tabs.delete(id)
+    this.consoleLogs.delete(id)
+    this.networkLogs.delete(id)
+    this.webContentsIdToTabId.delete(tabToClose.view.webContents.id)
     
     // 3. Determine new active tab if we closed the active one
     if (this.activeTabId === null && this.tabs.size > 0) {
@@ -276,5 +323,84 @@ export class TabManager {
   handleWindowResize() {
     this.layoutManager.refreshWindowSize()
     this.refreshLayout()
+  }
+
+  resizeWindow(width: number, height: number) {
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return
+    const safeWidth = Math.max(320, Math.round(width))
+    const safeHeight = Math.max(240, Math.round(height))
+    this.window.setContentSize(safeWidth, safeHeight)
+  }
+
+  getConsoleMessages(tabId?: number, limit = 50): ConsoleMessageEntry[] {
+    const targetId = tabId ?? this.activeTabId ?? -1
+    const list = this.consoleLogs.get(targetId) ?? []
+    return list.slice(-Math.max(1, limit))
+  }
+
+  getNetworkRequests(tabId?: number, limit = 50): NetworkRequestEntry[] {
+    const targetId = tabId ?? this.activeTabId ?? -1
+    const list = this.networkLogs.get(targetId) ?? []
+    return list.slice(-Math.max(1, limit))
+  }
+
+  private ensureNetworkLogging() {
+    if (this.networkHooked) return
+    this.networkHooked = true
+    const webRequest = session.defaultSession.webRequest
+    webRequest.onCompleted((details) => {
+      this.pushNetworkLog(details.webContentsId, {
+        url: details.url,
+        method: details.method,
+        statusCode: details.statusCode,
+        resourceType: details.resourceType,
+        fromCache: details.fromCache,
+        timestamp: Date.now(),
+      })
+    })
+    webRequest.onErrorOccurred((details) => {
+      this.pushNetworkLog(details.webContentsId, {
+        url: details.url,
+        method: details.method,
+        error: details.error,
+        resourceType: details.resourceType,
+        fromCache: details.fromCache,
+        timestamp: Date.now(),
+      })
+    })
+  }
+
+  private pushConsoleLog(tabId: number, entry: ConsoleMessageEntry) {
+    const list = this.consoleLogs.get(tabId)
+    if (!list) return
+    list.push(entry)
+    if (list.length > this.maxLogEntries) {
+      list.splice(0, list.length - this.maxLogEntries)
+    }
+  }
+
+  private pushNetworkLog(webContentsId: number, entry: NetworkRequestEntry) {
+    const tabId = this.webContentsIdToTabId.get(webContentsId)
+    if (!tabId) return
+    const list = this.networkLogs.get(tabId)
+    if (!list) return
+    list.push(entry)
+    if (list.length > this.maxLogEntries) {
+      list.splice(0, list.length - this.maxLogEntries)
+    }
+  }
+
+  private normalizeConsoleLevel(level: number | string): ConsoleMessageEntry['level'] {
+    if (typeof level === 'string') {
+      const lower = level.toLowerCase()
+      if (lower === 'warning') return 'warning'
+      if (lower === 'error') return 'error'
+      if (lower === 'debug') return 'debug'
+      return 'info'
+    }
+    if (level === 0) return 'debug'
+    if (level === 2) return 'warning'
+    if (level === 3) return 'error'
+    return 'info'
   }
 }

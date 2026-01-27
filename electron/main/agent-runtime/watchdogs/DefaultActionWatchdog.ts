@@ -1,5 +1,6 @@
 import type { WebContents, WebFrameMain } from 'electron'
 import type { ActionErrorType, ActionResult, AgentEvent, AgentWatchdog, EventContext, VisualTarget } from '../types'
+import { readPageFromTab } from '../readPage'
 
 const raw = String.raw
 
@@ -44,7 +45,17 @@ export class DefaultActionWatchdog implements AgentWatchdog {
       return this.error('execution', 'Target frame is not available', { frameId: payload.frameId })
     }
 
+    // 检查 frame 是否可访问（跨域 frame 无法执行脚本）
+    const frameAccessible = await this.checkFrameAccessible(targetFrame)
+    if (!frameAccessible.accessible) {
+      return this.error('execution', frameAccessible.reason || 'Frame is not accessible', {
+        frameId: payload.frameId,
+        frameUrl: frameAccessible.url,
+      })
+    }
+
     const selector = `[data-bret-id="${payload.id}"]`
+    const locator = context.refStore?.getLocator(tab.id, payload.id)
     const action = payload.action
     const align = payload.align || 'center'
 
@@ -61,7 +72,117 @@ export class DefaultActionWatchdog implements AgentWatchdog {
 
     const commonScript = raw`
       const ACTION = ${JSON.stringify(action)};
-      const el = document.querySelector(${JSON.stringify(selector)});
+      const TARGET_ID = ${JSON.stringify(payload.id)};
+      const LOCATOR = ${JSON.stringify(locator ?? null)};
+      const ID_ATTR = 'data-bret-id';
+
+      function normalizeText(value) {
+        return (value || '').replace(/\\s+/g, ' ').trim();
+      }
+
+      function getLabelFromLabelFor(el) {
+        if (!el || !el.id) return '';
+        if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+          const label = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
+          return label ? label.textContent.trim() : '';
+        }
+        const labels = document.querySelectorAll('label');
+        for (let i = 0; i < labels.length; i += 1) {
+          const label = labels[i];
+          if (label.htmlFor === el.id) return label.textContent.trim();
+        }
+        return '';
+      }
+
+      function getAccessibleName(el) {
+        if (!el) return '';
+        const ariaLabel = el.getAttribute('aria-label');
+        if (ariaLabel) return ariaLabel.trim();
+        const labelledBy = el.getAttribute('aria-labelledby');
+        if (labelledBy) {
+          const ids = labelledBy.split(' ').map((v) => v.trim()).filter(Boolean);
+          const parts = ids.map((id) => {
+            const node = document.getElementById(id);
+            return node ? node.textContent.trim() : '';
+          }).filter(Boolean);
+          if (parts.length) return parts.join(' ');
+        }
+        const labelText = getLabelFromLabelFor(el);
+        if (labelText) return labelText;
+        const alt = el.getAttribute('alt');
+        if (alt) return alt.trim();
+        const placeholder = el.getAttribute('placeholder');
+        if (placeholder) return placeholder.trim();
+        const title = el.getAttribute('title');
+        if (title) return title.trim();
+        const text = el.textContent ? el.textContent.trim() : '';
+        return text;
+      }
+
+      function isHidden(el) {
+        if (!el || !el.isConnected) return true;
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none') return true;
+        if (style.visibility === 'hidden') return true;
+        if (parseFloat(style.opacity || '1') <= 0.01) return true;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 2 || rect.height < 2) return true;
+        return false;
+      }
+
+      function matchByRole(locator) {
+        if (!locator) return null;
+        const role = (locator.role || '').toLowerCase();
+        const name = normalizeText(locator.name || '');
+        let candidates = [];
+        if (role === 'link') {
+          candidates = Array.from(document.querySelectorAll('a, [role="link"]'));
+        } else if (role === 'button') {
+          candidates = Array.from(document.querySelectorAll('button, input[type="button"], input[type="submit"], [role="button"]'));
+        } else if (role === 'textbox' || role === 'searchbox') {
+          candidates = Array.from(document.querySelectorAll('input:not([type="hidden"]), textarea, [role="textbox"], [contenteditable="true"]'));
+        } else if (role === 'checkbox') {
+          candidates = Array.from(document.querySelectorAll('input[type="checkbox"], [role="checkbox"]'));
+        } else if (role === 'radio') {
+          candidates = Array.from(document.querySelectorAll('input[type="radio"], [role="radio"]'));
+        } else if (role === 'combobox' || role === 'listbox') {
+          candidates = Array.from(document.querySelectorAll('select, [role="combobox"], [role="listbox"]'));
+        } else {
+          candidates = Array.from(document.querySelectorAll('[role]'));
+        }
+        const filtered = candidates.filter((el) => el instanceof HTMLElement);
+        let matched = filtered.filter((el) => {
+          if (name && normalizeText(getAccessibleName(el)) !== name) return false;
+          if (locator.tagName && el.tagName.toLowerCase() !== locator.tagName) return false;
+          if (locator.href) {
+            const href = el.getAttribute('href') || '';
+            if (href && href !== locator.href) return false;
+          }
+          if (locator.type) {
+            const type = (el.getAttribute('type') || '').toLowerCase();
+            if (type && type !== locator.type) return false;
+          }
+          if (locator.placeholder) {
+            const placeholder = el.getAttribute('placeholder') || '';
+            if (placeholder && placeholder !== locator.placeholder) return false;
+          }
+          return true;
+        });
+        if (!matched.length) {
+          matched = filtered.filter((el) => name && normalizeText(getAccessibleName(el)) === name);
+        }
+        matched = matched.filter((el) => !isHidden(el));
+        const index = typeof locator.nth === 'number' ? locator.nth : 0;
+        return matched[index] || null;
+      }
+
+      let el = document.querySelector(${JSON.stringify(selector)});
+      if (!el && LOCATOR) {
+        el = matchByRole(LOCATOR);
+        if (el) {
+          try { el.setAttribute(ID_ATTR, String(TARGET_ID)); } catch (e) {}
+        }
+      }
       function bretError(type, message) {
         const error = new Error('BretError:' + type + ':' + message);
         throw error;
@@ -69,13 +190,13 @@ export class DefaultActionWatchdog implements AgentWatchdog {
       if (!el) bretError('not_found', 'Element not found');
       const computed = window.getComputedStyle(el);
       const rect = el.getBoundingClientRect();
-      const isHidden =
+      const elIsHidden =
         computed.display === 'none' ||
         computed.visibility === 'hidden' ||
         parseFloat(computed.opacity || '1') <= 0.01 ||
         rect.width < 2 ||
         rect.height < 2;
-      if ((ACTION === 'click' || ACTION === 'input' || ACTION === 'select' || ACTION === 'hover' || ACTION === 'focus') && isHidden) {
+      if ((ACTION === 'click' || ACTION === 'input' || ACTION === 'select' || ACTION === 'hover' || ACTION === 'focus') && elIsHidden) {
         bretError('not_visible', 'Element is not visible');
       }
       const ariaDisabled = el.getAttribute('aria-disabled');
@@ -99,14 +220,18 @@ export class DefaultActionWatchdog implements AgentWatchdog {
     `
 
     try {
+      let cueError: ActionResult['error'] | undefined
       if (action === 'click' || action === 'input' || action === 'select' || action === 'focus' || action === 'blur') {
         const cueResult = await this.showActionCue(targetFrame, {
           id: payload.id,
           label: payload.label,
           align,
         })
-        if (!cueResult.success) return cueResult
-        await new Promise((resolve) => setTimeout(resolve, 1200))
+        if (cueResult.success) {
+          await new Promise((resolve) => setTimeout(resolve, 1200))
+        } else {
+          cueError = cueResult.error
+        }
       }
 
       if (action === 'click') {
@@ -225,7 +350,7 @@ export class DefaultActionWatchdog implements AgentWatchdog {
         return this.error('validation', `Unsupported element action: ${action}`)
       }
 
-      return {
+      const result: ActionResult = {
         success: true,
         metadata: {
           action: {
@@ -234,16 +359,34 @@ export class DefaultActionWatchdog implements AgentWatchdog {
           },
         },
       }
+      if (cueError) {
+        result.metadata = { ...(result.metadata || {}), cueError }
+      }
+      if (action === 'click' || action === 'input' || action === 'select') {
+        const snapshot = await readPageFromTab(tab, {}, context.refStore)
+        if (snapshot) {
+          result.metadata = { ...(result.metadata || {}), page: snapshot }
+          result.extracted_content = snapshot.content
+        }
+      }
+      return result
     } catch (error: any) {
-      const parsed = this.parseScriptError(error?.message)
+      const errorMessage = this.extractErrorMessage(error)
+      const parsed = this.parseScriptError(errorMessage)
       if (parsed) {
         return this.error(parsed.type, parsed.message, {
           action: { type: action, id: payload.id },
         })
       }
-      return this.error('execution', error?.message || 'Element action failed', {
+      // 提供更详细的错误上下文
+      const errorContext: Record<string, unknown> = {
         action: { type: action, id: payload.id },
-      })
+        frameId: payload.frameId,
+      }
+      if (error?.name) errorContext.errorName = error.name
+      if (error?.code) errorContext.errorCode = error.code
+
+      return this.error('execution', errorMessage || 'Element action failed', errorContext)
     }
   }
 
@@ -723,11 +866,55 @@ export class DefaultActionWatchdog implements AgentWatchdog {
     return match ?? null
   }
 
+  private async checkFrameAccessible(frame: WebFrameMain): Promise<{ accessible: boolean; reason?: string; url?: string }> {
+    try {
+      const url = frame.url
+      // 执行简单的测试脚本检查 frame 是否可访问
+      await frame.executeJavaScript('1')
+      return { accessible: true, url }
+    } catch (error: any) {
+      const errorMessage = this.extractErrorMessage(error)
+      // 常见的跨域或访问被拒绝的错误
+      if (errorMessage.includes('cross-origin') || errorMessage.includes('blocked')) {
+        return { accessible: false, reason: 'Cross-origin frame cannot be accessed', url: frame.url }
+      }
+      if (errorMessage.includes('destroyed') || errorMessage.includes('detached')) {
+        return { accessible: false, reason: 'Frame has been destroyed or detached', url: frame.url }
+      }
+      return { accessible: false, reason: errorMessage || 'Frame execution failed', url: frame.url }
+    }
+  }
+
+  private extractErrorMessage(error: unknown): string {
+    if (!error) return ''
+    if (typeof error === 'string') return error
+    if (error instanceof Error) return error.message || error.toString()
+    if (typeof error === 'object') {
+      const obj = error as Record<string, unknown>
+      if (typeof obj.message === 'string') return obj.message
+      if (typeof obj.reason === 'string') return obj.reason
+      if (typeof obj.error === 'string') return obj.error
+      try {
+        return JSON.stringify(error)
+      } catch {
+        return String(error)
+      }
+    }
+    return String(error)
+  }
+
   private parseScriptError(message?: string): { type: ActionErrorType; message: string } | null {
     if (!message) return null
-    const prefix = 'BretError:'
-    if (!message.startsWith(prefix)) return null
-    const payload = message.slice(prefix.length)
+    // 查找 BretError: 的位置（可能在 "Error: BretError:" 中）
+    const marker = 'BretError:'
+    const markerIndex = message.indexOf(marker)
+    if (markerIndex === -1) return null
+    // 提取 BretError 之后的内容，去掉堆栈信息
+    let payload = message.slice(markerIndex + marker.length)
+    const newlineIndex = payload.indexOf('\n')
+    if (newlineIndex !== -1) {
+      payload = payload.slice(0, newlineIndex)
+    }
     const [rawType, ...rest] = payload.split(':')
     if (!rawType) return null
     const type = rawType as ActionErrorType

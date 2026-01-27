@@ -14,7 +14,8 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "ELECTRON_ENABLE_LOGGING=1 vite",
+    "dev:inspect": "NODE_OPTIONS='--inspect=9229' vite",
     "build": "tsc && vite build && electron-builder",
     "preview": "vite preview",
     "pretest": "vite build --mode=test"

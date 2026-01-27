@@ -16,9 +16,30 @@ interface ChatAreaProps {
 
 // 复制到剪贴板
 async function copyToClipboard(text: string): Promise<boolean> {
+  // 优先使用 Clipboard API
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // 继续尝试回退方案
+    }
+  }
+  
+  // 回退方案：使用 execCommand
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    const success = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return success;
   } catch {
     return false;
   }
@@ -56,6 +77,42 @@ const toolNameLabels: Record<string, string> = {
   visualAction: '视觉操作',
   capturePage: '截取页面',
   readPage: '读取页面',
+  pageInfo: '页面信息',
+  evaluate: '脚本执行',
+  browser_navigate: '脚本导航',
+  browser_navigate_back: '脚本后退',
+  browser_navigate_forward: '脚本前进',
+  browser_scroll: '脚本滚动',
+  browser_click: '脚本点击',
+  browser_type: '脚本输入',
+  browser_select: '脚本选择',
+  browser_select_option: '脚本选择',
+  browser_press_key: '脚本按键',
+  browser_drag: '脚本拖拽',
+  browser_file_upload: '脚本上传文件',
+  browser_fill_form: '脚本填写表单',
+  browser_extract: '脚本提取',
+  browser_snapshot: '脚本快照',
+  browser_get_page_info: '脚本页面信息',
+  browser_wait_for: '脚本等待',
+  browser_take_screenshot: '脚本截图',
+  browser_evaluate: '脚本执行',
+  browser_resize: '脚本调整窗口',
+  browser_close: '脚本关闭页面',
+  browser_tabs: '脚本标签页',
+  browser_handle_dialog: '脚本对话框',
+  browser_console_messages: '脚本控制台',
+  browser_network_requests: '脚本网络请求',
+  fileops: '文件操作',
+  bark: 'Bark 推送',
+  git: 'Git 执行',
+  pyexec: 'Python 执行',
+  webfetch: '网页抓取',
+  scriptList: '脚本列表',
+  scriptGet: '脚本详情',
+  scriptUpsert: '脚本保存',
+  scriptDelete: '脚本删除',
+  scriptImport: '脚本导入',
 };
 
 const actionLabels: Record<string, string> = {
@@ -194,6 +251,116 @@ function formatToolCallLabel(toolCall: ToolCall): string {
       return `${nameLabel} ${actionLabel} ${args.url ?? '?'}`;
     }
     return `${nameLabel} ${actionLabel}`;
+  }
+  if (name === 'browser_navigate' || name === 'browser_navigate_back' || name === 'browser_navigate_forward') {
+    if (name === 'browser_navigate') {
+      return `${nameLabel} ${args.url ?? '?'}`;
+    }
+    return nameLabel;
+  }
+  if (name === 'browser_scroll') {
+    const direction = args.direction ? ` ${directionLabels[args.direction] || args.direction}` : '';
+    const amount = args.amount ? ` ${args.amount}` : '';
+    return `${nameLabel}${direction}${amount}`.trim();
+  }
+  if (name === 'browser_click') {
+    const id = args.id ?? args.identifier ?? '?';
+    return `${nameLabel} id=${id}`;
+  }
+  if (name === 'browser_type') {
+    const id = args.id ?? args.identifier ?? '?';
+    const value = args.text ?? args.value;
+    const length = value === undefined || value === null ? 0 : String(value).length;
+    const valueInfo = length ? `，内容长度 ${length} 字符` : '';
+    return `${nameLabel} id=${id}${valueInfo}`;
+  }
+  if (name === 'browser_select' || name === 'browser_select_option') {
+    const id = args.id ?? args.identifier ?? '?';
+    const label = args.label ? ` 文本=${args.label}` : '';
+    const value = args.value ? ` 值=${args.value}` : '';
+    return `${nameLabel} id=${id}${label || value ? `${label}${value}` : ''}`;
+  }
+  if (name === 'browser_press_key') {
+    return `${nameLabel} 键=${args.key ?? '?'}`;
+  }
+  if (name === 'browser_drag') {
+    const fromId = args.fromId ?? args.from_id ?? '?';
+    const toId = args.toId ?? args.to_id ?? '?';
+    return `${nameLabel} ${fromId}→${toId}`;
+  }
+  if (name === 'browser_file_upload') {
+    const id = args.id ?? args.identifier ?? '?';
+    const count = Array.isArray(args.file_paths) ? args.file_paths.length : 0;
+    return `${nameLabel} id=${id}（${count} 个文件）`;
+  }
+  if (name === 'browser_fill_form') {
+    const count = Array.isArray(args.fields) ? args.fields.length : 0;
+    return `${nameLabel}（${count} 项）`;
+  }
+  if (name === 'browser_extract') {
+    const id = args.id ?? args.identifier;
+    return id ? `${nameLabel} id=${id}` : nameLabel;
+  }
+  if (name === 'browser_snapshot' || name === 'browser_get_page_info') {
+    return nameLabel;
+  }
+  if (name === 'browser_wait_for') {
+    const id = args.id ?? args.identifier;
+    const text = args.text ? ` 文本=${args.text}` : '';
+    const target = id ? `id=${id}` : text || '?';
+    return `${nameLabel} ${target}`.trim();
+  }
+  if (name === 'browser_take_screenshot') {
+    return nameLabel;
+  }
+  if (name === 'browser_evaluate') {
+    return nameLabel;
+  }
+  if (name === 'browser_resize') {
+    if (args.width && args.height) {
+      return `${nameLabel} ${args.width}x${args.height}`;
+    }
+    return nameLabel;
+  }
+  if (name === 'browser_close') {
+    return nameLabel;
+  }
+  if (name === 'browser_tabs') {
+    const action = args.action ?? '?';
+    const actionLabel = getActionLabel(action);
+    if (action === 'list') return `${nameLabel} ${actionLabel}`;
+    if (action === 'new') return `${nameLabel} ${actionLabel} ${args.url ?? ''}`.trim();
+    if (action === 'close') return `${nameLabel} ${actionLabel} id=${args.id ?? '?'}`;
+    if (action === 'switch') return `${nameLabel} ${actionLabel} id=${args.id ?? '?'}`;
+    return `${nameLabel} ${actionLabel}`;
+  }
+  if (name === 'browser_handle_dialog') {
+    return `${nameLabel} ${args.action ?? ''}`.trim();
+  }
+  if (name === 'browser_console_messages' || name === 'browser_network_requests') {
+    const limit = args.limit ? ` ${args.limit}` : '';
+    return `${nameLabel}${limit}`;
+  }
+  if (name === 'fileops') {
+    return `${nameLabel} ${args.action ?? ''}`.trim();
+  }
+  if (name === 'git') {
+    return `${nameLabel} ${args.command ?? ''}`.trim();
+  }
+  if (name === 'pyexec') {
+    return nameLabel;
+  }
+  if (name === 'webfetch') {
+    return `${nameLabel} ${args.url ?? ''}`.trim();
+  }
+  if (name === 'scriptList' || name === 'scriptImport') {
+    return nameLabel;
+  }
+  if (name === 'scriptGet' || name === 'scriptDelete') {
+    return `${nameLabel} ${args.id ?? ''}`.trim();
+  }
+  if (name === 'scriptUpsert') {
+    return `${nameLabel} ${args.name ?? ''}`.trim();
   }
   if (name === 'tabsManage') {
     const action = args.action ?? '?';

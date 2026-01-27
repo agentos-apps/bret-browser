@@ -16,7 +16,7 @@ type ToolOutcome = {
 
 type ElementActionName = 'click' | 'input' | 'select' | 'focus' | 'blur' | 'hover' | 'scrollIntoView';
 
-const DEFAULT_MAX_ACTIONS = 8;
+const DEFAULT_MAX_ACTIONS = 50;
 const DEFAULT_MAX_FAILURES = 2;
 
 export class Orchestrator {
@@ -37,13 +37,25 @@ export class Orchestrator {
   }
 
   shouldAutoRun(toolCall: ToolCall): boolean {
-    if (toolCall.name === 'readPage') return true;
-    if (toolCall.name === 'clickElement' || toolCall.name === 'inputElement') return true;
-    if (toolCall.name === 'elementAction') {
-      const action = toolCall.args?.action;
-      return action === 'click' || action === 'input';
-    }
-    return false;
+    const manualTools = new Set([
+      'fileops',
+      'git',
+      'pyexec',
+      'webfetch',
+      'bark',
+      'scriptDelete',
+      'scriptImport',
+      'browser_file_upload',
+    ]);
+    if (manualTools.has(toolCall.name)) return false;
+    return true;
+    // if (toolCall.name === 'readPage') return true;
+    // if (toolCall.name === 'clickElement' || toolCall.name === 'inputElement') return true;
+    // if (toolCall.name === 'elementAction') {
+    //   const action = toolCall.args?.action;
+    //   return action === 'click' || action === 'input';
+    // }
+    // return false;
   }
 
   getState(): OrchestratorState {
@@ -51,6 +63,9 @@ export class Orchestrator {
   }
 
   async executeTool(toolCall: ToolCall): Promise<ToolOutcome> {
+    const normalizedToolCall = this.normalizeToolCall(toolCall);
+    const normalizedName = normalizedToolCall.name;
+
     if (this.state.consecutiveFailures >= this.maxFailures) {
       return this.fail('policy', '连续失败过多，请用户补充说明。');
     }
@@ -63,29 +78,51 @@ export class Orchestrator {
 
     let outcome: ToolOutcome;
 
-    if (toolCall.name === 'readPage') {
+    if (normalizedName === 'readPage') {
       outcome = await this.runReadPage(true);
       return outcome;
     }
 
-    if (toolCall.name === 'clickElement' || toolCall.name === 'inputElement' || toolCall.name === 'elementAction') {
-      outcome = await this.runElementAction(toolCall);
+    if (normalizedName === 'clickElement' || normalizedName === 'inputElement' || normalizedName === 'elementAction') {
+      outcome = await this.runElementAction(normalizedToolCall);
       return outcome;
     }
 
     if (
-      toolCall.name === 'navigate' ||
-      toolCall.name === 'tabsManage' ||
-      toolCall.name === 'keyboard' ||
-      toolCall.name === 'pageAction' ||
-      toolCall.name === 'visualAction' ||
-      toolCall.name === 'capturePage'
+      normalizedName === 'navigate' ||
+      normalizedName === 'pageInfo' ||
+      normalizedName === 'evaluate' ||
+      normalizedName === 'tabsManage' ||
+      normalizedName === 'keyboard' ||
+      normalizedName === 'pageAction' ||
+      normalizedName === 'visualAction' ||
+      normalizedName === 'capturePage' ||
+      normalizedName === 'browser_drag' ||
+      normalizedName === 'browser_file_upload' ||
+      normalizedName === 'browser_fill_form' ||
+      normalizedName === 'browser_extract' ||
+      normalizedName === 'browser_wait_for' ||
+      normalizedName === 'browser_resize' ||
+      normalizedName === 'browser_close' ||
+      normalizedName === 'browser_handle_dialog' ||
+      normalizedName === 'browser_console_messages' ||
+      normalizedName === 'browser_network_requests' ||
+      normalizedName === 'fileops' ||
+      normalizedName === 'bark' ||
+      normalizedName === 'git' ||
+      normalizedName === 'pyexec' ||
+      normalizedName === 'webfetch' ||
+      normalizedName === 'scriptList' ||
+      normalizedName === 'scriptGet' ||
+      normalizedName === 'scriptUpsert' ||
+      normalizedName === 'scriptDelete' ||
+      normalizedName === 'scriptImport'
     ) {
-      outcome = await this.runSimpleTool(toolCall);
+      outcome = await this.runSimpleTool(normalizedToolCall);
       return outcome;
     }
 
-    return this.fail('policy', `不支持的工具：${toolCall.name}`);
+    return this.fail('policy', `不支持的工具：${normalizedName}`);
   }
 
   private createInitialState(): OrchestratorState {
@@ -109,7 +146,13 @@ export class Orchestrator {
   private normalizeId(value: unknown): number | null {
     if (typeof value === 'number' && Number.isFinite(value)) return value;
     if (typeof value === 'string' && value.trim()) {
-      const parsed = Number(value);
+      const trimmed = value.trim();
+      const refMatch = trimmed.match(/^@?e(\d+)$/i);
+      if (refMatch) {
+        const refId = Number(refMatch[1]);
+        return Number.isFinite(refId) ? refId : null;
+      }
+      const parsed = Number(trimmed);
       return Number.isFinite(parsed) ? parsed : null;
     }
     return null;
@@ -274,6 +317,11 @@ export class Orchestrator {
       return this.retryAction({ id, actionType, value, label, clear, align, frameId, firstError: actionResult.error });
     }
 
+    if (actionResult.success && actionResult.metadata?.page) {
+      this.state.lastReadPage = actionResult.metadata.page as ReadPageResult;
+      this.state.lastPageRevision = (actionResult.metadata.page as ReadPageResult).pageRevision;
+    }
+
     this.recordOutcome(actionResult);
     return {
       actionResult,
@@ -337,6 +385,11 @@ export class Orchestrator {
           },
         };
 
+    if (finalResult.success && finalResult.metadata?.page) {
+      this.state.lastReadPage = finalResult.metadata.page as ReadPageResult;
+      this.state.lastPageRevision = (finalResult.metadata.page as ReadPageResult).pageRevision;
+    }
+
     this.recordOutcome(finalResult);
 
     return {
@@ -391,5 +444,50 @@ export class Orchestrator {
       actionResult,
       summary: actionResult.success ? '成功' : `错误：${actionResult.error?.message || '未知错误'}`,
     };
+  }
+
+  private normalizeToolCall(toolCall: ToolCall): ToolCall {
+    const args = toolCall.args || {};
+    const id = args.id ?? args.identifier;
+    if (toolCall.name === 'browser_click') {
+      return { ...toolCall, name: 'elementAction', args: { action: 'click', id, frameId: args.frameId } };
+    }
+    if (toolCall.name === 'browser_type') {
+      return { ...toolCall, name: 'elementAction', args: { action: 'input', id, value: args.text ?? args.value, clear: args.clear, frameId: args.frameId } };
+    }
+    if (toolCall.name === 'browser_select' || toolCall.name === 'browser_select_option') {
+      return { ...toolCall, name: 'elementAction', args: { action: 'select', id, value: args.value, label: args.label, frameId: args.frameId } };
+    }
+    if (toolCall.name === 'browser_navigate') {
+      return { ...toolCall, name: 'navigate', args: { action: 'to', url: args.url ?? args.href, newTab: args.newTab } };
+    }
+    if (toolCall.name === 'browser_navigate_back') {
+      return { ...toolCall, name: 'navigate', args: { action: 'back' } };
+    }
+    if (toolCall.name === 'browser_navigate_forward') {
+      return { ...toolCall, name: 'navigate', args: { action: 'forward' } };
+    }
+    if (toolCall.name === 'browser_scroll') {
+      return { ...toolCall, name: 'pageAction', args: { action: 'scroll', direction: args.direction, amount: args.amount, x: args.x, y: args.y } };
+    }
+    if (toolCall.name === 'browser_press_key') {
+      return { ...toolCall, name: 'keyboard', args: { action: 'press', key: args.key, modifiers: args.modifiers } };
+    }
+    if (toolCall.name === 'browser_tabs') {
+      return { ...toolCall, name: 'tabsManage', args: { action: args.action, id: args.id, url: args.url } };
+    }
+    if (toolCall.name === 'browser_take_screenshot') {
+      return { ...toolCall, name: 'capturePage', args: { rect: args.rect } };
+    }
+    if (toolCall.name === 'browser_get_page_info') {
+      return { ...toolCall, name: 'pageInfo', args: {} };
+    }
+    if (toolCall.name === 'browser_evaluate') {
+      return { ...toolCall, name: 'evaluate', args: { script: args.script, scriptId: args.scriptId } };
+    }
+    if (toolCall.name === 'browser_snapshot') {
+      return { ...toolCall, name: 'readPage', args: {} };
+    }
+    return toolCall;
   }
 }

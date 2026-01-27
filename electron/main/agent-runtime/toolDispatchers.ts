@@ -141,7 +141,13 @@ export class ToolDispatchers {
   private parseNumber(value: unknown): number | null {
     if (typeof value === 'number' && Number.isFinite(value)) return value
     if (typeof value === 'string' && value.trim()) {
-      const parsed = Number(value)
+      const trimmed = value.trim()
+      const refMatch = trimmed.match(/^@?e(\d+)$/i)
+      if (refMatch) {
+        const parsedRef = Number(refMatch[1])
+        return Number.isFinite(parsedRef) ? parsedRef : null
+      }
+      const parsed = Number(trimmed)
       return Number.isFinite(parsed) ? parsed : null
     }
     return null

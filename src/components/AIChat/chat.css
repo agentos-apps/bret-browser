@@ -109,6 +109,121 @@
   border-top: 1px solid #dbdcdd;
 }
 
+/* Tool Test Styles */
+.lk-tooltest-pane {
+  flex: 0 0 auto;
+  border-top: 1px solid #dbdcdd;
+  background: #fdfdfd;
+  display: flex;
+  flex-direction: column;
+}
+
+.lk-tooltest-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e8eaed;
+  background: #f8f9fa;
+  font-size: 12px;
+}
+
+.lk-tooltest-title {
+  font-weight: 500;
+  color: #3c4043;
+}
+
+.lk-tooltest-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lk-tooltest-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lk-tooltest-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lk-tooltest-label {
+  font-size: 11px;
+  color: #5f6368;
+}
+
+.lk-tooltest-select,
+.lk-tooltest-textarea {
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #202124;
+  background: #ffffff;
+}
+
+.lk-tooltest-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  resize: vertical;
+}
+
+.lk-tooltest-hint {
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.lk-tooltest-actions-row {
+  flex-direction: row;
+  gap: 8px;
+}
+
+.lk-tooltest-btn,
+.lk-tooltest-primary {
+  border: 1px solid #dadce0;
+  background: #ffffff;
+  color: #5f6368;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lk-tooltest-primary {
+  background: #e8f0fe;
+  border-color: transparent;
+  color: #1a73e8;
+}
+
+.lk-tooltest-btn:disabled,
+.lk-tooltest-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.lk-tooltest-error {
+  font-size: 12px;
+  color: #d93025;
+}
+
+.lk-tooltest-output {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 11px;
+  color: #202124;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .lk-workspace-header {
   display: flex;
   align-items: center;
