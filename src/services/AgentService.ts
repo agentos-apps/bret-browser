@@ -5,25 +5,11 @@
 import { LiteAgentClient } from 'liteagent-sdk';
 import type { AgentConfig, InputMessage, ChatCallbacks } from '../type/ai-chat';
 
-interface ChatSession {
-  chat: (
-    messages: InputMessage[],
-    stream: boolean,
-    callbacks: {
-      onChunk?: (chunk: { type?: string; part?: string }) => void;
-      onComplete?: () => void;
-      onFunctionCall?: (functionCall: any) => void;
-      onError?: (error: Error) => void;
-    },
-  ) => Promise<void>;
-  sendFunctionCallResult: (functionCallId: string, result: any) => Promise<void>;
-}
-
 export class AgentService {
   private client: LiteAgentClient | null = null;
-  private session: ChatSession | null = null;
   private currentAgent: AgentConfig;
   private toolCallSeq = 0;
+  private sessionInitialized = false;
 
   constructor(agentConfig: AgentConfig) {
     this.currentAgent = agentConfig;
@@ -40,6 +26,7 @@ export class AgentService {
         baseUrl: this.currentAgent.baseUrl,
         enableDebugLogs: false,
       });
+      this.sessionInitialized = false;
     } catch (error) {
       console.error('初始化 LiteAgent 客户端失败:', error);
       throw error;
@@ -47,24 +34,63 @@ export class AgentService {
   }
 
   /**
-   * 初始化会话
+   * 确保客户端可用
    */
-  async initSession(): Promise<void> {
-    // 如果客户端未初始化（可能被 destroy 后重新使用），先重新初始化
+  private ensureClient(): LiteAgentClient {
     if (!this.client) {
       this.initClient();
     }
-
-    // 再次检查，如果仍然失败则抛出错误
     if (!this.client) {
       throw new Error('客户端初始化失败');
     }
+    return this.client;
+  }
 
+  /**
+   * 初始化会话
+   */
+  async initSession(): Promise<void> {
+    const client = this.ensureClient();
     try {
-      this.session = await this.client.initSession() as ChatSession;
+      await client.initSession();
+      this.sessionInitialized = true;
     } catch (error) {
       console.error('初始化会话失败:', error);
       throw error;
+    }
+  }
+
+  /**
+   * 获取当前会话 ID
+   */
+  getSessionId(): string | null {
+    return this.client?.getSessionId() ?? null;
+  }
+
+  /**
+   * 恢复已有会话
+   */
+  restoreSession(sessionId: string): void {
+    const client = this.ensureClient();
+    client.restoreSession(sessionId);
+    this.sessionInitialized = true;
+  }
+
+  /**
+   * 获取会话历史
+   */
+  async getHistory(): Promise<any[]> {
+    const client = this.ensureClient();
+    return await client.getHistory();
+  }
+
+  /**
+   * 清除当前会话
+   */
+  async clearSession(): Promise<void> {
+    if (this.client) {
+      await this.client.clear();
+      this.sessionInitialized = false;
     }
   }
 
@@ -77,7 +103,9 @@ export class AgentService {
     options?: { context?: string }
   ): Promise<void> {
     this.toolCallSeq = 0;
-    if (!this.session) {
+    const client = this.ensureClient();
+
+    if (!this.sessionInitialized) {
       await this.initSession();
     }
 
@@ -90,11 +118,11 @@ export class AgentService {
     let fullMessage = '';
 
     try {
-      await this.session!.chat(
+      await client.chat(
         messages,
         true, // 启用流式响应
         {
-          onChunk: (chunk) => {
+          onChunk: (chunk: { type?: string; part?: string }) => {
             // 过滤掉思考过程，只显示最终回答
             if (chunk.type === 'reasoningContent') {
               return;
@@ -107,7 +135,7 @@ export class AgentService {
           onComplete: () => {
             callbacks?.onComplete?.(fullMessage);
           },
-          onFunctionCall: (functionCall) => {
+          onFunctionCall: (functionCall: any) => {
             // Normalize the function call structure for the UI
             // SDK might return { content: { id, name, arguments: string } }
             const raw = functionCall.content || functionCall;
@@ -133,11 +161,11 @@ export class AgentService {
               sequence
             });
           },
-          onError: (error) => {
+          onError: (error: Error) => {
             // 检查是否是会话过期错误
             if (this.isSessionExpiredError(error)) {
               console.warn('会话已过期，重置会话');
-              this.session = null;
+              this.sessionInitialized = false;
             }
             callbacks?.onError?.(error);
           },
@@ -147,12 +175,12 @@ export class AgentService {
       console.error('发送消息失败:', error);
       
       if (this.isSessionExpiredError(error as Error)) {
-        this.session = null;
+        this.sessionInitialized = false;
         // 尝试重试一次
         try {
           await this.initSession();
           fullMessage = '';
-          await this.sendMessage(content, callbacks);
+          await this.sendMessage(content, callbacks, options);
           return;
         } catch (retryError) {
           callbacks?.onError?.(retryError as Error);
@@ -169,10 +197,11 @@ export class AgentService {
    * 发送工具调用结果回 Agent
    */
   async sendToolResult(toolCallId: string, result: any): Promise<void> {
-    if (!this.session) {
+    const client = this.ensureClient();
+    if (!this.sessionInitialized) {
       throw new Error('Session not initialized');
     }
-    await this.session.sendFunctionCallResult(toolCallId, result);
+    await client.sendFunctionCallResult(toolCallId, result);
   }
 
   /**
@@ -194,7 +223,6 @@ export class AgentService {
    */
   switchAgent(agentConfig: AgentConfig): void {
     this.currentAgent = agentConfig;
-    this.session = null;
     this.initClient();
   }
 
@@ -202,7 +230,7 @@ export class AgentService {
    * 销毁服务
    */
   destroy(): void {
-    this.session = null;
     this.client = null;
+    this.sessionInitialized = false;
   }
 }
