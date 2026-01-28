@@ -283,6 +283,12 @@ export class TabManager {
     this.consoleLogs.delete(id)
     this.networkLogs.delete(id)
     this.webContentsIdToTabId.delete(tabToClose.view.webContents.id)
+
+    if (this.tabs.size === 0) {
+      this.sendToUI('tab:destroyed', { id })
+      this.window.close()
+      return
+    }
     
     // 3. Determine new active tab if we closed the active one
     if (this.activeTabId === null && this.tabs.size > 0) {
