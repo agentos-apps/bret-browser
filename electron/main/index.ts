@@ -155,7 +155,7 @@ async function createWindow() {
 
 app.whenReady().then(() => {
   if (process.platform === 'darwin') {
-    app.dock?.setIcon(path.join(process.env.VITE_PUBLIC, 'icon_bg.png'))
+    app.dock?.setIcon(path.join(process.env.VITE_PUBLIC, 'icon_mac.png'))
   }
   createWindow()
 })

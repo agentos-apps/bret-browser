@@ -248,20 +248,21 @@ export const ChatUI: React.FC = () => {
           <span className="lk-header-title">LiteAgent</span>
         </div>
         <div className="lk-header-right">
-          <button
+          {/* <button
             className={`lk-header-btn ${workspaceOpen ? 'is-active' : ''}`}
             onClick={() => setWorkspaceOpen((prev) => !prev)}
             aria-pressed={workspaceOpen}
           >
             工作区
-          </button>
-          <button
+          </button> */}
+          {/* <button
             className={`lk-header-btn ${toolTestOpen ? 'is-active' : ''}`}
             onClick={() => setToolTestOpen((prev) => !prev)}
             aria-pressed={toolTestOpen}
           >
             工具测试
-          </button>
+          </button> */}
+          {/* todo add new chat button and chat history button */}
         </div>
       </div>
 
