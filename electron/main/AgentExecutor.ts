@@ -857,19 +857,43 @@ export class AgentExecutor {
   }
 
   private async runWebFetch(args: any): Promise<ActionResult> {
-    const url = typeof args?.url === 'string' ? args.url : ''
+    const url = typeof args?.url === 'string' ? args.url.trim() : ''
     if (!url) return this.error('validation', '必须提供 url')
     const format = typeof args?.format === 'string' ? args.format : 'markdown'
+    if (format !== 'html' && format !== 'markdown') {
+      return this.error('validation', 'format 必须为 html 或 markdown')
+    }
+    const timeoutMs = typeof args?.timeoutMs === 'number' && args.timeoutMs > 0 ? Math.floor(args.timeoutMs) : 15000
+    const maxChars = typeof args?.maxChars === 'number' && args.maxChars > 0 ? Math.floor(args.maxChars) : 60000
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
-      const response = await fetch(url)
+      const response = await fetch(url, { signal: controller.signal })
       const text = await response.text()
       if (!response.ok) {
         return this.error('execution', `网页抓取失败（${response.status}）`, { status: response.status, body: text })
       }
-      const output = format === 'html' ? text : this.htmlToMarkdown(text)
-      return { success: true, extracted_content: output, metadata: { status: response.status, format } }
+      const rawOutput = format === 'html' ? text : this.htmlToMarkdown(text)
+      const truncated = maxChars > 0 && rawOutput.length > maxChars
+      const output = truncated ? rawOutput.slice(0, maxChars) : rawOutput
+      return {
+        success: true,
+        extracted_content: output,
+        metadata: {
+          status: response.status,
+          format,
+          chars: rawOutput.length,
+          truncated,
+          maxChars,
+        },
+      }
     } catch (error: any) {
+      if (error?.name === 'AbortError') {
+        return this.error('timeout', `网页抓取超时（${timeoutMs}ms）`)
+      }
       return this.error('execution', error?.message || '网页抓取失败')
+    } finally {
+      clearTimeout(timer)
     }
   }
 
