@@ -80,6 +80,14 @@ export class MessageManager {
   }
 
   /**
+   * 覆盖当前消息（用于会话切换）
+   */
+  setMessages(messages: Message[]): void {
+    this.messages = [...messages];
+    this.eventBus.emit(EventType.MESSAGES_CLEARED);
+  }
+
+  /**
    * 获取单条消息
    */
   getMessage(messageId: string): Message | null {

@@ -67,6 +67,9 @@ export class AgentExecutor {
     const toolName = normalized?.name || toolCall.name
     const args = normalized?.args || toolCall.args || {}
 
+    if (toolName === 'readPage') {
+      return this.readPageTool()
+    }
     if (toolName === 'elementAction') {
       return this.dispatchers.dispatchElementAction(args)
     }
@@ -127,9 +130,6 @@ export class AgentExecutor {
     if (toolName === 'browser_extract') {
       return this.extractData(args)
     }
-    if (toolName === 'browser_snapshot') {
-      return this.snapshotPage()
-    }
     if (toolName === 'browser_wait_for') {
       return this.waitForElement(args)
     }
@@ -169,6 +169,22 @@ export class AgentExecutor {
 
   private error(type: ActionErrorType, message: string, context?: Record<string, unknown>): ActionResult {
     return { success: false, error: { type, message, context } }
+  }
+
+  private async readPageTool(): Promise<ActionResult> {
+    const page = await this.readPage()
+    if (!page) return this.error('execution', '获取页面快照失败')
+    return {
+      success: true,
+      extracted_content: page.content,
+      metadata: {
+        page,
+        pageStats: {
+          contentChars: page.content.length,
+          elements: page.elements.length,
+        },
+      },
+    }
   }
 
   private async capturePage(args: any): Promise<ActionResult> {
@@ -435,6 +451,9 @@ export class AgentExecutor {
     if (toolCall.name === 'browser_evaluate') {
       return { name: 'evaluate', args: { script: args.script, scriptId: args.scriptId } }
     }
+    if (toolCall.name === 'browser_snapshot') {
+      return { name: 'readPage', args: {} }
+    }
     return null
   }
 
@@ -613,14 +632,6 @@ export class AgentExecutor {
     } catch (error: any) {
       return this.error('execution', error?.message || '数据提取失败')
     }
-  }
-
-  private async snapshotPage(): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
-    if (!tab) return this.error('execution', '没有可用的标签页')
-    const snapshot = await readPageFromTab(tab, {}, this.refStore)
-    if (!snapshot) return this.error('execution', '获取页面快照失败')
-    return { success: true, extracted_content: snapshot.content, metadata: { page: snapshot } }
   }
 
   private async waitForElement(args: any): Promise<ActionResult> {

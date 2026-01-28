@@ -61,6 +61,14 @@ export class AgentService {
   }
 
   /**
+   * 启动新会话并返回会话 ID
+   */
+  async startNewSession(): Promise<string | null> {
+    await this.initSession();
+    return this.getSessionId();
+  }
+
+  /**
    * 获取当前会话 ID
    */
   getSessionId(): string | null {
