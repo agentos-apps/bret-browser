@@ -54,10 +54,10 @@ async function createWindow() {
   win = new BrowserWindow({
     title: 'Bret 浏览器',
     icon: path.join(process.env.VITE_PUBLIC, 'icon.png'),
-    width: 1200,
-    height: 800,
-    minWidth: 800,
-    minHeight: 600,
+    width: 1600,
+    height: 1000,
+    minWidth: 900,
+    minHeight: 700,
     webPreferences: {
       preload,
       // Secure defaults

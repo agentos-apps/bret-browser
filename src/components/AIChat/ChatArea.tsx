@@ -430,7 +430,7 @@ const ToolCallList: React.FC<{ message: Message; eventBus: EventBus }> = ({ mess
   if (!toolCalls.length) return null;
 
   return (
-    <div className="lk-tool-call-list" style={{ marginTop: '8px', fontSize: '12px', color: '#333' }}>
+    <div className="lk-tool-call-list">
       {toolCalls.map((toolCall, index) => {
         const isPending = toolCall.status === 'pending';
         const isExecuting = toolCall.status === 'executing';
@@ -445,36 +445,36 @@ const ToolCallList: React.FC<{ message: Message; eventBus: EventBus }> = ({ mess
         };
 
         return (
-          <div key={`${toolCall.id || 'tool'}-${index}`} style={{ borderTop: index ? '1px solid #eee' : 'none', padding: '6px 0' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ color: '#999', marginRight: '6px' }}>{labelIndex}.</span>
-                <span>{formatToolCallLabel(toolCall)}</span>
+          <div key={`${toolCall.id || 'tool'}-${index}`} className="lk-tool-item">
+            <div className="lk-tool-header">
+              <div className="lk-tool-info">
+                <span className="lk-tool-index">{labelIndex}.</span>
+                <span className="lk-tool-name">{formatToolCallLabel(toolCall)}</span>
               </div>
               {isPending && (
-                <div style={{ display: 'flex', gap: '6px' }}>
+                <div className="lk-tool-actions">
                   <button
                     onClick={handleConfirm}
-                    style={{ border: '1px solid #d0d0d0', background: '#fff', borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}
+                    className="lk-tool-btn lk-tool-btn-confirm"
                   >
                     允许
                   </button>
                   <button
                     onClick={handleReject}
-                    style={{ border: '1px solid #d0d0d0', background: '#fff', borderRadius: '4px', padding: '2px 8px', cursor: 'pointer' }}
+                    className="lk-tool-btn lk-tool-btn-reject"
                   >
                     拒绝
                   </button>
                 </div>
               )}
               {!isPending && (
-                <span style={{ color: getStatusColor(toolCall.status), fontSize: '12px' }}>
+                <span className={`lk-tool-status lk-tool-status-${toolCall.status}`}>
                   {isExecuting ? '执行中' : getStatusLabel(toolCall.status)}
                 </span>
               )}
             </div>
             {toolCall.result && !isPending && !isExecuting && (
-              <div style={{ marginTop: '4px', color: '#666' }}>{toolCall.result}</div>
+              <div className="lk-tool-result">{toolCall.result}</div>
             )}
           </div>
         );

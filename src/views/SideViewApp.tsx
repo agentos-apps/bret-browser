@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Sidebar } from '@/components/Browser/Sidebar';
 
 export const SideViewApp: React.FC = () => {
-  const [sidebarWidth, setSidebarWidth] = useState(300);
+  const [sidebarWidth, setSidebarWidth] = useState(620);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [windowWidth, setWindowWidth] = useState<number | null>(null);
   const rafRef = useRef<number | null>(null);

@@ -17,7 +17,7 @@ export interface AgentConfig {
   iconUrl?: string;
 }
 
-export type AgentRole = 'navigator' | 'reader' | 'form_filler' | 'verifier';
+export type AgentRole = 'navigator' | 'reader' | 'form_filler';
 
 export interface AgentProfile {
   role: AgentRole;

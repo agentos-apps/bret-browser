@@ -447,7 +447,12 @@ export class Orchestrator {
   }
 
   private normalizeToolCall(toolCall: ToolCall): ToolCall {
-    const args = toolCall.args || {};
+    // 解包 LiteAgent SDK 按 OpenTool 规范传入的 args.args 嵌套
+    const rawArgs = toolCall.args || {};
+    const args = (rawArgs.args && typeof rawArgs.args === 'object' && !Array.isArray(rawArgs.args))
+      ? rawArgs.args
+      : rawArgs;
+    toolCall = { ...toolCall, args };
     const id = args.id ?? args.identifier;
     if (toolCall.name === 'browser_click') {
       return { ...toolCall, name: 'elementAction', args: { action: 'click', id, frameId: args.frameId } };

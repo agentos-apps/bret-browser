@@ -14,7 +14,7 @@ export class ViewLayoutManager {
     width: 800,
     height: 600,
     headerHeight: 80, // Default approximation
-    sidebarWidth: 300,
+    sidebarWidth: 620,
     sidebarOpen: true
   }
 
