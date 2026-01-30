@@ -8,11 +8,20 @@ import type {
   KeyboardAction,
   PageAction,
 } from './types'
+import type {
+  CapturePageToolArgs,
+  ElementActionToolArgs,
+  KeyboardToolArgs,
+  NavigateToolArgs,
+  PageActionToolArgs,
+  TabsManageToolArgs,
+  VisualActionToolArgs,
+} from './toolTypes'
 
 export class ToolDispatchers {
   constructor(private eventBus: AgentEventBus) {}
 
-  dispatchElementAction(args: any): Promise<ActionResult> {
+  dispatchElementAction(args: ElementActionToolArgs): Promise<ActionResult> {
     const action = args?.action as ElementAction
     if (!this.isElementAction(action)) {
       return Promise.resolve(this.error('validation', 'Unsupported element action', { action }))
@@ -37,7 +46,7 @@ export class ToolDispatchers {
     })
   }
 
-  dispatchNavigate(args: any): Promise<ActionResult> {
+  dispatchNavigate(args: NavigateToolArgs): Promise<ActionResult> {
     const action = args?.action as NavigateAction
     if (!this.isNavigateAction(action)) {
       return Promise.resolve(this.error('validation', 'Unsupported navigate action', { action }))
@@ -53,7 +62,7 @@ export class ToolDispatchers {
     })
   }
 
-  dispatchTabs(args: any): Promise<ActionResult> {
+  dispatchTabs(args: TabsManageToolArgs): Promise<ActionResult> {
     const action = args?.action as TabsAction
     if (!this.isTabsAction(action)) {
       return Promise.resolve(this.error('validation', 'Unsupported tabs action', { action }))
@@ -69,7 +78,7 @@ export class ToolDispatchers {
     })
   }
 
-  dispatchKeyboard(args: any): Promise<ActionResult> {
+  dispatchKeyboard(args: KeyboardToolArgs): Promise<ActionResult> {
     const action = args?.action as KeyboardAction
     if (!this.isKeyboardAction(action)) {
       return Promise.resolve(this.error('validation', 'Unsupported keyboard action', { action }))
@@ -86,7 +95,7 @@ export class ToolDispatchers {
     })
   }
 
-  dispatchPage(args: any): Promise<ActionResult> {
+  dispatchPage(args: PageActionToolArgs): Promise<ActionResult> {
     const action = args?.action as PageAction
     if (!this.isPageAction(action)) {
       return Promise.resolve(this.error('validation', 'Unsupported page action', { action }))
@@ -105,7 +114,7 @@ export class ToolDispatchers {
     })
   }
 
-  dispatchVisual(args: any): Promise<ActionResult> {
+  dispatchVisual(args: VisualActionToolArgs): Promise<ActionResult> {
     const action = args?.action as any
     if (!['highlight', 'clear', 'ghostCursor'].includes(action)) {
       return Promise.resolve(this.error('validation', 'Unsupported visual action', { action }))
@@ -122,7 +131,7 @@ export class ToolDispatchers {
     })
   }
 
-  buildCaptureRect(args: any): { x: number; y: number; width: number; height: number } | null {
+  buildCaptureRect(args: CapturePageToolArgs): { x: number; y: number; width: number; height: number } | null {
     const rect = args?.rect
     if (!rect) return null
     const x = this.parseNumber(rect.x)

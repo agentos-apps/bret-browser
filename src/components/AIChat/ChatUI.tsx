@@ -10,7 +10,6 @@ import { ToolTestPanel } from './ToolTestPanel';
 import { EventBus } from '@/utils/EventBus';
 import { MessageManager } from '@/services/MessageManager';
 import { AgentService } from '@/services/AgentService';
-import { Orchestrator } from '@/services/Orchestrator';
 import { WorkspaceManager } from '@/services/WorkspaceManager';
 import { defaultAgentConfig } from '@/config';
 import type { Message, ToolCall, WorkspaceItem } from '@/type/ai-chat';
@@ -146,7 +145,6 @@ export const ChatUI: React.FC = () => {
   const [eventBus] = useState(() => new EventBus());
   const [messageManager] = useState(() => new MessageManager(eventBus));
   const [agentService] = useState(() => new AgentService(defaultAgentConfig));
-  const [orchestrator] = useState(() => new Orchestrator(window.agentAPI));
   const [workspaceManager] = useState(() => new WorkspaceManager(eventBus));
 
   // Click outside to close floating panels
@@ -188,27 +186,30 @@ export const ChatUI: React.FC = () => {
     return chatSessions.find((session) => session.id === activeSessionId) || null;
   }, [chatSessions, activeSessionId]);
   
-  const appendToolCall = useCallback((messageId: string, toolCall: ToolCall): number => {
+  const upsertToolCall = useCallback((messageId: string, toolCall: ToolCall): void => {
     const message = messageManager.getMessage(messageId);
-    const toolCalls = message?.toolCalls ? [...message.toolCalls] : [];
-    toolCalls.push(toolCall);
-    messageManager.updateMessage(messageId, { toolCalls });
-    setMessages(messageManager.getMessages());
-    return toolCalls.length - 1;
-  }, [messageManager]);
+    if (!message) return;
 
-  const updateToolCallAt = useCallback((messageId: string, index: number, updates: Partial<ToolCall>): void => {
-    const message = messageManager.getMessage(messageId);
-    if (!message?.toolCalls || !message.toolCalls[index]) return;
-    const toolCalls = [...message.toolCalls];
-    toolCalls[index] = { ...toolCalls[index], ...updates };
-    messageManager.updateMessage(messageId, { toolCalls });
-    setMessages(messageManager.getMessages());
-  }, [messageManager]);
+    const toolCalls = message.toolCalls ? [...message.toolCalls] : [];
+    const parts = message.parts ? [...message.parts] : [];
+    
+    const existingIndex = toolCalls.findIndex((item) => item.id === toolCall.id);
+    if (existingIndex >= 0) {
+      toolCalls[existingIndex] = { ...toolCalls[existingIndex], ...toolCall };
+    } else {
+      toolCalls.push(toolCall);
+      // 新增工具调用时，添加到 parts 末尾
+      parts.push({ type: 'tool', toolCallId: toolCall.id });
+    }
+    
+    // 如果状态是 sending，收到工具调用时改为 executing
+    const updates: Partial<Message> = { toolCalls, parts };
+    if (message.status === 'sending') {
+      updates.status = 'executing';
+    }
 
-  const getToolCallAt = useCallback((messageId: string, index: number): ToolCall | null => {
-    const message = messageManager.getMessage(messageId);
-    return message?.toolCalls?.[index] || null;
+    messageManager.updateMessage(messageId, updates);
+    setMessages(messageManager.getMessages());
   }, [messageManager]);
 
   // 清理服务
@@ -299,7 +300,6 @@ export const ChatUI: React.FC = () => {
     messageManager.setMessages(session.messages || []);
     setMessages(session.messages || []);
     lastMessageSignatureRef.current = getMessageSignature(session.messages || []);
-    orchestrator.reset();
     setIsLoading(false);
     workspaceManager.clear();
     syncWorkspace();
@@ -308,7 +308,7 @@ export const ChatUI: React.FC = () => {
     } else {
       await agentService.clearSession();
     }
-  }, [agentService, messageManager, orchestrator, workspaceManager, syncWorkspace]);
+  }, [agentService, messageManager, workspaceManager, syncWorkspace]);
 
   const handleNewChat = useCallback(async () => {
     const newSession = createSession();
@@ -353,8 +353,6 @@ export const ChatUI: React.FC = () => {
       activeSession = created;
     }
 
-    orchestrator.reset();
-
     // 添加用户消息
     const userMessage = messageManager.addMessage({
       role: 'user',
@@ -396,22 +394,11 @@ export const ChatUI: React.FC = () => {
             id: toolCall.id,
             name: toolCall.name,
             args: toolCall.args || {},
-            status: 'pending',
+            status: toolCall.status || 'executing',
             sequence: toolCall.sequence,
+            result: toolCall.result,
           };
-
-          const shouldAutoRun = orchestrator.shouldAutoRun(normalizedToolCall);
-          const initialStatus = shouldAutoRun ? 'executing' : 'pending';
-          normalizedToolCall.status = initialStatus;
-          const toolCallIndex = appendToolCall(aiMessage.id, normalizedToolCall);
-
-          if (shouldAutoRun) {
-            // Trigger execution immediately
-            eventBus.emit(EventType.TOOL_CONFIRM, { 
-              messageId: aiMessage.id,
-              toolCallIndex
-            });
-          }
+          upsertToolCall(aiMessage.id, normalizedToolCall);
         },
         onComplete: () => {
           console.log('onComplete - streaming finished');
@@ -443,70 +430,7 @@ export const ChatUI: React.FC = () => {
       setMessages(messageManager.getMessages());
       setIsLoading(false); // 在 catch 中处理同步错误
     }
-  }, [messageManager, agentService, orchestrator, eventBus, appendToolCall, activateSession, getActiveSession]);
-
-  // Handle Tool Confirmation
-  const handleToolConfirm = useCallback(async (data: unknown) => {
-    const { messageId, toolCallIndex } = data as { messageId: string, toolCallIndex: number };
-    const toolCall = getToolCallAt(messageId, toolCallIndex);
-    if (!toolCall) return;
-
-    try {
-      if (toolCall.status === 'pending') {
-        updateToolCallAt(messageId, toolCallIndex, { status: 'executing' });
-      }
-
-      const { actionResult, summary } = await orchestrator.executeTool(toolCall);
-
-      // Send result back to Agent
-      if (toolCall.id) {
-        await agentService.sendToolResult(toolCall.id, actionResult);
-      }
-
-      updateToolCallAt(messageId, toolCallIndex, {
-        status: actionResult.success ? 'executed' : 'failed',
-        result: summary,
-      });
-    } catch (error: any) {
-      // Report error to Agent if possible, or just log
-      if (toolCall.id) {
-        try {
-          await agentService.sendToolResult(toolCall.id, { success: false, error: { type: 'execution', message: error.message } });
-        } catch (e) { console.error('Failed to send error result', e); }
-      }
-
-      updateToolCallAt(messageId, toolCallIndex, {
-        status: 'failed',
-        result: error.message,
-      });
-    }
-  }, [getToolCallAt, updateToolCallAt, agentService, orchestrator]);
-
-  // Handle Tool Rejection
-  const handleToolReject = useCallback(async (data: unknown) => {
-    const { messageId, toolCallIndex } = data as { messageId: string, toolCallIndex: number };
-    const toolCall = getToolCallAt(messageId, toolCallIndex);
-    if (!toolCall) return;
-
-    // Notify Agent of rejection
-    if (toolCall.id) {
-      try {
-        await agentService.sendToolResult(toolCall.id, { success: false, error: { type: 'policy', message: '用户拒绝执行该操作' } });
-      } catch (e) { console.error('Failed to send rejection', e); }
-    }
-
-    updateToolCallAt(messageId, toolCallIndex, { status: 'rejected' });
-  }, [getToolCallAt, updateToolCallAt, agentService]);
-
-  // Register Tool Events
-  useEffect(() => {
-    eventBus.on(EventType.TOOL_CONFIRM, handleToolConfirm);
-    eventBus.on(EventType.TOOL_REJECT, handleToolReject);
-    return () => {
-      eventBus.off(EventType.TOOL_CONFIRM, handleToolConfirm);
-      eventBus.off(EventType.TOOL_REJECT, handleToolReject);
-    };
-  }, [eventBus, handleToolConfirm, handleToolReject]);
+  }, [messageManager, agentService, upsertToolCall, activateSession, getActiveSession]);
 
   // 监听消息发送事件
   useEffect(() => {
@@ -519,7 +443,7 @@ export const ChatUI: React.FC = () => {
       {/* Header */}
       <div className="lk-header">
         <div className="lk-header-left">
-          <span className="lk-header-title">LiteAgent</span>
+          <span className="lk-header-title">浏览器助手</span>
         </div>
         <div className="lk-header-right">
           <button

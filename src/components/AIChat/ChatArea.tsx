@@ -67,52 +67,36 @@ const languageMap: Record<string, string> = {
 };
 
 const toolNameLabels: Record<string, string> = {
-  clickElement: '点击元素',
-  inputElement: '输入元素',
-  elementAction: '元素操作',
-  navigate: '导航',
-  tabsManage: '标签页',
-  keyboard: '键盘',
-  pageAction: '页面操作',
-  visualAction: '视觉操作',
-  capturePage: '截取页面',
-  readPage: '读取页面',
-  pageInfo: '页面信息',
-  evaluate: '脚本执行',
-  browser_navigate: '脚本导航',
-  browser_navigate_back: '脚本后退',
-  browser_navigate_forward: '脚本前进',
-  browser_scroll: '脚本滚动',
-  browser_click: '脚本点击',
-  browser_type: '脚本输入',
-  browser_select: '脚本选择',
-  browser_select_option: '脚本选择',
-  browser_press_key: '脚本按键',
-  browser_drag: '脚本拖拽',
-  browser_file_upload: '脚本上传文件',
-  browser_fill_form: '脚本填写表单',
-  browser_extract: '脚本提取',
-  browser_snapshot: '脚本快照',
-  browser_get_page_info: '脚本页面信息',
-  browser_wait_for: '脚本等待',
-  browser_take_screenshot: '脚本截图',
+  browser_snapshot: '页面快照',
+  browser_element_action: '元素操作',
+  browser_get_page_info: '页面信息',
   browser_evaluate: '脚本执行',
-  browser_resize: '脚本调整窗口',
-  browser_close: '脚本关闭页面',
-  browser_tabs: '脚本标签页',
-  browser_handle_dialog: '脚本对话框',
-  browser_console_messages: '脚本控制台',
-  browser_network_requests: '脚本网络请求',
+  browser_navigate: '页面导航',
+  browser_tabs: '标签页',
+  browser_keyboard: '键盘',
+  browser_page_action: '页面操作',
+  browser_visual_action: '视觉操作',
+  browser_take_screenshot: '页面截图',
+  browser_drag: '脚本拖拽',
+  browser_file_upload: '上传文件',
+  browser_fill_form: '填写表单',
+  browser_extract: '数据提取',
+  browser_wait_for: '等待元素',
+  browser_resize: '调整窗口',
+  browser_close: '关闭页面',
+  browser_handle_dialog: '处理对话框',
+  browser_console_messages: '控制台消息',
+  browser_network_requests: '网络请求',
+  browser_script_list: '脚本列表',
+  browser_script_get: '脚本详情',
+  browser_script_upsert: '脚本保存',
+  browser_script_delete: '脚本删除',
+  browser_script_import: '脚本导入',
   fileops: '文件操作',
   bark: 'Bark 推送',
   git: 'Git 执行',
   pyexec: 'Python 执行',
   webfetch: '网页抓取',
-  scriptList: '脚本列表',
-  scriptGet: '脚本详情',
-  scriptUpsert: '脚本保存',
-  scriptDelete: '脚本删除',
-  scriptImport: '脚本导入',
 };
 
 const actionLabels: Record<string, string> = {
@@ -134,6 +118,7 @@ const actionLabels: Record<string, string> = {
   highlight: '高亮',
   back: '后退',
   forward: '前进',
+  refresh: '刷新',
   reload: '刷新',
   press: '按下',
   down: '按下',
@@ -216,19 +201,8 @@ function renderMarkdown(content: string, role: string): string {
 function formatToolCallLabel(toolCall: ToolCall): string {
   const name = toolCall.name || '工具';
   const nameLabel = getToolLabel(name);
-  const args = toolCall.args || {};
-  if (name === 'clickElement') {
-    const id = args.id ?? '?';
-    return `${nameLabel} id=${id}`;
-  }
-  if (name === 'inputElement') {
-    const id = args.id ?? '?';
-    const value = args.value;
-    const length = value === undefined || value === null ? 0 : String(value).length;
-    const valueInfo = length ? `，内容长度 ${length} 字符` : '';
-    return `${nameLabel} id=${id}${valueInfo}`;
-  }
-  if (name === 'elementAction') {
+  const args = (toolCall.args || {}) as Record<string, any>;
+  if (name === 'browser_element_action') {
     const action = args.action ?? '?';
     const actionLabel = getActionLabel(action);
     const id = args.id ?? '?';
@@ -244,7 +218,7 @@ function formatToolCallLabel(toolCall: ToolCall): string {
     }
     return `${nameLabel} ${actionLabel} id=${id}`;
   }
-  if (name === 'navigate') {
+  if (name === 'browser_navigate') {
     const action = args.action ?? 'to';
     const actionLabel = getActionLabel(action);
     if (action === 'to') {
@@ -252,45 +226,44 @@ function formatToolCallLabel(toolCall: ToolCall): string {
     }
     return `${nameLabel} ${actionLabel}`;
   }
-  if (name === 'browser_navigate' || name === 'browser_navigate_back' || name === 'browser_navigate_forward') {
-    if (name === 'browser_navigate') {
-      return `${nameLabel} ${args.url ?? '?'}`;
+  if (name === 'browser_page_action') {
+    const action = args.action ?? '?';
+    const actionLabel = getActionLabel(action);
+    if (action === 'wait') return `${nameLabel} ${actionLabel} ${args.ms ?? '?'}ms`;
+    if (action === 'scroll') {
+      const direction = args.direction ? ` ${directionLabels[args.direction] || args.direction}` : '';
+      const amount = args.amount ? ` ${args.amount}` : '';
+      return `${nameLabel} ${actionLabel}${direction}${amount}`.trim();
     }
-    return nameLabel;
+    return `${nameLabel} ${actionLabel}`;
   }
-  if (name === 'browser_scroll') {
-    const direction = args.direction ? ` ${directionLabels[args.direction] || args.direction}` : '';
-    const amount = args.amount ? ` ${args.amount}` : '';
-    return `${nameLabel}${direction}${amount}`.trim();
+  if (name === 'browser_keyboard') {
+    const action = args.action ?? '?';
+    const actionLabel = getActionLabel(action);
+    if (action === 'type') {
+      const length = args.text === undefined || args.text === null ? 0 : String(args.text).length;
+      return `${nameLabel} ${actionLabel}（${length} 字符）`;
+    }
+    const key = args.key ?? '?';
+    return `${nameLabel} ${actionLabel} 键=${key}`;
   }
-  if (name === 'browser_click') {
-    const id = args.id ?? args.identifier ?? '?';
-    return `${nameLabel} id=${id}`;
-  }
-  if (name === 'browser_type') {
-    const id = args.id ?? args.identifier ?? '?';
-    const value = args.text ?? args.value;
-    const length = value === undefined || value === null ? 0 : String(value).length;
-    const valueInfo = length ? `，内容长度 ${length} 字符` : '';
-    return `${nameLabel} id=${id}${valueInfo}`;
-  }
-  if (name === 'browser_select' || name === 'browser_select_option') {
-    const id = args.id ?? args.identifier ?? '?';
-    const label = args.label ? ` 文本=${args.label}` : '';
-    const value = args.value ? ` 值=${args.value}` : '';
-    return `${nameLabel} id=${id}${label || value ? `${label}${value}` : ''}`;
-  }
-  if (name === 'browser_press_key') {
-    return `${nameLabel} 键=${args.key ?? '?'}`;
+  if (name === 'browser_visual_action') {
+    const action = args.action ?? '?';
+    const actionLabel = getActionLabel(action);
+    if (action === 'highlight') {
+      const count = Array.isArray(args.targets) ? args.targets.length : 0;
+      return `${nameLabel} ${actionLabel}（${count}）`;
+    }
+    return `${nameLabel} ${actionLabel}`;
   }
   if (name === 'browser_drag') {
-    const fromId = args.fromId ?? args.from_id ?? '?';
-    const toId = args.toId ?? args.to_id ?? '?';
+    const fromId = args.fromId ?? '?';
+    const toId = args.toId ?? '?';
     return `${nameLabel} ${fromId}→${toId}`;
   }
   if (name === 'browser_file_upload') {
-    const id = args.id ?? args.identifier ?? '?';
-    const count = Array.isArray(args.file_paths) ? args.file_paths.length : 0;
+    const id = args.id ?? '?';
+    const count = Array.isArray(args.filePaths) ? args.filePaths.length : 0;
     return `${nameLabel} id=${id}（${count} 个文件）`;
   }
   if (name === 'browser_fill_form') {
@@ -298,14 +271,14 @@ function formatToolCallLabel(toolCall: ToolCall): string {
     return `${nameLabel}（${count} 项）`;
   }
   if (name === 'browser_extract') {
-    const id = args.id ?? args.identifier;
+    const id = args.id;
     return id ? `${nameLabel} id=${id}` : nameLabel;
   }
   if (name === 'browser_snapshot' || name === 'browser_get_page_info') {
     return nameLabel;
   }
   if (name === 'browser_wait_for') {
-    const id = args.id ?? args.identifier;
+    const id = args.id;
     const text = args.text ? ` 文本=${args.text}` : '';
     const target = id ? `id=${id}` : text || '?';
     return `${nameLabel} ${target}`.trim();
@@ -353,56 +326,14 @@ function formatToolCallLabel(toolCall: ToolCall): string {
   if (name === 'webfetch') {
     return `${nameLabel} ${args.url ?? ''}`.trim();
   }
-  if (name === 'scriptList' || name === 'scriptImport') {
+  if (name === 'browser_script_list' || name === 'browser_script_import') {
     return nameLabel;
   }
-  if (name === 'scriptGet' || name === 'scriptDelete') {
+  if (name === 'browser_script_get' || name === 'browser_script_delete') {
     return `${nameLabel} ${args.id ?? ''}`.trim();
   }
-  if (name === 'scriptUpsert') {
+  if (name === 'browser_script_upsert') {
     return `${nameLabel} ${args.name ?? ''}`.trim();
-  }
-  if (name === 'tabsManage') {
-    const action = args.action ?? '?';
-    const actionLabel = getActionLabel(action);
-    if (action === 'list') return `${nameLabel} ${actionLabel}`;
-    if (action === 'new') return `${nameLabel} ${actionLabel} ${args.url ?? ''}`.trim();
-    if (action === 'close') return `${nameLabel} ${actionLabel} id=${args.id ?? '?'}`;
-    if (action === 'switch') return `${nameLabel} ${actionLabel} id=${args.id ?? '?'}`;
-    return `${nameLabel} ${actionLabel}`;
-  }
-  if (name === 'keyboard') {
-    const action = args.action ?? '?';
-    const actionLabel = getActionLabel(action);
-    if (action === 'type') {
-      const length = args.text === undefined || args.text === null ? 0 : String(args.text).length;
-      return `${nameLabel} ${actionLabel}（${length} 字符）`;
-    }
-    const key = args.key ?? '?';
-    return `${nameLabel} ${actionLabel} 键=${key}`;
-  }
-  if (name === 'pageAction') {
-    const action = args.action ?? '?';
-    const actionLabel = getActionLabel(action);
-    if (action === 'wait') return `${nameLabel} ${actionLabel} ${args.ms ?? '?'}ms`;
-    if (action === 'scroll') {
-      const direction = args.direction ? ` ${directionLabels[args.direction] || args.direction}` : '';
-      const amount = args.amount ? ` ${args.amount}` : '';
-      return `${nameLabel} ${actionLabel}${direction}${amount}`.trim();
-    }
-    return `${nameLabel} ${actionLabel}`;
-  }
-  if (name === 'visualAction') {
-    const action = args.action ?? '?';
-    const actionLabel = getActionLabel(action);
-    if (action === 'highlight') {
-      const count = Array.isArray(args.targets) ? args.targets.length : 0;
-      return `${nameLabel} ${actionLabel}（${count}）`;
-    }
-    return `${nameLabel} ${actionLabel}`;
-  }
-  if (name === 'capturePage' || name === 'readPage') {
-    return nameLabel;
   }
   return nameLabel;
 }
@@ -424,61 +355,57 @@ function getStatusColor(status: ToolCall['status']): string {
   return '#666';
 }
 
-// Tool Call List Component
-const ToolCallList: React.FC<{ message: Message; eventBus: EventBus }> = ({ message, eventBus }) => {
-  const toolCalls = message.toolCalls || [];
-  if (!toolCalls.length) return null;
+// Tool Call Item Component
+const ToolCallItem: React.FC<{ 
+  toolCall: ToolCall; 
+  index: number; 
+  messageId: string; 
+  eventBus: EventBus 
+}> = ({ toolCall, index, messageId, eventBus }) => {
+  const isPending = toolCall.status === 'pending';
+  const isExecuting = toolCall.status === 'executing';
+  const labelIndex = toolCall.sequence ?? index + 1;
+
+  const handleConfirm = () => {
+    eventBus.emit(EventType.TOOL_CONFIRM, { messageId, toolCallIndex: index });
+  };
+
+  const handleReject = () => {
+    eventBus.emit(EventType.TOOL_REJECT, { messageId, toolCallIndex: index });
+  };
 
   return (
-    <div className="lk-tool-call-list">
-      {toolCalls.map((toolCall, index) => {
-        const isPending = toolCall.status === 'pending';
-        const isExecuting = toolCall.status === 'executing';
-        const labelIndex = toolCall.sequence ?? index + 1;
-
-        const handleConfirm = () => {
-          eventBus.emit(EventType.TOOL_CONFIRM, { messageId: message.id, toolCallIndex: index });
-        };
-
-        const handleReject = () => {
-          eventBus.emit(EventType.TOOL_REJECT, { messageId: message.id, toolCallIndex: index });
-        };
-
-        return (
-          <div key={`${toolCall.id || 'tool'}-${index}`} className="lk-tool-item">
-            <div className="lk-tool-header">
-              <div className="lk-tool-info">
-                <span className="lk-tool-index">{labelIndex}.</span>
-                <span className="lk-tool-name">{formatToolCallLabel(toolCall)}</span>
-              </div>
-              {isPending && (
-                <div className="lk-tool-actions">
-                  <button
-                    onClick={handleConfirm}
-                    className="lk-tool-btn lk-tool-btn-confirm"
-                  >
-                    允许
-                  </button>
-                  <button
-                    onClick={handleReject}
-                    className="lk-tool-btn lk-tool-btn-reject"
-                  >
-                    拒绝
-                  </button>
-                </div>
-              )}
-              {!isPending && (
-                <span className={`lk-tool-status lk-tool-status-${toolCall.status}`}>
-                  {isExecuting ? '执行中' : getStatusLabel(toolCall.status)}
-                </span>
-              )}
-            </div>
-            {toolCall.result && !isPending && !isExecuting && (
-              <div className="lk-tool-result">{toolCall.result}</div>
-            )}
+    <div className="lk-tool-item" style={{ marginBottom: '12px' }}>
+      <div className="lk-tool-header">
+        <div className="lk-tool-info">
+          <span className="lk-tool-index">{labelIndex}.</span>
+          <span className="lk-tool-name">{formatToolCallLabel(toolCall)}</span>
+        </div>
+        {isPending && (
+          <div className="lk-tool-actions">
+            <button
+              onClick={handleConfirm}
+              className="lk-tool-btn lk-tool-btn-confirm"
+            >
+              允许
+            </button>
+            <button
+              onClick={handleReject}
+              className="lk-tool-btn lk-tool-btn-reject"
+            >
+              拒绝
+            </button>
           </div>
-        );
-      })}
+        )}
+        {!isPending && (
+          <span className={`lk-tool-status lk-tool-status-${toolCall.status}`}>
+            {isExecuting ? '执行中' : getStatusLabel(toolCall.status)}
+          </span>
+        )}
+      </div>
+      {toolCall.result && !isPending && !isExecuting && (
+        <div className="lk-tool-result">{toolCall.result}</div>
+      )}
     </div>
   );
 };
@@ -490,7 +417,10 @@ const MessageBubble: React.FC<{ message: Message; eventBus: EventBus }> = ({ mes
 
   const trimmedContent = message.content.replace(/^[\n\r\s]+/, '');
   const isUser = message.role === 'user';
-  const isSending = message.status === 'sending' && !trimmedContent && message.role === 'assistant';
+  
+  // 仅当状态为 sending 且没有内容且没有工具调用时显示 loading
+  const hasToolCalls = message.toolCalls && message.toolCalls.length > 0;
+  const isSending = message.status === 'sending' && !trimmedContent && !hasToolCalls && message.role === 'assistant';
 
   // 处理代码块复制
   useEffect(() => {
@@ -576,15 +506,60 @@ const MessageBubble: React.FC<{ message: Message; eventBus: EventBus }> = ({ mes
       {/* 消息内容 */}
       <div className="lk-message-content" ref={contentRef}>
         <div className={`lk-message-bubble lk-message-bubble-${message.role}`}>
-          {message.toolCalls && message.toolCalls.length > 0 && (
-            <ToolCallList message={message} eventBus={eventBus} />
+          
+          {/* Interleaved Rendering using parts */}
+          {message.parts && message.parts.length > 0 ? (
+            message.parts.map((part, idx) => {
+              if (part.type === 'text') {
+                if (!part.content) return null;
+                return (
+                  <div 
+                    key={`text-${idx}`}
+                    className="lk-message-text"
+                    dangerouslySetInnerHTML={{ __html: renderMarkdown(part.content, message.role) }}
+                  />
+                );
+              } else if (part.type === 'tool') {
+                const toolCall = message.toolCalls?.find(t => t.id === part.toolCallId);
+                if (!toolCall) return null;
+                const toolIndex = message.toolCalls?.indexOf(toolCall) ?? 0;
+                return (
+                  <ToolCallItem 
+                    key={toolCall.id}
+                    toolCall={toolCall}
+                    index={toolIndex}
+                    messageId={message.id}
+                    eventBus={eventBus}
+                  />
+                );
+              }
+              return null;
+            })
+          ) : (
+            // Legacy Rendering
+            <>
+              {message.toolCalls && message.toolCalls.length > 0 && (
+                <div className="lk-tool-call-list">
+                  {message.toolCalls.map((toolCall, index) => (
+                    <ToolCallItem 
+                      key={toolCall.id}
+                      toolCall={toolCall}
+                      index={index}
+                      messageId={message.id}
+                      eventBus={eventBus}
+                    />
+                  ))}
+                </div>
+              )}
+              {trimmedContent && (
+                <div 
+                  className="lk-message-text"
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(trimmedContent, message.role) }}
+                />
+              )}
+            </>
           )}
-          {trimmedContent && (
-            <div 
-              className="lk-message-text"
-              dangerouslySetInnerHTML={{ __html: renderMarkdown(trimmedContent, message.role) }}
-            />
-          )}
+
           {message.status === 'streaming' && (
             <span className="lk-typing-indicator">
               <span className="lk-typing-dot"></span>

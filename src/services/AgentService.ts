@@ -1,105 +1,110 @@
 /**
- * Agent 服务 - 集成 liteagent-sdk 进行 AI 对话
+ * Agent 服务 - 通过 BrowserWing Backend 进行对话
  */
 
-import { LiteAgentClient } from 'liteagent-sdk';
-import type { AgentConfig, InputMessage, ChatCallbacks } from '../type/ai-chat';
+import type { AgentConfig, ChatCallbacks, ToolCallName } from '../type/ai-chat';
+
+type StreamChunk = {
+  type: 'message' | 'tool_call' | 'done' | 'error';
+  content?: string;
+  tool_call?: {
+    tool_name?: string;
+    status?: string;
+    message?: string;
+    instructions?: string;
+    arguments?: Record<string, unknown>;
+    result?: string;
+  };
+  error?: string;
+};
 
 export class AgentService {
-  private client: LiteAgentClient | null = null;
   private currentAgent: AgentConfig;
   private toolCallSeq = 0;
-  private sessionInitialized = false;
+  private sessionId: string | null = null;
+  private clientId: string | null = null;
+  private toolCallMap = new Map<string, { id: string; sequence: number }>();
+  private toolStatusMap = new Map<string, string>();
 
   constructor(agentConfig: AgentConfig) {
     this.currentAgent = agentConfig;
-    this.initClient();
   }
 
-  /**
-   * 初始化客户端
-   */
-  private initClient(): void {
-    try {
-      this.client = new LiteAgentClient({
-        apiKey: this.currentAgent.apiKey,
-        baseUrl: this.currentAgent.baseUrl,
-        enableDebugLogs: false,
-      });
-      this.sessionInitialized = false;
-    } catch (error) {
-      console.error('初始化 LiteAgent 客户端失败:', error);
-      throw error;
-    }
+  private get baseUrl(): string {
+    return this.currentAgent.baseUrl.replace(/\/+$/, '');
   }
 
-  /**
-   * 确保客户端可用
-   */
-  private ensureClient(): LiteAgentClient {
-    if (!this.client) {
-      this.initClient();
-    }
-    if (!this.client) {
-      throw new Error('客户端初始化失败');
-    }
-    return this.client;
+  private async ensureBackendBridge(): Promise<void> {
+    const ensure = window.agentAPI.ensureBackendBridge;
+    if (!ensure) return;
+    await ensure();
   }
 
-  /**
-   * 初始化会话
-   */
-  async initSession(): Promise<void> {
-    const client = this.ensureClient();
-    try {
-      await client.initSession();
-      this.sessionInitialized = true;
-    } catch (error) {
-      console.error('初始化会话失败:', error);
-      throw error;
+  private async ensureClientId(): Promise<string> {
+    if (this.clientId) {
+      await this.ensureBackendBridge();
+      return this.clientId;
     }
+    const id = await window.agentAPI.getClientId?.();
+    if (!id) {
+      throw new Error('无法获取 client_id');
+    }
+    this.clientId = id;
+    await this.ensureBackendBridge();
+    return id;
   }
 
   /**
    * 启动新会话并返回会话 ID
    */
   async startNewSession(): Promise<string | null> {
-    await this.initSession();
-    return this.getSessionId();
+    const clientId = await this.ensureClientId();
+    const response = await fetch(`${this.baseUrl}/api/v1/chat/session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: clientId,
+        llm_config_id: this.currentAgent.llmConfigId,
+      }),
+    });
+
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(`创建会话失败: ${response.status} ${message}`);
+    }
+
+    const data = await response.json();
+    const sessionId = data?.session?.id || data?.session_id || null;
+    this.sessionId = sessionId;
+    return sessionId;
   }
 
   /**
    * 获取当前会话 ID
    */
   getSessionId(): string | null {
-    return this.client?.getSessionId() ?? null;
+    return this.sessionId;
   }
 
   /**
    * 恢复已有会话
    */
   restoreSession(sessionId: string): void {
-    const client = this.ensureClient();
-    client.restoreSession(sessionId);
-    this.sessionInitialized = true;
+    this.sessionId = sessionId;
   }
 
   /**
-   * 获取会话历史
+   * 获取会话历史（暂不支持）
    */
   async getHistory(): Promise<any[]> {
-    const client = this.ensureClient();
-    return await client.getHistory();
+    return [];
   }
 
   /**
    * 清除当前会话
    */
   async clearSession(): Promise<void> {
-    if (this.client) {
-      await this.client.clear();
-      this.sessionInitialized = false;
-    }
+    this.sessionId = null;
   }
 
   /**
@@ -111,119 +116,169 @@ export class AgentService {
     options?: { context?: string }
   ): Promise<void> {
     this.toolCallSeq = 0;
-    const client = this.ensureClient();
+    this.toolCallMap.clear();
+    this.toolStatusMap.clear();
 
-    if (!this.sessionInitialized) {
-      await this.initSession();
+    const clientId = await this.ensureClientId();
+    if (!this.sessionId) {
+      await this.startNewSession();
     }
 
-    const messages: InputMessage[] = [];
-    if (options?.context) {
-      messages.push({ type: 'text', message: options.context });
-    }
-    messages.push({ type: 'text', message: content });
+    const message = options?.context ? `${options.context}\n\n${content}` : content;
 
-    let fullMessage = '';
+    const response = await fetch(`${this.baseUrl}/api/v1/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: clientId,
+        session_id: this.sessionId,
+        llm_config_id: this.currentAgent.llmConfigId,
+        message,
+      }),
+    });
 
-    try {
-      await client.chat(
-        messages,
-        true, // 启用流式响应
-        {
-          onChunk: (chunk: { type?: string; part?: string }) => {
-            // 过滤掉思考过程，只显示最终回答
-            if (chunk.type === 'reasoningContent') {
-              return;
-            }
-            
-            const text = chunk.part || '';
-            fullMessage += text;
-            callbacks?.onChunk?.(text);
-          },
-          onComplete: () => {
-            callbacks?.onComplete?.(fullMessage);
-          },
-          onFunctionCall: (functionCall: any) => {
-            // Normalize the function call structure for the UI
-            // SDK might return { content: { id, name, arguments: string } }
-            const raw = functionCall.content || functionCall;
-            
-            let parsedArgs = {};
-            try {
-              parsedArgs = typeof raw.arguments === 'string' 
-                ? JSON.parse(raw.arguments) 
-                : (raw.arguments || raw.args || {});
-            } catch (e) {
-              console.error('Failed to parse function arguments', e);
-              parsedArgs = { raw: raw.arguments };
-            }
-
-            const sequence = this.toolCallSeq + 1;
-            this.toolCallSeq = sequence;
-
-            callbacks?.onToolCall?.({
-              id: raw.id,
-              name: raw.name,
-              args: parsedArgs,
-              status: 'pending',
-              sequence
-            });
-          },
-          onError: (error: Error) => {
-            // 检查是否是会话过期错误
-            if (this.isSessionExpiredError(error)) {
-              console.warn('会话已过期，重置会话');
-              this.sessionInitialized = false;
-            }
-            callbacks?.onError?.(error);
-          },
-        }
-      );
-    } catch (error) {
-      console.error('发送消息失败:', error);
-      
-      if (this.isSessionExpiredError(error as Error)) {
-        this.sessionInitialized = false;
-        // 尝试重试一次
-        try {
-          await this.initSession();
-          fullMessage = '';
-          await this.sendMessage(content, callbacks, options);
-          return;
-        } catch (retryError) {
-          callbacks?.onError?.(retryError as Error);
-          throw retryError;
-        }
-      }
-      
-      callbacks?.onError?.(error as Error);
+    if (!response.ok || !response.body) {
+      const message = await response.text();
+      const error = new Error(`发送消息失败: ${response.status} ${message}`);
+      callbacks?.onError?.(error);
       throw error;
     }
+
+    const headerSessionId = response.headers.get('x-session-id');
+    if (headerSessionId) {
+      this.sessionId = headerSessionId;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let fullMessage = '';
+    let hadError = false;
+
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        let boundary = buffer.indexOf('\n\n');
+        while (boundary !== -1) {
+          const chunk = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          const shouldStop = this.handleSSEChunk(chunk, callbacks, (text) => {
+            fullMessage += text;
+          }, () => {
+            hadError = true;
+          });
+          if (shouldStop) {
+            await reader.cancel();
+            break;
+          }
+          boundary = buffer.indexOf('\n\n');
+        }
+      }
+    } catch (error: any) {
+      const err = error instanceof Error ? error : new Error(String(error));
+      callbacks?.onError?.(err);
+      throw err;
+    }
+
+    if (!hadError) {
+      callbacks?.onComplete?.(fullMessage);
+    }
+  }
+
+  private handleSSEChunk(
+    raw: string,
+    callbacks: ChatCallbacks | undefined,
+    onText: (text: string) => void,
+    onErrorFlag: () => void
+  ): boolean {
+    const lines = raw.split('\n');
+    let shouldStop = false;
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      const dataText = line.slice(5).trim();
+      if (!dataText) continue;
+
+      let data: StreamChunk | null = null;
+      try {
+        data = JSON.parse(dataText) as StreamChunk;
+      } catch (error) {
+        console.warn('解析 SSE 数据失败:', error);
+        continue;
+      }
+
+      if (!data) continue;
+
+      if (data.type === 'message') {
+        const text = data.content || '';
+        if (text) {
+          onText(text);
+          callbacks?.onChunk?.(text);
+        }
+      }
+
+      if (data.type === 'tool_call' && data.tool_call) {
+        const toolName = (data.tool_call.tool_name || 'tool') as ToolCallName;
+        const existing = this.toolCallMap.get(toolName);
+        let toolId = existing?.id;
+        let sequence = existing?.sequence;
+
+        if (!toolId || !sequence) {
+          const nextSeq = this.toolCallSeq + 1;
+          this.toolCallSeq = nextSeq;
+          toolId = `tool_${toolName}_${nextSeq}`;
+          sequence = nextSeq;
+          this.toolCallMap.set(toolName, { id: toolId, sequence });
+        }
+
+        const status = this.mapToolStatus(data.tool_call.status);
+        const previousStatus = toolId ? this.toolStatusMap.get(toolId) : undefined;
+        if (toolId && previousStatus !== status) {
+          this.toolStatusMap.set(toolId, status);
+          this.logToolCall({
+            toolId,
+            toolName,
+            status,
+            sequence,
+            payload: data.tool_call,
+          });
+        }
+
+        callbacks?.onToolCall?.({
+          id: toolId,
+          name: toolName,
+          args: data.tool_call.arguments || {},
+          status,
+          result: data.tool_call.result,
+          instructions: data.tool_call.instructions,
+          message: data.tool_call.message,
+          sequence,
+        });
+      }
+
+      if (data.type === 'error' && data.error) {
+        onErrorFlag();
+        callbacks?.onError?.(new Error(data.error));
+        shouldStop = true;
+      }
+    }
+    return shouldStop;
+  }
+
+  private mapToolStatus(status?: string): 'pending' | 'executing' | 'executed' | 'failed' {
+    if (status === 'completed' || status === 'success') return 'executed';
+    if (status === 'error' || status === 'failed') return 'failed';
+    if (status === 'calling' || status === 'executing') return 'executing';
+    return 'executing';
   }
 
   /**
-   * 发送工具调用结果回 Agent
+   * 发送工具调用结果回 Agent（由后端自动执行，这里为空实现）
    */
-  async sendToolResult(toolCallId: string, result: any): Promise<void> {
-    const client = this.ensureClient();
-    if (!this.sessionInitialized) {
-      throw new Error('Session not initialized');
-    }
-    await client.sendFunctionCallResult(toolCallId, result);
-  }
-
-  /**
-   * 检查是否是会话过期错误
-   */
-  private isSessionExpiredError(error: Error): boolean {
-    if (!error) return false;
-    
-    const errorMessage = error.message || error.toString() || '';
-    if (errorMessage.includes('500') || errorMessage.includes('Server responded with 500')) {
-      return true;
-    }
-    
-    return false;
+  async sendToolResult(_toolCallId?: string, _result?: any): Promise<void> {
+    return;
   }
 
   /**
@@ -231,14 +286,45 @@ export class AgentService {
    */
   switchAgent(agentConfig: AgentConfig): void {
     this.currentAgent = agentConfig;
-    this.initClient();
+    this.sessionId = null;
+    this.toolCallSeq = 0;
+    this.toolCallMap.clear();
+    this.toolStatusMap.clear();
   }
 
   /**
    * 销毁服务
    */
   destroy(): void {
-    this.client = null;
-    this.sessionInitialized = false;
+    this.sessionId = null;
+    this.clientId = null;
+    this.toolCallMap.clear();
+    this.toolStatusMap.clear();
+  }
+
+  private logToolCall(params: {
+    toolId: string;
+    toolName: string;
+    status: string;
+    sequence?: number;
+    payload: StreamChunk['tool_call'];
+  }): void {
+    const argsPreview = this.previewValue(params.payload?.arguments);
+    const resultPreview = this.previewValue(params.payload?.result);
+    console.info('[工具日志] Agent 触发工具', params.toolName, params.status, argsPreview, resultPreview);
+  }
+
+  private previewValue(value: unknown, maxLength = 600): string | undefined {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value === 'string') {
+      return value.length > maxLength ? `${value.slice(0, maxLength)}...` : value;
+    }
+    try {
+      const json = JSON.stringify(value);
+      return json.length > maxLength ? `${json.slice(0, maxLength)}...` : json;
+    } catch {
+      const text = String(value);
+      return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
+    }
   }
 }

@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+import type { ToolCallInput } from './type/ai-chat';
+
 type OverlayRect = {
   x: number;
   y: number;
@@ -32,6 +34,7 @@ type TooltipPayload = {
   offset?: number;
 };
 
+declare global {
 interface Window {
   // expose in the `electron/preload/index.ts`
   ipcRenderer: {
@@ -96,7 +99,7 @@ interface Window {
       pageRevision: number;
       activeModal?: { name: string; bbox: { x: number; y: number; width: number; height: number } } | null;
     } | null>
-    executeAction: (action: { type: 'click' | 'input'; id: number; value?: string; frameId?: number }) => Promise<{
+    executeTool: (toolCall: ToolCallInput) => Promise<{
       success: boolean;
       error?: {
         type:
@@ -118,27 +121,10 @@ interface Window {
       attachments?: string[];
       metadata?: Record<string, unknown>;
     }>
-    executeTool: (toolCall: { name: string; args?: any }) => Promise<{
-      success: boolean;
-      error?: {
-        type:
-          | 'validation'
-          | 'execution'
-          | 'policy'
-          | 'budget'
-          | 'timeout'
-          | 'unknown'
-          | 'not_found'
-          | 'not_visible'
-          | 'blocked'
-          | 'stale_id'
-          | 'navigation';
-        message: string;
-        context?: Record<string, unknown>;
-      };
-      extracted_content?: string;
-      attachments?: string[];
-      metadata?: Record<string, unknown>;
-    }>
+    getClientId: () => Promise<string | null>
+    ensureBackendBridge: () => Promise<boolean>
   }
 }
+}
+
+export {}

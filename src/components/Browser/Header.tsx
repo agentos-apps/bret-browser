@@ -232,14 +232,14 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
             }}
           />
 
-          {/* Ask LiteAgent Button */}
-          <TooltipAnchor label="询问 LiteAgent" className="ml-[16px]">
+          {/* Ask Agent Button */}
+          <TooltipAnchor label="询问浏览器助手" className="ml-[16px]">
             <button 
               className="flex items-center border-none px-[10px] py-[5px] rounded-xl text-[#5f6368] text-[13px] no-drag cursor-pointer transition-colors duration-150 hover:bg-[#f1f3f4] active:bg-[#e8eaed]"
               onClick={onToggleSidebar}
             >
-              <img src={imgLogo} className="w-[16px] h-[16px] mr-[6px]" alt="LiteAgent 标识" />
-              <span>询问 LiteAgent</span>
+              <img src={imgLogo} className="w-[16px] h-[16px] mr-[6px]" alt="浏览器助手标识" />
+              <span>询问浏览器助手</span>
             </button>
           </TooltipAnchor>
         </div>

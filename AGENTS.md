@@ -83,10 +83,3 @@ The project follows a strict separation between the **Main Process** (logic, sta
 
 ## 语言
 所有文案统一使用中文
-
-## Tools and Prompt
-工具如果有增加，应该修改优化 agent_tools_schema.json
-agent 控制逻辑发生改变，应该优化 liteagent_symstem_prompt.md
-
-## 备注
-agent 使用的是第三方的 LiteAgent， agent 相关内容在第三方编排，使用第三方 ‘liteagent-sdk’去调用。

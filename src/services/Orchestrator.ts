@@ -43,15 +43,14 @@ export class Orchestrator {
       'pyexec',
       'webfetch',
       'bark',
-      'scriptDelete',
-      'scriptImport',
+      'browser_script_delete',
+      'browser_script_import',
       'browser_file_upload',
     ]);
     if (manualTools.has(toolCall.name)) return false;
     return true;
-    // if (toolCall.name === 'readPage') return true;
-    // if (toolCall.name === 'clickElement' || toolCall.name === 'inputElement') return true;
-    // if (toolCall.name === 'elementAction') {
+    // if (toolCall.name === 'browser_snapshot') return true;
+    // if (toolCall.name === 'browser_element_action') {
     //   const action = toolCall.args?.action;
     //   return action === 'click' || action === 'input';
     // }
@@ -78,25 +77,25 @@ export class Orchestrator {
 
     let outcome: ToolOutcome;
 
-    if (normalizedName === 'readPage') {
+    if (normalizedName === 'browser_snapshot') {
       outcome = await this.runReadPage(true);
       return outcome;
     }
 
-    if (normalizedName === 'clickElement' || normalizedName === 'inputElement' || normalizedName === 'elementAction') {
+    if (normalizedName === 'browser_element_action') {
       outcome = await this.runElementAction(normalizedToolCall);
       return outcome;
     }
 
     if (
-      normalizedName === 'navigate' ||
-      normalizedName === 'pageInfo' ||
-      normalizedName === 'evaluate' ||
-      normalizedName === 'tabsManage' ||
-      normalizedName === 'keyboard' ||
-      normalizedName === 'pageAction' ||
-      normalizedName === 'visualAction' ||
-      normalizedName === 'capturePage' ||
+      normalizedName === 'browser_navigate' ||
+      normalizedName === 'browser_get_page_info' ||
+      normalizedName === 'browser_evaluate' ||
+      normalizedName === 'browser_tabs' ||
+      normalizedName === 'browser_keyboard' ||
+      normalizedName === 'browser_page_action' ||
+      normalizedName === 'browser_visual_action' ||
+      normalizedName === 'browser_take_screenshot' ||
       normalizedName === 'browser_drag' ||
       normalizedName === 'browser_file_upload' ||
       normalizedName === 'browser_fill_form' ||
@@ -112,11 +111,11 @@ export class Orchestrator {
       normalizedName === 'git' ||
       normalizedName === 'pyexec' ||
       normalizedName === 'webfetch' ||
-      normalizedName === 'scriptList' ||
-      normalizedName === 'scriptGet' ||
-      normalizedName === 'scriptUpsert' ||
-      normalizedName === 'scriptDelete' ||
-      normalizedName === 'scriptImport'
+      normalizedName === 'browser_script_list' ||
+      normalizedName === 'browser_script_get' ||
+      normalizedName === 'browser_script_upsert' ||
+      normalizedName === 'browser_script_delete' ||
+      normalizedName === 'browser_script_import'
     ) {
       outcome = await this.runSimpleTool(normalizedToolCall);
       return outcome;
@@ -217,11 +216,12 @@ export class Orchestrator {
   }
 
   private async runElementAction(toolCall: ToolCall): Promise<ToolOutcome> {
-    if (toolCall.args?.selector) {
-      return this.fail('policy', '不允许使用选择器执行操作。', { selector: toolCall.args.selector });
+    const args = toolCall.args as Record<string, any> | undefined;
+    if (args?.selector) {
+      return this.fail('policy', '不允许使用选择器执行操作。', { selector: args.selector });
     }
 
-    const rawId = toolCall.args?.id;
+    const rawId = args?.id;
     const id = this.normalizeId(rawId);
     if (!id) {
       return this.fail('validation', '缺少元素 id。', { tool: toolCall.name });
@@ -252,17 +252,17 @@ export class Orchestrator {
     let align: string | undefined;
 
     if (actionType === 'input') {
-      const rawValue = toolCall.args?.value;
+      const rawValue = args?.value;
       if (rawValue === undefined || rawValue === null) {
         return this.fail('validation', '缺少输入内容。', { id });
       }
       value = typeof rawValue === 'string' ? rawValue : String(rawValue);
-      clear = typeof toolCall.args?.clear === 'boolean' ? toolCall.args.clear : undefined;
+      clear = typeof args?.clear === 'boolean' ? args.clear : undefined;
     }
 
     if (actionType === 'select') {
-      const rawValue = toolCall.args?.value;
-      const rawLabel = toolCall.args?.label;
+      const rawValue = args?.value;
+      const rawLabel = args?.label;
       value = rawValue !== undefined && rawValue !== null ? String(rawValue) : undefined;
       label = rawLabel !== undefined && rawLabel !== null ? String(rawLabel) : undefined;
       if (!value && !label) {
@@ -271,7 +271,7 @@ export class Orchestrator {
     }
 
     if (actionType === 'scrollIntoView') {
-      align = typeof toolCall.args?.align === 'string' ? toolCall.args.align : undefined;
+      align = typeof args?.align === 'string' ? args.align : undefined;
     }
 
     if ((actionType === 'click' || actionType === 'input') && this.needsScroll(element)) {
@@ -279,7 +279,7 @@ export class Orchestrator {
         return this.fail('budget', '滚动前动作预算已耗尽。');
       }
       const scrollResult = await this.agentAPI.executeTool({
-        name: 'elementAction',
+        name: 'browser_element_action',
         args: {
           action: 'scrollIntoView',
           id,
@@ -297,7 +297,7 @@ export class Orchestrator {
     }
 
     const actionResult = await this.agentAPI.executeTool({
-      name: 'elementAction',
+      name: 'browser_element_action',
       args: {
         action: actionType,
         id,
@@ -362,7 +362,7 @@ export class Orchestrator {
     }
 
     const retryResult = await this.agentAPI.executeTool({
-      name: 'elementAction',
+      name: 'browser_element_action',
       args: {
         action: params.actionType,
         id: params.id,
@@ -399,10 +399,8 @@ export class Orchestrator {
   }
 
   private resolveElementAction(toolCall: ToolCall): ElementActionName | null {
-    if (toolCall.name === 'clickElement') return 'click';
-    if (toolCall.name === 'inputElement') return 'input';
-    if (toolCall.name !== 'elementAction') return null;
-    const action = toolCall.args?.action;
+    if (toolCall.name !== 'browser_element_action') return null;
+    const action = (toolCall.args as Record<string, any> | undefined)?.action;
     return this.isElementActionName(action) ? action : null;
   }
 
@@ -448,51 +446,10 @@ export class Orchestrator {
 
   private normalizeToolCall(toolCall: ToolCall): ToolCall {
     // 解包 LiteAgent SDK 按 OpenTool 规范传入的 args.args 嵌套
-    const rawArgs = toolCall.args || {};
+    const rawArgs = (toolCall.args || {}) as Record<string, any>;
     const args = (rawArgs.args && typeof rawArgs.args === 'object' && !Array.isArray(rawArgs.args))
       ? rawArgs.args
       : rawArgs;
-    toolCall = { ...toolCall, args };
-    const id = args.id ?? args.identifier;
-    if (toolCall.name === 'browser_click') {
-      return { ...toolCall, name: 'elementAction', args: { action: 'click', id, frameId: args.frameId } };
-    }
-    if (toolCall.name === 'browser_type') {
-      return { ...toolCall, name: 'elementAction', args: { action: 'input', id, value: args.text ?? args.value, clear: args.clear, frameId: args.frameId } };
-    }
-    if (toolCall.name === 'browser_select' || toolCall.name === 'browser_select_option') {
-      return { ...toolCall, name: 'elementAction', args: { action: 'select', id, value: args.value, label: args.label, frameId: args.frameId } };
-    }
-    if (toolCall.name === 'browser_navigate') {
-      return { ...toolCall, name: 'navigate', args: { action: 'to', url: args.url ?? args.href, newTab: args.newTab } };
-    }
-    if (toolCall.name === 'browser_navigate_back') {
-      return { ...toolCall, name: 'navigate', args: { action: 'back' } };
-    }
-    if (toolCall.name === 'browser_navigate_forward') {
-      return { ...toolCall, name: 'navigate', args: { action: 'forward' } };
-    }
-    if (toolCall.name === 'browser_scroll') {
-      return { ...toolCall, name: 'pageAction', args: { action: 'scroll', direction: args.direction, amount: args.amount, x: args.x, y: args.y } };
-    }
-    if (toolCall.name === 'browser_press_key') {
-      return { ...toolCall, name: 'keyboard', args: { action: 'press', key: args.key, modifiers: args.modifiers } };
-    }
-    if (toolCall.name === 'browser_tabs') {
-      return { ...toolCall, name: 'tabsManage', args: { action: args.action, id: args.id, url: args.url } };
-    }
-    if (toolCall.name === 'browser_take_screenshot') {
-      return { ...toolCall, name: 'capturePage', args: { rect: args.rect } };
-    }
-    if (toolCall.name === 'browser_get_page_info') {
-      return { ...toolCall, name: 'pageInfo', args: {} };
-    }
-    if (toolCall.name === 'browser_evaluate') {
-      return { ...toolCall, name: 'evaluate', args: { script: args.script, scriptId: args.scriptId } };
-    }
-    if (toolCall.name === 'browser_snapshot') {
-      return { ...toolCall, name: 'readPage', args: {} };
-    }
-    return toolCall;
+    return { ...toolCall, args };
   }
 }

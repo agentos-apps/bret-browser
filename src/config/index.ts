@@ -7,9 +7,8 @@ import type { AgentConfig } from '../type/ai-chat';
 
 // 硬编码配置 - 请替换为实际的 baseUrl 和 apiKey
 export const defaultAgentConfig: AgentConfig = {
-  name: 'LiteAgent',
-  baseUrl: 'http://192.168.2.205:8082/liteAgent/v1',
-  apiKey: 'sk-a44c006a73ae4842abe446d4e94fa1c0',
+  name: '浏览器助手',
+  baseUrl: import.meta.env.VITE_BROWSERWING_URL || 'http://127.0.0.1:8080',
   modelType: 'default',
 };
 

@@ -79,3 +79,13 @@ builder-debug.yml
 builder-effective-config.yaml
 
 agent-context-ref/
+
+# Backend 相关
+backend/browserwing
+backend/browserpilot
+backend/data/
+backend/logs/
+backend/dist/
+backend/config.toml
+backend/chrome_user_data/
+backend/assets/

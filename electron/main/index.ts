@@ -8,6 +8,7 @@ import { ViewLayoutManager } from './ViewLayoutManager'
 import { TabManager } from './TabManager'
 import { AgentExecutor } from './AgentExecutor'
 import { ShellViewManager } from './ShellViewManager'
+import { BackendBridge } from './backend-bridge'
 
 const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -38,6 +39,7 @@ let viewLayoutManager: ViewLayoutManager | null = null
 let tabManager: TabManager | null = null
 let agentExecutor: AgentExecutor | null = null
 let shellViewManager: ShellViewManager | null = null
+let backendBridge: BackendBridge | null = null
 
 const preload = path.join(__dirname, '../preload/index.mjs')
 const indexHtml = path.join(RENDERER_DIST, 'index.html')
@@ -83,6 +85,10 @@ async function createWindow() {
     shellViewManager.broadcast.bind(shellViewManager),
   )
   agentExecutor = new AgentExecutor(tabManager)
+  backendBridge = new BackendBridge(agentExecutor, {
+    backendURL: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
+  })
+  // 延迟到真正需要时再注册后端，避免影响窗口启动
 
   if (VITE_DEV_SERVER_URL) {
     win.loadURL(getRendererUrl('host'))
@@ -158,6 +164,12 @@ app.whenReady().then(() => {
     app.dock?.setIcon(path.join(process.env.VITE_PUBLIC, 'icon_mac.png'))
   }
   createWindow()
+})
+
+app.on('before-quit', () => {
+  backendBridge?.stop().catch((error) => {
+    console.error('Backend bridge 关闭失败:', error)
+  })
 })
 
 app.on('window-all-closed', () => {
@@ -313,10 +325,16 @@ ipcMain.handle('agent:read-page', async () => {
   return await agentExecutor?.readPage()
 })
 
-ipcMain.handle('agent:action', async (_, action) => {
-  return await agentExecutor?.executeAction(action)
-})
-
 ipcMain.handle('agent:tool', async (_, toolCall) => {
   return await agentExecutor?.executeTool(toolCall)
+})
+
+ipcMain.handle('agent:client-id', async () => {
+  return backendBridge?.getClientId() || null
+})
+
+ipcMain.handle('agent:ensure-bridge', async () => {
+  if (!backendBridge) return false
+  await backendBridge.ensureRegistered()
+  return true
 })

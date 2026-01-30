@@ -18,14 +18,16 @@ export class MessageManager {
    * 添加消息
    */
   addMessage(messageData: Partial<Message>): Message {
+    const content = messageData.content || '';
     const message: Message = {
       id: this.generateId(),
       timestamp: Date.now(),
       role: messageData.role || 'user',
-      content: messageData.content || '',
+      content,
       agentName: messageData.agentName,
       status: messageData.status || 'sent',
       toolCalls: messageData.toolCalls || [],
+      parts: messageData.parts || (content ? [{ type: 'text', content }] : []),
     };
 
     this.messages.push(message);
@@ -67,6 +69,19 @@ export class MessageManager {
     }
 
     message.content += chunk;
+
+    // 更新 parts
+    if (!message.parts) {
+      message.parts = [{ type: 'text', content: message.content }];
+    } else {
+      const lastPart = message.parts[message.parts.length - 1];
+      if (lastPart && lastPart.type === 'text') {
+        lastPart.content += chunk;
+      } else {
+        message.parts.push({ type: 'text', content: chunk });
+      }
+    }
+
     this.eventBus.emit(EventType.MESSAGE_UPDATED, message);
     
     return message;

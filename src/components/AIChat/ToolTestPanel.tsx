@@ -12,17 +12,18 @@ type ToolOption = {
 };
 
 const TOOL_OPTIONS: ToolOption[] = [
-  { name: 'readPage', label: '读取页面', defaultArgs: {} },
-  { name: 'elementAction', label: '元素操作', defaultArgs: { action: 'click', id: '@e1' } },
-  { name: 'navigate', label: '导航', defaultArgs: { action: 'to', url: 'https://example.com' } },
-  { name: 'tabsManage', label: '标签页', defaultArgs: { action: 'list' } },
-  { name: 'keyboard', label: '键盘', defaultArgs: { action: 'press', key: 'Enter' } },
-  { name: 'pageAction', label: '页面操作', defaultArgs: { action: 'scroll', direction: 'down', amount: 600 } },
-  { name: 'capturePage', label: '截图', defaultArgs: {} },
-  { name: 'pageInfo', label: '页面信息', defaultArgs: {} },
-  { name: 'evaluate', label: '执行脚本', defaultArgs: { script: 'return document.title;' } },
+  { name: 'browser_snapshot', label: '页面快照', defaultArgs: {} },
+  { name: 'browser_element_action', label: '元素操作', defaultArgs: { action: 'click', id: '@e1' } },
+  { name: 'browser_navigate', label: '页面导航', defaultArgs: { action: 'to', url: 'https://example.com' } },
+  { name: 'browser_tabs', label: '标签页', defaultArgs: { action: 'list' } },
+  { name: 'browser_keyboard', label: '键盘', defaultArgs: { action: 'press', key: 'Enter' } },
+  { name: 'browser_page_action', label: '页面操作', defaultArgs: { action: 'scroll', direction: 'down', amount: 600 } },
+  { name: 'browser_visual_action', label: '视觉操作', defaultArgs: { action: 'highlight', targets: [{ id: 1 }] } },
+  { name: 'browser_take_screenshot', label: '页面截图', defaultArgs: {} },
+  { name: 'browser_get_page_info', label: '页面信息', defaultArgs: {} },
+  { name: 'browser_evaluate', label: '执行脚本', defaultArgs: { script: 'return document.title;' } },
   { name: 'browser_drag', label: '脚本拖拽', defaultArgs: { fromId: '@e1', toId: '@e2' } },
-  { name: 'browser_file_upload', label: '脚本上传文件', defaultArgs: { id: '@e1', file_paths: ['/path/to/file'] } },
+  { name: 'browser_file_upload', label: '脚本上传文件', defaultArgs: { id: '@e1', filePaths: ['/path/to/file'] } },
   { name: 'browser_fill_form', label: '脚本填写表单', defaultArgs: { fields: [{ id: '@e1', action: 'input', value: '测试' }] } },
   { name: 'browser_extract', label: '脚本提取', defaultArgs: { id: '@e1' } },
   { name: 'browser_wait_for', label: '脚本等待', defaultArgs: { id: '@e1', timeoutMs: 10000 } },
@@ -36,11 +37,11 @@ const TOOL_OPTIONS: ToolOption[] = [
   { name: 'git', label: 'Git 执行', defaultArgs: { command: 'status' } },
   { name: 'pyexec', label: 'Python 执行', defaultArgs: { code: "print('ok')" } },
   { name: 'webfetch', label: '网页抓取', defaultArgs: { url: 'https://example.com', format: 'markdown' } },
-  { name: 'scriptList', label: '脚本列表', defaultArgs: {} },
-  { name: 'scriptGet', label: '脚本详情', defaultArgs: { id: '' } },
-  { name: 'scriptUpsert', label: '脚本保存', defaultArgs: { name: '示例脚本', script: 'return document.title;' } },
-  { name: 'scriptDelete', label: '脚本删除', defaultArgs: { id: '' } },
-  { name: 'scriptImport', label: '脚本导入', defaultArgs: { path: '/path/to/script.json' } },
+  { name: 'browser_script_list', label: '脚本列表', defaultArgs: {} },
+  { name: 'browser_script_get', label: '脚本详情', defaultArgs: { id: '' } },
+  { name: 'browser_script_upsert', label: '脚本保存', defaultArgs: { name: '示例脚本', script: 'return document.title;' } },
+  { name: 'browser_script_delete', label: '脚本删除', defaultArgs: { id: '' } },
+  { name: 'browser_script_import', label: '脚本导入', defaultArgs: { path: '/path/to/script.json' } },
 ];
 
 const prettyJson = (value: unknown) => {
@@ -84,10 +85,10 @@ export const ToolTestPanel: React.FC = () => {
 
     setIsRunning(true);
     try {
-      if (toolName === 'readPage') {
+      if (toolName === 'browser_snapshot') {
         const page = await window.agentAPI.readPage();
         if (!page) {
-          setErrorText('readPage 返回为空。');
+          setErrorText('页面快照返回为空。');
           return;
         }
         setResultText(prettyJson(page));
@@ -112,12 +113,12 @@ export const ToolTestPanel: React.FC = () => {
     try {
       const page = await window.agentAPI.readPage();
       if (!page) {
-        setErrorText('readPage 返回为空。');
+        setErrorText('页面快照返回为空。');
         return;
       }
       setResultText(prettyJson(page));
     } catch (error: any) {
-      setErrorText(error?.message || 'readPage 失败。');
+      setErrorText(error?.message || '页面快照失败。');
     } finally {
       setIsRunning(false);
     }
@@ -162,7 +163,7 @@ export const ToolTestPanel: React.FC = () => {
             {isRunning ? '执行中...' : '执行工具'}
           </button>
           <button className="lk-tooltest-btn" onClick={handleReadPage} disabled={isRunning}>
-            先执行 readPage
+            先执行页面快照
           </button>
         </div>
         {errorText && <div className="lk-tooltest-error">{errorText}</div>}
