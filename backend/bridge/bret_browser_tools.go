@@ -231,6 +231,10 @@ func (t *ElectronTool) Run(ctx context.Context, input string) (string, error) {
 	return t.Execute(ctx, input)
 }
 
+func (b *BretBrowserTools) ExecuteTool(ctx context.Context, toolName string, args map[string]interface{}) (interface{}, error) {
+	return b.callElectron(ctx, toolName, args)
+}
+
 func (b *BretBrowserTools) callElectron(ctx context.Context, toolName string, args map[string]interface{}) (interface{}, error) {
 	if b.registry == nil {
 		return nil, fmt.Errorf("回调注册表未初始化")

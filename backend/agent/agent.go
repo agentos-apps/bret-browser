@@ -10,18 +10,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ingenimax/agent-sdk-go/pkg/agent"
-	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
-	"github.com/Ingenimax/agent-sdk-go/pkg/memory"
-	"github.com/Ingenimax/agent-sdk-go/pkg/multitenancy"
-	"github.com/Ingenimax/agent-sdk-go/pkg/tools"
-	"github.com/google/uuid"
 	btools "litevar/bret-browser/backend/bridge"
 	"litevar/bret-browser/backend/executor"
 	browsermcp "litevar/bret-browser/backend/mcp"
 	"litevar/bret-browser/backend/models"
 	"litevar/bret-browser/backend/pkg/logger"
 	"litevar/bret-browser/backend/storage"
+
+	"github.com/Ingenimax/agent-sdk-go/pkg/agent"
+	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
+	"github.com/Ingenimax/agent-sdk-go/pkg/memory"
+	"github.com/Ingenimax/agent-sdk-go/pkg/multitenancy"
+	"github.com/Ingenimax/agent-sdk-go/pkg/tools"
+	"github.com/google/uuid"
 
 	// 本地工具包
 	localtools "litevar/bret-browser/backend/agent/tools"
@@ -102,6 +103,90 @@ type StreamChunk struct {
 	ToolCall  *ToolCall `json:"tool_call,omitempty"`
 	Error     string    `json:"error,omitempty"`
 	MessageID string    `json:"message_id,omitempty"`
+}
+
+// BridgeScriptTool 实现 interfaces.Tool 接口,用于通过 Electron Bridge 执行脚本
+type BridgeScriptTool struct {
+	name        string
+	description string
+	inputSchema map[string]interface{}
+	script      *models.Script
+	bridge      *btools.BretBrowserTools
+}
+
+func (t *BridgeScriptTool) Name() string {
+	return t.name
+}
+
+func (t *BridgeScriptTool) Description() string {
+	return t.description
+}
+
+func (t *BridgeScriptTool) InputSchema() map[string]interface{} {
+	return t.inputSchema
+}
+
+func (t *BridgeScriptTool) Execute(ctx context.Context, input string) (string, error) {
+	logger.Info(ctx, "Calling Bridge script tool: %s, input: %s", t.name, input)
+
+	var args map[string]interface{}
+	if err := json.Unmarshal([]byte(input), &args); err != nil {
+		return "", fmt.Errorf("failed to parse input parameters: %w", err)
+	}
+
+	// 简单变量替换
+	targetURL := t.script.URL
+	for k, v := range args {
+		keyStr := fmt.Sprintf("${%s}", k)
+		if valStr, ok := v.(string); ok {
+			targetURL = strings.ReplaceAll(targetURL, keyStr, valStr)
+		}
+	}
+	// 允许参数直接覆盖 URL
+	if urlArg, ok := args["url"].(string); ok && urlArg != "" {
+		targetURL = urlArg
+	}
+
+	if targetURL != "" {
+		_, err := t.bridge.ExecuteTool(ctx, "browser_navigate", map[string]interface{}{
+			"action": "to",
+			"url":    targetURL,
+			"newTab": true,
+		})
+		if err != nil {
+			return "", fmt.Errorf("failed to navigate: %w", err)
+		}
+		return fmt.Sprintf("Opened %s in new tab", targetURL), nil
+	}
+
+	return "Script execution via bridge is limited to URL navigation for now.", nil
+}
+
+func (t *BridgeScriptTool) Run(ctx context.Context, input string) (string, error) {
+	return t.Execute(ctx, input)
+}
+
+func (t *BridgeScriptTool) Parameters() map[string]interfaces.ParameterSpec {
+	params := make(map[string]interfaces.ParameterSpec)
+	properties, _ := t.inputSchema["properties"].(map[string]interface{})
+	for name, schema := range properties {
+		schemaMap, ok := schema.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		spec := interfaces.ParameterSpec{Required: false}
+		if typeVal, ok := schemaMap["type"].(string); ok {
+			spec.Type = typeVal
+		}
+		if descVal, ok := schemaMap["description"].(string); ok {
+			spec.Description = descVal
+		}
+		if reqVal, ok := schemaMap["required"].(bool); ok {
+			spec.Required = reqVal
+		}
+		params[name] = spec
+	}
+	return params
 }
 
 // MCPTool 实现 interfaces.Tool 接口,用于调用本地 MCP 服务
@@ -325,7 +410,7 @@ func NewAgentManager(db *storage.BoltDB, mcpServer browsermcp.IMCPServer, callba
 	// printRegisteredTools 导出所有注册的工具及其 schema 到 data/tools_schema.json（用于调试）
 	am.printRegisteredTools()
 	// 启动 MCP 命令监听器，暂时不支持动态更新
-	// am.startMCPWatcher()
+	am.startMCPWatcher()
 	return am, nil
 }
 
@@ -370,6 +455,12 @@ func (am *AgentManager) initMCPTools() error {
 		return fmt.Errorf("failed to list scripts: %w", err)
 	}
 
+	// 获取 BretBrowserTools 实例 (如果已初始化)
+	var bridgeTools *btools.BretBrowserTools
+	if am.callbackRegistry != nil {
+		bridgeTools = btools.NewBretBrowserTools(am.callbackRegistry)
+	}
+
 	count := 0
 	for _, script := range scripts {
 		if !script.IsMCPCommand || script.MCPCommandName == "" {
@@ -381,12 +472,22 @@ func (am *AgentManager) initMCPTools() error {
 			continue
 		}
 
-		// 创建 MCP 工具
-		tool := &MCPTool{
-			name:        script.MCPCommandName,
-			description: script.MCPCommandDescription,
-			inputSchema: script.MCPInputSchema,
-			mcpServer:   am.mcpServer,
+		var tool interfaces.Tool
+		if bridgeTools != nil {
+			tool = &BridgeScriptTool{
+				name:        script.MCPCommandName,
+				description: script.MCPCommandDescription,
+				inputSchema: script.MCPInputSchema,
+				script:      script,
+				bridge:      bridgeTools,
+			}
+		} else {
+			tool = &MCPTool{
+				name:        script.MCPCommandName,
+				description: script.MCPCommandDescription,
+				inputSchema: script.MCPInputSchema,
+				mcpServer:   am.mcpServer,
+			}
 		}
 
 		// 包装工具以添加 instructions 参数和捕获执行结果
