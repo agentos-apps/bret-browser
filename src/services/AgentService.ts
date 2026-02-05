@@ -158,7 +158,19 @@ export class AgentService {
     try {
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done) {
+          // 处理剩余的 buffer
+          if (buffer.trim()) {
+            this.handleSSEChunk(buffer, callbacks, (text) => {
+              fullMessage += text;
+            }, () => {
+              hadError = true;
+            });
+          }
+          break;
+        }
+        
+        // 使用 stream: true 确保多字节字符不会被截断
         buffer += decoder.decode(value, { stream: true });
 
         let boundary = buffer.indexOf('\n\n');
@@ -205,7 +217,7 @@ export class AgentService {
       try {
         data = JSON.parse(dataText) as StreamChunk;
       } catch (error) {
-        console.warn('解析 SSE 数据失败:', error);
+        console.warn('解析 SSE 数据失败:', error, 'Raw:', dataText);
         continue;
       }
 
@@ -214,8 +226,12 @@ export class AgentService {
       if (data.type === 'message') {
         const text = data.content || '';
         if (text) {
-          onText(text);
-          callbacks?.onChunk?.(text);
+          // 确保文本是有效的 UTF-8 字符串
+          const cleanText = text.replace(/\uFFFD/g, ''); // 移除替换字符（表示无效的 UTF-8 序列）
+          if (cleanText) {
+            onText(cleanText);
+            callbacks?.onChunk?.(cleanText);
+          }
         }
       }
 

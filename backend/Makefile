@@ -1,4 +1,4 @@
-.PHONY: help dev build clean run
+.PHONY: help dev build clean run debug
 
 APP_NAME = browserwing
 VERSION = "v1.0.0"
@@ -15,6 +15,7 @@ help:
 	@echo ""
 	@echo "可用命令："
 	@echo "  make dev      - 开发模式运行（端口 8080）"
+	@echo "  make debug    - 调试模式运行（启用 delve，端口 2345）"
 	@echo "  make build    - 构建生产版本"
 	@echo "  make run      - 运行已构建的版本"
 	@echo "  make clean    - 清理构建文件"
@@ -22,6 +23,12 @@ help:
 dev:
 	@echo "🚀 启动 Backend 开发服务..."
 	go run main.go --port 8080
+
+debug:
+	@echo "🐛 启动 Backend 调试服务..."
+	@echo "调试端口: 2345"
+	@echo "服务端口: 8080"
+	dlv debug main.go --headless --listen=:2345 --api-version=2 --accept-multiclient -- --port 8080
 
 build:
 	@echo "📦 构建 Backend..."

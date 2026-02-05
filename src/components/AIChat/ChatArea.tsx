@@ -177,7 +177,9 @@ function enhanceCodeBlocks(html: string): string {
 function renderMarkdown(content: string, role: string): string {
   if (role === 'assistant') {
     try {
-      const cleanedContent = content.replace(/\n{3,}/g, '\n\n');
+      // 移除无效的 UTF-8 替换字符
+      const sanitized = content.replace(/\uFFFD/g, '');
+      const cleanedContent = sanitized.replace(/\n{3,}/g, '\n\n');
       let html = marked.parse(cleanedContent, {
         breaks: true,
         gfm: true,
