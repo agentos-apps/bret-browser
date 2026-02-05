@@ -137,6 +137,7 @@ export const ChatUI: React.FC = () => {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [sessionPanelOpen, setSessionPanelOpen] = useState(false);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  const [executingToolsCount, setExecutingToolsCount] = useState(0);
   const lastMessageSignatureRef = useRef<string>('empty');
   const sessionPanelRef = useRef<HTMLDivElement>(null);
   const sessionBtnRef = useRef<HTMLButtonElement>(null);
@@ -453,6 +454,21 @@ export const ChatUI: React.FC = () => {
     return () => eventBus.off(EventType.MESSAGE_SEND, handleUserMessage);
   }, [eventBus, handleUserMessage]);
 
+  // 计算正在执行的工具数量
+  useEffect(() => {
+    let count = 0;
+    for (const msg of messages) {
+      if (msg.toolCalls) {
+        for (const tool of msg.toolCalls) {
+          if (tool.status === 'executing') {
+            count++;
+          }
+        }
+      }
+    }
+    setExecutingToolsCount(count);
+  }, [messages]);
+
   return (
     <div className="lk-chatkit-root">
       {/* Header */}
@@ -576,6 +592,31 @@ export const ChatUI: React.FC = () => {
             eventBus={eventBus} 
             messages={messages} 
           />
+
+          {/* Agent 执行状态指示器 */}
+          {(isLoading || executingToolsCount > 0) && (
+            <div style={{
+              padding: '8px 20px',
+              background: '#f0f9ff',
+              borderTop: '1px solid #bae6fd',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '12px',
+              color: '#0369a1',
+              fontWeight: 500
+            }}>
+              <svg className="lk-spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10" strokeOpacity="0.25"/>
+                <path d="M12 2 A10 10 0 0 1 22 12" strokeLinecap="round"/>
+              </svg>
+              <span>
+                {executingToolsCount > 0 
+                  ? `正在执行 ${executingToolsCount} 个工具...` 
+                  : 'Agent 正在运行...'}
+              </span>
+            </div>
+          )}
 
           {/* Input Area */}
           <InputArea 

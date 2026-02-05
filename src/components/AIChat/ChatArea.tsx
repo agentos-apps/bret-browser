@@ -364,8 +364,11 @@ const ToolCallItem: React.FC<{
   messageId: string; 
   eventBus: EventBus 
 }> = ({ toolCall, index, messageId, eventBus }) => {
+  const [resultExpanded, setResultExpanded] = React.useState(false);
   const isPending = toolCall.status === 'pending';
   const isExecuting = toolCall.status === 'executing';
+  const isExecuted = toolCall.status === 'executed';
+  const isFailed = toolCall.status === 'failed';
   const labelIndex = toolCall.sequence ?? index + 1;
 
   const handleConfirm = () => {
@@ -376,8 +379,19 @@ const ToolCallItem: React.FC<{
     eventBus.emit(EventType.TOOL_REJECT, { messageId, toolCallIndex: index });
   };
 
+  // 判断 className
+  let itemClassName = 'lk-tool-item';
+  if (isExecuting) itemClassName += ' lk-tool-executing';
+  if (isExecuted) itemClassName += ' lk-tool-executed';
+  if (isFailed) itemClassName += ' lk-tool-failed';
+
+  // 判断是否需要显示结果
+  const resultText = (toolCall.result || '').toString();
+  const hasResult = resultText.trim().length > 0 && !isPending && !isExecuting;
+  const resultTooLong = resultText.length > 200;
+
   return (
-    <div className="lk-tool-item" style={{ marginBottom: '12px' }}>
+    <div className={itemClassName} style={{ marginBottom: '12px' }}>
       <div className="lk-tool-header">
         <div className="lk-tool-info">
           <span className="lk-tool-index">{labelIndex}.</span>
@@ -401,12 +415,28 @@ const ToolCallItem: React.FC<{
         )}
         {!isPending && (
           <span className={`lk-tool-status lk-tool-status-${toolCall.status}`}>
-            {isExecuting ? '执行中' : getStatusLabel(toolCall.status)}
+            {getStatusLabel(toolCall.status)}
           </span>
         )}
       </div>
-      {toolCall.result && !isPending && !isExecuting && (
-        <div className="lk-tool-result">{toolCall.result}</div>
+      {hasResult && (
+        <div 
+          className="lk-tool-result" 
+          style={{ 
+            maxHeight: !resultExpanded ? '120px' : '400px',
+            overflowY: 'auto'
+          }}
+        >
+          {resultText}
+        </div>
+      )}
+      {hasResult && resultTooLong && (
+        <button
+          onClick={() => setResultExpanded(!resultExpanded)}
+          className="lk-tool-result-expand-btn"
+        >
+          {resultExpanded ? '收起 ↑' : '展开更多 ↓'}
+        </button>
       )}
     </div>
   );
@@ -489,10 +519,11 @@ const MessageBubble: React.FC<{ message: Message; eventBus: EventBus }> = ({ mes
         </div>
         {/* Loading 指示器 */}
         <div className="lk-loading-indicator">
-          <svg className="lk-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <svg className="lk-spinner lk-loading-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="12" cy="12" r="10" strokeOpacity="0.25"/>
             <path d="M12 2 A10 10 0 0 1 22 12" strokeLinecap="round"/>
           </svg>
+          <span>正在思考...</span>
         </div>
       </div>
     );
