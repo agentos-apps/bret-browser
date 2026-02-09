@@ -46,6 +46,11 @@ export const InputArea: React.FC<InputAreaProps> = ({ eventBus, disabled = false
 
   // 处理键盘事件
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // 如果正在使用输入法输入（composing 状态），不处理 Enter 键
+    if (e.nativeEvent.isComposing) {
+      return;
+    }
+    
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       sendMessage();

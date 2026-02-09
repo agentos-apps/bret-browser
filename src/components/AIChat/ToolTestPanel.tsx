@@ -53,8 +53,8 @@ const prettyJson = (value: unknown) => {
 };
 
 export const ToolTestPanel: React.FC = () => {
-  const [toolName, setToolName] = useState<string>(TOOL_OPTIONS[0].name);
-  const [argsText, setArgsText] = useState<string>(prettyJson(TOOL_OPTIONS[0].defaultArgs));
+  const [toolName, setToolName] = useState<string>(TOOL_OPTIONS[9].name);
+  const [argsText, setArgsText] = useState<string>(prettyJson(TOOL_OPTIONS[9].defaultArgs));
   const [resultText, setResultText] = useState<string>('');
   const [errorText, setErrorText] = useState<string>('');
   const [isRunning, setIsRunning] = useState(false);
@@ -78,8 +78,37 @@ export const ToolTestPanel: React.FC = () => {
       try {
         parsedArgs = JSON.parse(argsText);
       } catch (error) {
-        setErrorText('参数 JSON 解析失败，请检查格式。');
-        return;
+        // JSON 解析失败，尝试智能容错
+        const trimmed = argsText.trim();
+        const looksLikeJson = trimmed.startsWith('{') || trimmed.startsWith('[');
+        
+        // 如果输入看起来像 JSON 格式，说明用户本意是输入 JSON，直接报错
+        if (looksLikeJson) {
+          setErrorText('参数 JSON 解析失败，请检查格式。如需直接输入脚本代码，请不要使用 JSON 格式。');
+          return;
+        }
+        
+        // 检查是否是脚本类工具，如果是则将输入文本作为脚本内容
+        const scriptToolMap: Record<string, string> = {
+          'browser_evaluate': 'script',
+          'browser_script_upsert': 'script',
+          'pyexec': 'code',
+        };
+        
+        const scriptParamKey = scriptToolMap[toolName];
+        if (scriptParamKey) {
+          // 是脚本类工具，将整个文本作为脚本内容
+          parsedArgs = { [scriptParamKey]: argsText };
+          
+          // 对于 browser_script_upsert，需要补充 name 参数
+          if (toolName === 'browser_script_upsert') {
+            parsedArgs.name = '测试脚本';
+          }
+        } else {
+          // 不是脚本类工具，报错
+          setErrorText('参数 JSON 解析失败，请检查格式。');
+          return;
+        }
       }
     }
 
@@ -94,7 +123,7 @@ export const ToolTestPanel: React.FC = () => {
         setResultText(prettyJson(page));
         return;
       }
-      const result: ActionResult = await window.agentAPI.executeTool({ name: toolName, args: parsedArgs });
+      const result: ActionResult = await window.agentAPI.executeTool({ name: toolName as any, args: parsedArgs });
       setResultText(prettyJson(result));
       if (!result.success) {
         setErrorText(result.error?.message || '工具执行失败。');

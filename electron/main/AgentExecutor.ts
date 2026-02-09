@@ -62,7 +62,6 @@ export class AgentExecutor {
     }
 
     const toolName: ToolCallName = toolCall.name
-    // 解包 LiteAgent SDK 按 OpenTool 规范传入的 args.args 嵌套
     const rawArgs = (toolCall.args || {}) as Record<string, unknown>
     const args = (rawArgs.args && typeof rawArgs.args === 'object' && !Array.isArray(rawArgs.args))
       ? rawArgs.args
@@ -181,7 +180,7 @@ export class AgentExecutor {
     }
   }
 
-  private previewValue(value: unknown, maxLength = 800): string | undefined {
+  private previewValue(value: unknown, maxLength = 8000): string | undefined {
     if (value === undefined || value === null) return undefined
     if (typeof value === 'string') {
       return value.length > maxLength ? `${value.slice(0, maxLength)}...` : value
