@@ -2,7 +2,7 @@
  * ChatUI 主组件 - AI 聊天界面
  */
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { ChatArea } from './ChatArea';
 import { InputArea } from './InputArea';
 import { WorkspacePanel } from './WorkspacePanel';
@@ -13,8 +13,9 @@ import { MessageManager } from '@/services/MessageManager';
 import { AgentService } from '@/services/AgentService';
 import { WorkspaceManager } from '@/services/WorkspaceManager';
 import { defaultAgentConfig } from '@/config';
-import type { Message, ToolCall, WorkspaceItem } from '@/type/ai-chat';
+import type { Message, ToolCall, WorkspaceItem, MessageSendPayload, AttachedTab } from '@/type/ai-chat';
 import { EventType } from '@/type/ai-chat';
+import { useTabs } from '@/hooks/useTabs';
 
 type LocalChatSession = {
   id: string;
@@ -144,6 +145,22 @@ export const ChatUI: React.FC = () => {
   const toolTestPanelRef = useRef<HTMLDivElement>(null);
   const toolTestBtnRef = useRef<HTMLButtonElement>(null);
   const scriptPanelRef = useRef<HTMLDivElement>(null);
+
+  // 获取浏览器标签页信息
+  const { tabs, activeTabId } = useTabs();
+
+  // 计算当前活动标签页（排除新标签页）
+  const currentTab = useMemo<AttachedTab | undefined>(() => {
+    if (!activeTabId) return undefined;
+    const tab = tabs.find((t) => t.id === activeTabId);
+    if (!tab || tab.url.includes('new-tab.html')) return undefined;
+    return {
+      id: tab.id,
+      title: tab.title,
+      url: tab.url,
+      favicon: tab.favicon,
+    };
+  }, [tabs, activeTabId]);
   const scriptPanelBtnRef = useRef<HTMLButtonElement>(null);
   
   // 使用 useState 保证在首次渲染时服务已就绪
@@ -357,7 +374,16 @@ export const ChatUI: React.FC = () => {
 
   // 处理用户发送消息
   const handleUserMessage = useCallback(async (data: unknown) => {
-    const content = data as string;
+    // 兼容旧格式（字符串）和新格式（对象）
+    const payload = data as MessageSendPayload | string;
+    
+    const content = typeof payload === 'string' 
+      ? payload 
+      : payload.content;
+    
+    const attachedTabs = typeof payload === 'object' && payload.attachedTabs
+      ? payload.attachedTabs
+      : undefined;
     
     if (!content.trim()) return;
 
@@ -400,6 +426,14 @@ export const ChatUI: React.FC = () => {
           )));
         }
       }
+      // 构建上下文
+      let context: string | undefined;
+      if (attachedTabs && attachedTabs.length > 0) {
+        context = `当前浏览器标签页：\n${attachedTabs.map((t) => 
+          `- [${t.title}](${t.url})`
+        ).join('\n')}`;
+      }
+
       await agentService.sendMessage(content, {
         onChunk: (chunk: string) => {
           messageManager.appendToMessage(aiMessage.id, chunk);
@@ -432,7 +466,7 @@ export const ChatUI: React.FC = () => {
           setMessages(messageManager.getMessages());
           setIsLoading(false); // 在错误回调中关闭 loading
         },
-      });
+      }, { context });
       // 注意：不要在这里设置 setIsLoading(false)
       // 因为 session.chat() 的 Promise 可能在流式响应开始时就 resolve 了
       // 实际的完成状态由 onComplete 回调处理
@@ -622,6 +656,8 @@ export const ChatUI: React.FC = () => {
           <InputArea 
             eventBus={eventBus} 
             disabled={isLoading}
+            currentTab={currentTab}
+            sessionId={activeSessionId}
           />
         </div>
 

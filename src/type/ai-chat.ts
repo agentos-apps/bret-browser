@@ -408,6 +408,26 @@ export interface InputMessage {
   message: string;
 }
 
+// ============ 附加标签页类型 ============
+
+/**
+ * 附加的标签页信息
+ */
+export interface AttachedTab {
+  id: number;
+  title: string;
+  url: string;
+  favicon?: string;
+}
+
+/**
+ * 消息发送 Payload（支持附加标签页）
+ */
+export interface MessageSendPayload {
+  content: string;
+  attachedTabs?: AttachedTab[];
+}
+
 // ============ 聊天回调 ============
 
 export interface ChatCallbacks {

@@ -1371,3 +1371,186 @@
   background: #f8fafc;
   color: #334155;
 }
+
+/* === Attached Tabs === */
+.lk-attached-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 0 2px;
+}
+
+.lk-tab-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #374151;
+  max-width: 280px;
+  transition: all 0.2s;
+  cursor: default;
+}
+
+.lk-tab-chip:hover {
+  background: #e5e7eb;
+  border-color: #d1d5db;
+}
+
+.lk-tab-chip-favicon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.lk-tab-chip-title {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.lk-tab-chip-remove {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #9ca3af;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+
+.lk-tab-chip-remove:hover {
+  background: #d1d5db;
+  color: #374151;
+}
+
+/* === Attach Menu === */
+.lk-attach-menu {
+  position: relative;
+}
+
+.lk-attach-button {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+.lk-attach-button:hover:not(:disabled) {
+  background: #e5e7eb;
+  color: #374151;
+  border-color: #d1d5db;
+}
+
+.lk-attach-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.lk-attach-dropdown {
+  position: absolute;
+  bottom: 36px;
+  left: 0;
+  min-width: 200px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  z-index: 100;
+  overflow: hidden;
+  animation: lk-menu-fade-in 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes lk-menu-fade-in {
+  from { 
+    opacity: 0; 
+    transform: scale(0.95) translateY(8px); 
+  }
+  to { 
+    opacity: 1; 
+    transform: scale(1) translateY(0); 
+  }
+}
+
+.lk-attach-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: transparent;
+  border: none;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+  color: #374151;
+  transition: background 0.15s;
+}
+
+.lk-attach-menu-item:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.lk-attach-menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.lk-attach-menu-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: #6b7280;
+}
+
+.lk-attach-menu-text {
+  flex: 1;
+  font-weight: 500;
+}
+
+.lk-attach-menu-badge {
+  font-size: 10px;
+  color: #9ca3af;
+  background: #f3f4f6;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.lk-attach-menu-divider {
+  height: 1px;
+  background: #f3f4f6;
+  margin: 4px 0;
+}
+
+/* === Input Row Layout === */
+.lk-input-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.lk-input-row .lk-input {
+  flex: 1;
+}
