@@ -52,6 +52,8 @@ Requirements:
 6. Extract common fields: title, url, image, description, author, time, etc.
 7. Return only JavaScript code without any explanations
 8. Do not use function declarations, must use arrow function IIFE format
+9. Do not include any code comments
+10. Do not include any code logging
 
 Example output format (must be an Immediately Invoked Function Expression):
 ` + "```" + `javascript
