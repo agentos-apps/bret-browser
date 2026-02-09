@@ -32,9 +32,9 @@ import (
 var toolResultStore = localtools.GlobalToolResultStore
 
 const (
-	maxIterationsSimple  = 3  // 简单任务的最大迭代次数
-	maxIterationsMedium  = 7  // 中等任务的最大迭代次数
-	maxIterationsComplex = 12 // 复杂任务的最大迭代次数
+	maxIterationsSimple  = 10 // 简单任务的最大迭代次数
+	maxIterationsMedium  = 20 // 中等任务的最大迭代次数
+	maxIterationsComplex = 40 // 复杂任务的最大迭代次数
 	maxIterationsEval    = 1  // 任务评估的最大迭代次数
 )
 
