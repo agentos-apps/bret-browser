@@ -58,13 +58,13 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
   // 计算每个 tab 的宽度
   const tabWidth = useMemo(() => {
     if (tabs.length === 0) return TAB_MAX_WIDTH;
-    
+
     // 可用于 tabs 的宽度 = 容器宽度 - 新建 tab 按钮宽度 - 左右 padding
     const availableWidth = containerWidth - NEW_TAB_BUTTON_WIDTH - TAB_LEFT_PADDING - TAB_RIGHT_PADDING;
-    
+
     // 理想宽度 = 可用宽度 / tab 数量
     const idealWidth = availableWidth / tabs.length;
-    
+
     // 限制在 min 和 max 之间
     return Math.max(TAB_MIN_WIDTH, Math.min(TAB_MAX_WIDTH, idealWidth));
   }, [containerWidth, tabs.length]);
@@ -87,28 +87,28 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
     >
       <TooltipProvider containerRef={headerRef}>
         {/* --- Top Bar (Tabs) --- */}
-        <div 
+        <div
           ref={tabContainerRef}
           className="absolute top-0 left-0 right-0 h-[42px] bg-[#dfe1e5] rounded-t-[10px] overflow-hidden flex items-end"
         >
           {/* Shadow Overlay */}
           <div className="absolute inset-0 pointer-events-none shadow-[inset_0px_0.5px_0.5px_0px_rgba(255,255,255,0.75)]" />
-          
+
           {/* Window Controls (Mac Traffic Lights) - Managed by Electron Main Process */}
           <div className="absolute left-[21px] top-[15px] w-[52px] h-[12px] no-drag pointer-events-none" />
 
           {/* Tabs List & New Tab Button */}
-          <div 
+          <div
             className="flex items-end h-full relative z-10 no-drag"
             style={{ marginLeft: TAB_LEFT_PADDING, marginRight: TAB_RIGHT_PADDING }}
           >
             {tabs.map((tab, index) => {
               const isActive = tab.id === activeTabId;
               return (
-                <div 
+                <div
                   key={tab.id}
                   className={`relative group cursor-pointer transition-all duration-150 ${isActive ? 'z-20' : 'z-10 hover:z-20'}`}
-                  style={{ 
+                  style={{
                     width: tabWidth,
                     minWidth: TAB_MIN_WIDTH,
                     maxWidth: TAB_MAX_WIDTH,
@@ -116,73 +116,71 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                   }}
                   onClick={() => window.browserAPI?.switchTab(tab.id)}
                 >
-                   {/* Tab Background - Active 状态使用白色圆角背景 */}
-                   <div 
-                     className={`absolute inset-0 rounded-t-[8px] transition-colors duration-150 ${
-                       isActive 
-                         ? 'bg-white' 
-                         : 'bg-transparent hover:bg-[#e8eaed]'
-                     }`}
-                   />
-                   
-                   {/* Tab Content */}
-                   <div className="absolute inset-0 flex items-center px-3 z-10">
-                     {/* Favicon - 使用网站的 favicon，如果没有则使用默认图标 */}
-                     <img 
-                       src={tab.favicon || imgFavIcon} 
-                       className="w-[16px] h-[16px] flex-shrink-0 rounded-sm" 
-                       alt="网站图标"
-                       onError={(e) => {
-                         // 加载失败时使用默认图标
-                         (e.target as HTMLImageElement).src = imgFavIcon;
-                       }}
-                     />
-                     
-                     {/* Title - 在最小模式下隐藏 */}
-                     {!isMinimal && (
-                       <span 
-                         className={`text-[12px] truncate ml-2 flex-1 min-w-0 ${
-                           isActive ? 'text-[#3c4043]' : 'text-[#5f6368]'
-                         }`}
-                       >
-                         {tab.title || '新标签页'}
-                       </span>
-                     )}
-                     
-                     {/* Close Button - 紧凑模式下 hover 时显示，正常模式下始终可见 */}
-                     <TooltipAnchor label="关闭标签页" className="ml-1 flex-shrink-0">
-                       <div 
-                         className={`w-[18px] h-[18px] rounded-full flex items-center justify-center
+                  {/* Tab Background - Active 状态使用白色圆角背景 */}
+                  <div
+                    className={`absolute inset-0 rounded-t-[8px] transition-colors duration-150 ${isActive
+                        ? 'bg-white'
+                        : 'bg-transparent hover:bg-[#e8eaed]'
+                      }`}
+                  />
+
+                  {/* Tab Content */}
+                  <div className="absolute inset-0 flex items-center px-3 z-10">
+                    {/* Favicon - 使用网站的 favicon，如果没有则使用默认图标 */}
+                    <img
+                      src={tab.favicon || imgFavIcon}
+                      className="w-[16px] h-[16px] flex-shrink-0 rounded-sm"
+                      alt="网站图标"
+                      onError={(e) => {
+                        // 加载失败时使用默认图标
+                        (e.target as HTMLImageElement).src = imgFavIcon;
+                      }}
+                    />
+
+                    {/* Title - 在最小模式下隐藏 */}
+                    {!isMinimal && (
+                      <span
+                        className={`text-[12px] truncate ml-2 flex-1 min-w-0 ${isActive ? 'text-[#3c4043]' : 'text-[#5f6368]'
+                          }`}
+                      >
+                        {tab.title || '新标签页'}
+                      </span>
+                    )}
+
+                    {/* Close Button - 紧凑模式下 hover 时显示，正常模式下始终可见 */}
+                    <TooltipAnchor label="关闭标签页" className="ml-1 flex-shrink-0">
+                      <div
+                        className={`w-[18px] h-[18px] rounded-full flex items-center justify-center
                            hover:bg-[#0001] active:bg-[#0002] cursor-pointer transition-all duration-100
-                           ${isCompact 
-                             ? 'opacity-0 group-hover:opacity-100' 
-                             : 'opacity-60 hover:opacity-100'
-                           }`}
-                         onClick={(e) => {
-                           e.stopPropagation();
-                           window.browserAPI?.closeTab(tab.id);
-                         }}
-                       >
-                         <img 
-                           src={imgClose} 
-                           className="w-[8px] h-[8px]" 
-                           alt="关闭标签页"
-                         />
-                       </div>
-                     </TooltipAnchor>
-                   </div>
-                   
-                   {/* Divider (分隔线 - 仅在非 active 且下一个也非 active 时显示) */}
-                   {!isActive && index < tabs.length - 1 && tabs[index + 1]?.id !== activeTabId && (
-                     <div className="absolute right-0 top-[25%] bottom-[25%] w-[1px] bg-[#80868b] opacity-30 group-hover:opacity-0 transition-opacity" />
-                   )}
+                           ${isCompact
+                            ? 'opacity-0 group-hover:opacity-100'
+                            : 'opacity-60 hover:opacity-100'
+                          }`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          window.browserAPI?.closeTab(tab.id);
+                        }}
+                      >
+                        <img
+                          src={imgClose}
+                          className="w-[8px] h-[8px]"
+                          alt="关闭标签页"
+                        />
+                      </div>
+                    </TooltipAnchor>
+                  </div>
+
+                  {/* Divider (分隔线 - 仅在非 active 且下一个也非 active 时显示) */}
+                  {!isActive && index < tabs.length - 1 && tabs[index + 1]?.id !== activeTabId && (
+                    <div className="absolute right-0 top-[25%] bottom-[25%] w-[1px] bg-[#80868b] opacity-30 group-hover:opacity-0 transition-opacity" />
+                  )}
                 </div>
               );
             })}
 
             {/* New Tab Button - 紧跟最后一个 tab */}
             <TooltipAnchor label="新建标签页" className="mb-[3px] ml-2 shrink-0">
-              <div 
+              <div
                 className="w-[28px] h-[28px] flex items-center justify-center rounded-full hover:bg-[#e8eaed] cursor-pointer no-drag z-20"
                 onClick={() => window.browserAPI?.createTab()}
               >
@@ -197,26 +195,26 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
           {/* Navigation Controls */}
           <div className="flex items-center space-x-[16px] mr-[16px] no-drag">
             <TooltipAnchor label="后退">
-              <img 
-                src={imgBackArrow} 
-                className="w-[13px] h-[13px] opacity-60 hover:opacity-100 cursor-pointer active:scale-95 transition-transform" 
-                alt="后退" 
+              <img
+                src={imgBackArrow}
+                className="w-[13px] h-[13px] opacity-60 hover:opacity-100 cursor-pointer active:scale-95 transition-transform"
+                alt="后退"
                 onClick={() => activeTabId && window.browserAPI?.goBack(activeTabId)}
               />
             </TooltipAnchor>
             <TooltipAnchor label="前进">
-              <img 
-                src={imgForwardArrow} 
-                className="w-[13px] h-[13px] opacity-60 hover:opacity-100 cursor-pointer active:scale-95 transition-transform" 
-                alt="前进" 
+              <img
+                src={imgForwardArrow}
+                className="w-[13px] h-[13px] opacity-60 hover:opacity-100 cursor-pointer active:scale-95 transition-transform"
+                alt="前进"
                 onClick={() => activeTabId && window.browserAPI?.goForward(activeTabId)}
               />
             </TooltipAnchor>
             <TooltipAnchor label="刷新">
-              <img 
-                src={imgRefresh} 
-                className="w-[14px] h-[14px] opacity-80 hover:opacity-100 cursor-pointer active:rotate-180 transition-transform duration-300" 
-                alt="刷新" 
+              <img
+                src={imgRefresh}
+                className="w-[14px] h-[14px] opacity-80 hover:opacity-100 cursor-pointer active:rotate-180 transition-transform duration-300"
+                alt="刷新"
                 onClick={() => activeTabId && window.browserAPI?.reload(activeTabId)}
               />
             </TooltipAnchor>
@@ -232,16 +230,15 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
             }}
           />
 
-          {/* Ask Agent Button */}
-          <TooltipAnchor label="询问浏览器助手" className="ml-[16px]">
-            <button 
-              className="flex items-center border-none px-[10px] py-[5px] rounded-xl text-[#5f6368] text-[13px] no-drag cursor-pointer transition-colors duration-150 hover:bg-[#f1f3f4] active:bg-[#e8eaed]"
-              onClick={onToggleSidebar}
-            >
-              <img src={imgLogo} className="w-[16px] h-[16px] mr-[6px]" alt="浏览器助手标识" />
-              <span>询问浏览器助手</span>
-            </button>
-          </TooltipAnchor>
+          <button
+            className="flex items-center border-none px-[10px] py-[5px] rounded-xl text-[#5f6368] text-[13px] no-drag cursor-pointer transition-colors duration-150 hover:bg-[#f1f3f4] active:bg-[#e8eaed]"
+            onClick={onToggleSidebar}
+          >
+            <img src={imgLogo} className="w-[16px] h-[16px] mr-[6px]" alt="浏览器助手标识" />
+            <span>询问浏览器助手</span>
+          </button>
+          {/* todo 用户头像， 点击 出现用户管理，浏览器设置，下载管理，历史记录等的菜单*/}
+          {/* 这里的功能是要整合登录，用户管理，浏览器设置，下载管理，历史记录等的菜单 */}
         </div>
       </TooltipProvider>
     </div>

@@ -42,7 +42,7 @@ export const TooltipProvider: React.FC<{
       {children}
       {tooltip && (
         <div
-          className="absolute z-40 px-1 py-1 text-[11px] text-gray-900 bg-[rgba(32, 33, 36, 0.04)] rounded shadow-lg pointer-events-none whitespace-nowrap no-drag"
+          className="absolute z-40 px-1 py-1 text-[11px] text-gray-100 bg-[#474b51] rounded shadow-lg pointer-events-none whitespace-nowrap no-drag"
           style={{ left: tooltip.x, top: tooltip.y, transform: 'translateX(-50%)' }}
         >
           {tooltip.text}
