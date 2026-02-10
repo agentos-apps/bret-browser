@@ -140,8 +140,8 @@ const getStatusColor = (status: ToolCall['status']) => {
 
 const getStatusIcon = (status: ToolCall['status']) => {
   switch (status) {
-    case 'executed': return <Icons.CheckCircle />;
-    case 'failed': return <Icons.AlertCircle />;
+    case 'executed': return <Icons.Check />;
+    case 'failed': return <Icons.X />;
     case 'executing': return <Icons.Loader />;
     case 'pending': return <Icons.Clock />;
     default: return <Icons.Clock />;
@@ -224,7 +224,7 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
           </div>
         </div>
 
-        <div className={`p-1 rounded-full border ${statusColors.text} ${statusColors.bg} ${statusColors.border}`} title={toolCall.status}>
+        <div className={`p-1 rounded-full border ${statusColors.text} ${statusColors.border}`} title={toolCall.status}>
           {getStatusIcon(toolCall.status)}
         </div>
 
@@ -303,10 +303,7 @@ export const ToolCallItem: React.FC<ToolCallItemProps> = ({
               <div className={`mt-2 flex items-center justify-end gap-1.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
                 isCallSuccess ? 'text-green-600' : 'text-red-600'
               }`}>
-                <span>{isCallSuccess ? '调用成功' : '调用失败'}</span>
-                <div className={`p-0.5 rounded-full ${isCallSuccess ? 'bg-green-100' : 'bg-red-100'}`}>
-                  {isCallSuccess ? <Icons.CheckCircle /> : <Icons.AlertCircle />}
-                </div>
+                <span>{isCallSuccess ? '执行成功' : '执行失败'}</span>
               </div>
             )}
           </div>
