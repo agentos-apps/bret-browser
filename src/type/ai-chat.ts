@@ -353,7 +353,7 @@ export interface ToolCall<T extends ToolCallName = ToolCallName> {
   name: T;
   args?: ToolCallArgsMap[T];
   status: ToolCallStatus;
-  result?: string;
+  result?: ActionResult | string;
   sequence?: number;
   instructions?: string;
   message?: string;

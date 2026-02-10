@@ -443,7 +443,7 @@ export class AgentExecutor {
     if (typeof value === 'number' && Number.isFinite(value)) return value
     if (typeof value === 'string' && value.trim()) {
       const trimmed = value.trim()
-      const refMatch = trimmed.match(/^@?e(\\d+)$/i)
+      const refMatch = trimmed.match(/^@?e(\d+)$/i)
       if (refMatch) {
         const parsedRef = Number(refMatch[1])
         return Number.isFinite(parsedRef) ? parsedRef : null
