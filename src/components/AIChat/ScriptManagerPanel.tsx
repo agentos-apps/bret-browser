@@ -108,7 +108,7 @@ export const ScriptManagerPanel: React.FC<ScriptManagerPanelProps> = ({ baseUrl,
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    const token = window.localStorage.getItem('token');
+    const token = await window.authAPI?.getToken?.();
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     }

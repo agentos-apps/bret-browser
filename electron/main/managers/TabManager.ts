@@ -83,6 +83,7 @@ export class TabManager {
     this.nextDownloadRecordId = this.deriveNextId(this.downloadRecords, 'download')
     
     this.ensureDownloadTracking()
+    this.sendToUI('browser:history:update', this.getHistoryRecords())
   }
 
   private deriveNextId(records: Array<{ id: string }>, prefix: string): number {
@@ -411,6 +412,10 @@ export class TabManager {
 
   getBrowserSettings(): BrowserSettings {
     return { ...this.browserSettings }
+  }
+
+  getHistoryRecords(): HistoryRecord[] {
+    return this.historyRecords.map((item) => ({ ...item }))
   }
 
   private resolvePublicFileUrl(fileName: string) {
@@ -778,6 +783,7 @@ export class TabManager {
   }
 
   private broadcastHistoryUpdate() {
+    this.sendToUI('browser:history:update', this.getHistoryRecords())
     for (const tab of this.tabs.values()) {
       this.syncHistoryToTab(tab)
     }

@@ -34,6 +34,12 @@ export function registerLayoutHandlers(context: ManagerContext) {
     event.sender.send('browser:settings:update', context.tabManager.getBrowserSettings())
   })
 
+  // 同步浏览器历史
+  ipcMain.on('shell:history:sync:request', (event) => {
+    if (!context.tabManager) return
+    event.sender.send('browser:history:update', context.tabManager.getHistoryRecords())
+  })
+
   // 请求窗口尺寸
   ipcMain.on('shell:window:metrics:request', (event) => {
     if (!context.win) return

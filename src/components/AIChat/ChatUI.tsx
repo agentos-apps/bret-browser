@@ -5,98 +5,102 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { ChatArea } from './ChatArea';
 import { InputArea } from './InputArea';
-import { WorkspacePanel } from './WorkspacePanel';
+import { HistoryPanel, type LocalChatSession } from './HistoryPanel';
 import { ToolTestPanel } from './ToolTestPanel';
 import { ScriptManagerPanel } from './ScriptManagerPanel';
 import { EventBus } from '@/utils/EventBus';
 import { MessageManager } from '@/services/MessageManager';
-import { AgentService } from '@/services/AgentService';
-import { WorkspaceManager } from '@/services/WorkspaceManager';
+import { AgentService, type BackendAgentMessage, type BackendAgentSession } from '@/services/AgentService';
 import { defaultAgentConfig } from '@/config';
-import type { Message, ToolCall, WorkspaceItem, MessageSendPayload, AttachedTab } from '@/type/ai-chat';
+import type { Message, ToolCall, MessageSendPayload, AttachedTab } from '@/type/ai-chat';
 import { EventType } from '@/type/ai-chat';
 import { useTabs } from '@/hooks/useTabs';
 
-type LocalChatSession = {
-  id: string;
-  title: string;
-  createdAt: number;
-  updatedAt: number;
-  messages: Message[];
-  sessionId?: string | null;
+const parseTimestamp = (value: unknown): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return Date.now();
 };
 
-const CHAT_SESSIONS_KEY = 'bret:ai-chat:sessions';
-const CHAT_ACTIVE_KEY = 'bret:ai-chat:active';
+const mapToolStatus = (status: unknown): ToolCall['status'] => {
+  if (status === 'success' || status === 'completed') return 'executed';
+  if (status === 'error' || status === 'failed') return 'failed';
+  if (status === 'calling' || status === 'executing') return 'executing';
+  return 'executing';
+};
 
-const generateSessionId = (): string => `chat_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+const toMessageParts = (message: Message): Message['parts'] => {
+  const parts: NonNullable<Message['parts']> = [];
+  if (message.content) {
+    parts.push({ type: 'text', content: message.content });
+  }
+  if (message.toolCalls?.length) {
+    message.toolCalls.forEach((tool) => {
+      parts.push({ type: 'tool', toolCallId: tool.id });
+    });
+  }
+  return parts;
+};
 
-const createSession = (): LocalChatSession => {
+const mapBackendMessage = (raw: BackendAgentMessage): Message => {
+  const toolCalls = Array.isArray(raw.tool_calls)
+    ? raw.tool_calls.map((tool, index) => {
+      const base = raw.id || `msg_${Date.now()}_${index}`;
+      const toolName = typeof tool.tool_name === 'string' ? tool.tool_name : 'browser_snapshot';
+      return {
+        id: `${base}_tool_${index + 1}`,
+        name: toolName as ToolCall['name'],
+        status: mapToolStatus(tool.status),
+        args: tool.arguments || {},
+        result: tool.result,
+        instructions: tool.instructions,
+        message: tool.message,
+      } satisfies ToolCall;
+    })
+    : [];
+
+  const message: Message = {
+    id: typeof raw.id === 'string' ? raw.id : `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    role: raw.role === 'assistant' || raw.role === 'system' ? raw.role : 'user',
+    content: typeof raw.content === 'string' ? raw.content : '',
+    timestamp: parseTimestamp(raw.timestamp),
+    status: 'sent',
+    toolCalls,
+  };
+  message.parts = toMessageParts(message);
+  return message;
+};
+
+const createSessionFromBackend = (raw: BackendAgentSession): LocalChatSession | null => {
+  if (!raw || typeof raw.id !== 'string' || !raw.id) return null;
+  const messages = Array.isArray(raw.messages)
+    ? raw.messages.map(mapBackendMessage)
+    : [];
+  const title = deriveSessionTitle('新聊天', messages);
+  const createdAt = parseTimestamp(raw.created_at);
+  const updatedAt = parseTimestamp(raw.updated_at);
   const now = Date.now();
   return {
-    id: generateSessionId(),
+    id: raw.id,
+    title,
+    createdAt: Number.isFinite(createdAt) ? createdAt : now,
+    updatedAt: Number.isFinite(updatedAt) ? updatedAt : now,
+    messages,
+  };
+};
+
+const createEmptySession = (id: string): LocalChatSession => {
+  const now = Date.now();
+  return {
+    id,
     title: '新聊天',
     createdAt: now,
     updatedAt: now,
     messages: [],
-    sessionId: null,
   };
-};
-
-const sanitizeSession = (raw: any): LocalChatSession | null => {
-  if (!raw || typeof raw !== 'object') return null;
-  if (typeof raw.id !== 'string') return null;
-  const now = Date.now();
-  return {
-    id: raw.id,
-    title: typeof raw.title === 'string' ? raw.title : '新聊天',
-    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : now,
-    updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : now,
-    messages: Array.isArray(raw.messages) ? raw.messages : [],
-    sessionId: typeof raw.sessionId === 'string' ? raw.sessionId : null,
-  };
-};
-
-const hasSessionContent = (session: LocalChatSession): boolean =>
-  session.messages.some((message) => typeof message.content === 'string' && message.content.trim().length > 0);
-
-const loadSessions = (): { sessions: LocalChatSession[]; activeId: string | null } => {
-  if (typeof window === 'undefined') {
-    return { sessions: [], activeId: null };
-  }
-  try {
-    const raw = window.localStorage.getItem(CHAT_SESSIONS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    const sessions = Array.isArray(parsed)
-      ? (parsed.map(sanitizeSession).filter(Boolean) as LocalChatSession[])
-      : [];
-    const filteredSessions = sessions.filter(hasSessionContent);
-    const activeId = window.localStorage.getItem(CHAT_ACTIVE_KEY);
-    const nextActiveId = activeId && filteredSessions.some((session) => session.id === activeId)
-      ? activeId
-      : null;
-    return { sessions: filteredSessions, activeId: nextActiveId };
-  } catch {
-    return { sessions: [], activeId: null };
-  }
-};
-
-const saveSessions = (sessions: LocalChatSession[], activeId: string | null): void => {
-  if (typeof window === 'undefined') return;
-  try {
-    const filteredSessions = sessions.filter(hasSessionContent);
-    window.localStorage.setItem(CHAT_SESSIONS_KEY, JSON.stringify(filteredSessions));
-    const nextActiveId = activeId && filteredSessions.some((session) => session.id === activeId)
-      ? activeId
-      : null;
-    if (nextActiveId) {
-      window.localStorage.setItem(CHAT_ACTIVE_KEY, nextActiveId);
-    } else {
-      window.localStorage.removeItem(CHAT_ACTIVE_KEY);
-    }
-  } catch {
-    // ignore storage failure
-  }
 };
 
 const getMessageSignature = (messages: Message[]): string => {
@@ -114,30 +118,16 @@ const deriveSessionTitle = (currentTitle: string, messages: Message[]): string =
   return trimmed.length > 18 ? `${trimmed.slice(0, 18)}...` : trimmed;
 };
 
-const formatSessionTime = (timestamp: number): string => {
-  try {
-    return new Date(timestamp).toLocaleString('zh-CN', {
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return '';
-  }
-};
-
 export const ChatUI: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [workspaceItems, setWorkspaceItems] = useState<WorkspaceItem[]>([]);
-  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [toolTestOpen, setToolTestOpen] = useState(false);
   const [scriptPanelOpen, setScriptPanelOpen] = useState(false);
   const [chatSessions, setChatSessions] = useState<LocalChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [sessionPanelOpen, setSessionPanelOpen] = useState(false);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
   const [executingToolsCount, setExecutingToolsCount] = useState(0);
   const lastMessageSignatureRef = useRef<string>('empty');
   const sessionPanelRef = useRef<HTMLDivElement>(null);
@@ -167,7 +157,6 @@ export const ChatUI: React.FC = () => {
   const [eventBus] = useState(() => new EventBus());
   const [messageManager] = useState(() => new MessageManager(eventBus));
   const [agentService] = useState(() => new AgentService(defaultAgentConfig));
-  const [workspaceManager] = useState(() => new WorkspaceManager(eventBus));
 
   // Click outside to close floating panels
   useEffect(() => {
@@ -253,60 +242,66 @@ export const ChatUI: React.FC = () => {
     };
   }, [eventBus, agentService]);
 
-  const syncWorkspace = useCallback(() => {
-    setWorkspaceItems(workspaceManager.getItems());
-  }, [workspaceManager]);
+  const createAndActivateSession = useCallback(async (): Promise<LocalChatSession | null> => {
+    const created = await agentService.createAgentSession().catch(() => null);
+    const createdSessionId = created?.id || await agentService.startNewSession().catch(() => null);
+    if (!createdSessionId) return null;
+
+    const nextSession = createEmptySession(createdSessionId);
+    setChatSessions((prev) => [nextSession, ...prev]);
+    return nextSession;
+  }, [agentService]);
 
   useEffect(() => {
-    eventBus.on(EventType.WORKSPACE_ADD, syncWorkspace);
-    eventBus.on(EventType.WORKSPACE_REMOVE, syncWorkspace);
-    eventBus.on(EventType.WORKSPACE_CLEAR, syncWorkspace);
-    syncWorkspace();
-    return () => {
-      eventBus.off(EventType.WORKSPACE_ADD, syncWorkspace);
-      eventBus.off(EventType.WORKSPACE_REMOVE, syncWorkspace);
-      eventBus.off(EventType.WORKSPACE_CLEAR, syncWorkspace);
-    };
-  }, [eventBus, syncWorkspace]);
+    let disposed = false;
+    const initSessions = async () => {
+      try {
+        const remoteSessions = await agentService.listAgentSessions();
+        let initialSessions = remoteSessions
+          .map(createSessionFromBackend)
+          .filter((item): item is LocalChatSession => Boolean(item))
+          .sort((a, b) => b.updatedAt - a.updatedAt);
 
-  const handleWorkspaceClear = useCallback(() => {
-    workspaceManager.clear();
-    syncWorkspace();
-  }, [workspaceManager, syncWorkspace]);
+        if (!initialSessions.length) {
+          const created = await createAndActivateSession();
+          if (created) {
+            initialSessions = [created];
+          }
+        }
 
-  useEffect(() => {
-    const { sessions, activeId } = loadSessions();
-    let initialSessions = sessions;
-    if (!initialSessions.length) {
-      initialSessions = [createSession()];
-    }
-    const nextActiveId = activeId && initialSessions.some((session) => session.id === activeId)
-      ? activeId
-      : initialSessions[0].id;
+        if (disposed) return;
 
-    setChatSessions(initialSessions);
-    setActiveSessionId(nextActiveId);
-    const activeSession = initialSessions.find((session) => session.id === nextActiveId);
-    const nextMessages = activeSession?.messages || [];
-    messageManager.setMessages(nextMessages);
-    setMessages(nextMessages);
-    lastMessageSignatureRef.current = getMessageSignature(nextMessages);
-    setSessionsLoaded(true);
+        setChatSessions(initialSessions);
+        const active = initialSessions[0] || null;
+        setActiveSessionId(active?.id || null);
 
-    const initSession = async () => {
-      if (activeSession?.sessionId) {
-        agentService.restoreSession(activeSession.sessionId);
-      } else {
-        await agentService.clearSession();
+        const nextMessages = active?.messages || [];
+        messageManager.setMessages(nextMessages);
+        setMessages(nextMessages);
+        lastMessageSignatureRef.current = getMessageSignature(nextMessages);
+        setSessionsLoaded(true);
+
+        if (active) {
+          agentService.restoreSession(active.id);
+        } else {
+          await agentService.clearSession();
+        }
+      } catch (error) {
+        console.error('初始化会话失败:', error);
+        if (disposed) return;
+        setChatSessions([]);
+        setActiveSessionId(null);
+        messageManager.clear();
+        setMessages([]);
+        setSessionsLoaded(true);
       }
     };
-    initSession();
-  }, [agentService, messageManager]);
 
-  useEffect(() => {
-    if (!sessionsLoaded) return;
-    saveSessions(chatSessions, activeSessionId);
-  }, [chatSessions, activeSessionId, sessionsLoaded]);
+    initSessions();
+    return () => {
+      disposed = true;
+    };
+  }, [agentService, createAndActivateSession, messageManager]);
 
   useEffect(() => {
     if (!sessionsLoaded || !activeSessionId) return;
@@ -334,43 +329,88 @@ export const ChatUI: React.FC = () => {
     setMessages(session.messages || []);
     lastMessageSignatureRef.current = getMessageSignature(session.messages || []);
     setIsLoading(false);
-    workspaceManager.clear();
-    syncWorkspace();
-    if (session.sessionId) {
-      agentService.restoreSession(session.sessionId);
-    } else {
-      await agentService.clearSession();
-    }
-  }, [agentService, messageManager, workspaceManager, syncWorkspace]);
+    agentService.restoreSession(session.id);
+  }, [agentService, messageManager]);
 
   const handleNewChat = useCallback(async () => {
-    const newSession = createSession();
-    setChatSessions((prev) => [newSession, ...prev]);
+    const newSession = await createAndActivateSession();
+    if (!newSession) return;
     await activateSession(newSession);
     setSessionPanelOpen(false);
-  }, [activateSession]);
+  }, [activateSession, createAndActivateSession]);
 
   const handleRestartChat = useCallback(async () => {
-    const activeSession = getActiveSession();
-    if (!activeSession) return;
-    const now = Date.now();
-    const nextSession: LocalChatSession = {
-      ...activeSession,
-      title: '新聊天',
-      messages: [],
-      updatedAt: now,
-      sessionId: null,
-    };
-    setChatSessions((prev) => prev.map((session) => (session.id === activeSession.id ? nextSession : session)));
-    await activateSession(nextSession);
-  }, [activateSession, getActiveSession]);
+    await handleNewChat();
+  }, [handleNewChat]);
 
   const handleSwitchSession = useCallback(async (sessionId: string) => {
     const target = chatSessions.find((session) => session.id === sessionId);
     if (!target || target.id === activeSessionId) return;
-    await activateSession(target);
+    let nextSession = target;
+    try {
+      const remote = await agentService.getAgentSession(sessionId);
+      const latest = remote ? createSessionFromBackend(remote) : null;
+      if (latest) {
+        nextSession = latest;
+        setChatSessions((prev) => prev.map((item) => (item.id === sessionId ? latest : item)));
+      }
+    } catch (error) {
+      console.warn('拉取会话详情失败，使用本地缓存:', error);
+    }
+    await activateSession(nextSession);
     setSessionPanelOpen(false);
-  }, [chatSessions, activeSessionId, activateSession]);
+  }, [chatSessions, activeSessionId, activateSession, agentService]);
+
+  const handleDeleteSession = useCallback(async (sessionId: string) => {
+    if (deletingSessionId) return;
+    const target = chatSessions.find((session) => session.id === sessionId);
+    if (!target) return;
+
+    const confirmed = window.confirm(`确定删除会话「${target.title || '新聊天'}」吗？`);
+    if (!confirmed) return;
+
+    setDeletingSessionId(sessionId);
+    try {
+      await agentService.deleteAgentSession(sessionId);
+
+      const remainingSessions = chatSessions.filter((session) => session.id !== sessionId);
+      setChatSessions(remainingSessions);
+
+      if (activeSessionId !== sessionId) return;
+
+      const nextSession = [...remainingSessions].sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+      if (nextSession) {
+        await handleSwitchSession(nextSession.id);
+        return;
+      }
+
+      const created = await createAndActivateSession();
+      if (created) {
+        await activateSession(created);
+        return;
+      }
+
+      setActiveSessionId(null);
+      messageManager.clear();
+      setMessages([]);
+      lastMessageSignatureRef.current = 'empty';
+      await agentService.clearSession();
+    } catch (error) {
+      console.error('删除会话失败:', error);
+      window.alert('删除会话失败，请稍后重试。');
+    } finally {
+      setDeletingSessionId(null);
+    }
+  }, [
+    deletingSessionId,
+    chatSessions,
+    activeSessionId,
+    agentService,
+    handleSwitchSession,
+    createAndActivateSession,
+    activateSession,
+    messageManager,
+  ]);
 
   // 处理用户发送消息
   const handleUserMessage = useCallback(async (data: unknown) => {
@@ -389,8 +429,8 @@ export const ChatUI: React.FC = () => {
 
     let activeSession = getActiveSession();
     if (!activeSession) {
-      const created = createSession();
-      setChatSessions((prev) => [created, ...prev]);
+      const created = await createAndActivateSession();
+      if (!created) return;
       await activateSession(created);
       activeSession = created;
     }
@@ -417,15 +457,6 @@ export const ChatUI: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const session = activeSession || getActiveSession();
-      if (session && !session.sessionId) {
-        const sessionId = await agentService.startNewSession();
-        if (sessionId) {
-          setChatSessions((prev) => prev.map((item) => (
-            item.id === session.id ? { ...item, sessionId } : item
-          )));
-        }
-      }
       // 构建上下文
       let context: string | undefined;
       if (attachedTabs && attachedTabs.length > 0) {
@@ -467,9 +498,6 @@ export const ChatUI: React.FC = () => {
           setIsLoading(false); // 在错误回调中关闭 loading
         },
       }, { context });
-      // 注意：不要在这里设置 setIsLoading(false)
-      // 因为 session.chat() 的 Promise 可能在流式响应开始时就 resolve 了
-      // 实际的完成状态由 onComplete 回调处理
     } catch (error) {
       console.error('发送消息失败:', error);
       const errorMessage = getErrorMessage(error as Error);
@@ -480,7 +508,7 @@ export const ChatUI: React.FC = () => {
       setMessages(messageManager.getMessages());
       setIsLoading(false); // 在 catch 中处理同步错误
     }
-  }, [messageManager, agentService, upsertToolCall, activateSession, getActiveSession]);
+  }, [messageManager, agentService, upsertToolCall, activateSession, createAndActivateSession, getActiveSession]);
 
   // 监听消息发送事件
   useEffect(() => {
@@ -590,35 +618,16 @@ export const ChatUI: React.FC = () => {
       <div className="lk-body">
         <div className="lk-chat-pane">
           {sessionPanelOpen && (
-            <div className="lk-session-panel" ref={sessionPanelRef}>
-              <div className="lk-session-header">
-                <span className="lk-session-title">历史记录</span>
-                <div className="lk-session-actions">
-                  <button className="lk-session-btn" onClick={handleRestartChat}>
-                    重置
-                  </button>
-                </div>
-              </div>
-              <div className="lk-session-list">
-                {chatSessions.length === 0 && (
-                  <div className="lk-session-empty">暂无聊天记录</div>
-                )}
-                {chatSessions.map((session) => (
-                  <button
-                    key={session.id}
-                    className={`lk-session-item ${session.id === activeSessionId ? 'is-active' : ''}`}
-                    onClick={() => handleSwitchSession(session.id)}
-                  >
-                    <div className="lk-session-item-main">
-                      <div className="lk-session-item-title">{session.title || '新聊天'}</div>
-                      <div className="lk-session-item-meta">{formatSessionTime(session.updatedAt)}</div>
-                    </div>
-                    {session.id === activeSessionId && (
-                      <span className="lk-session-badge">当前</span>
-                    )}
-                  </button>
-                ))}
-              </div>
+            <div ref={sessionPanelRef}>
+              <HistoryPanel 
+                sessions={chatSessions}
+                activeSessionId={activeSessionId}
+                onSwitchSession={handleSwitchSession}
+                onDeleteSession={handleDeleteSession}
+                onNewChat={handleNewChat}
+                onRestartChat={handleRestartChat}
+                deletingSessionId={deletingSessionId}
+              />
             </div>
           )}
           {/* Chat Area */}
@@ -674,13 +683,6 @@ export const ChatUI: React.FC = () => {
               onClose={() => setScriptPanelOpen(false)}
             />
           </div>
-        )}
-
-        {workspaceOpen && (
-          <WorkspacePanel
-            items={workspaceItems}
-            onClear={handleWorkspaceClear}
-          />
         )}
       </div>
     </div>

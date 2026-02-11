@@ -141,6 +141,7 @@ interface Window {
       error?: string
       user?: { id: string; username: string }
     }>
+    getToken: () => Promise<string | null>
     logout: () => void
     onStateChanged: (
       callback: (event: any, data: {

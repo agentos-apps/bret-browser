@@ -50,4 +50,9 @@ export function registerAuthHandlers(context: ManagerContext) {
     context.authManager?.logout()
     await context.exitBrowserMode()
   })
+
+  // 获取当前登录 token（用于统一请求鉴权）
+  ipcMain.handle('auth:token', async () => {
+    return context.authManager?.getToken() || null
+  })
 }

@@ -64,9 +64,10 @@ contextBridge.exposeInMainWorld('authAPI', {
     ipcRenderer.invoke('auth:login', { username, password }),
   register: (username: string, password: string) =>
     ipcRenderer.invoke('auth:register', { username, password }),
+  getToken: () => ipcRenderer.invoke('auth:token'),
   logout: () => ipcRenderer.send('auth:logout'),
   onStateChanged: (callback: (event: any, data: any) => void) => {
-    const subscription = (_event: any, ...args: any[]) => callback(_event, ...args)
+    const subscription = (_event: any, data: any) => callback(_event, data)
     ipcRenderer.on('auth:state-changed', subscription)
     return () => ipcRenderer.removeListener('auth:state-changed', subscription)
   },

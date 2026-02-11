@@ -5,9 +5,8 @@ import type { OmniboxOverlayPayload, OmniboxSuggestion } from './omniboxTypes';
 // Local Assets
 import imgPadlock from '../../assets/images/padlock.svg';
 
-const HISTORY_KEY = 'bret:omnibox:history';
-const MAX_HISTORY = 60;
 const MAX_SUGGESTIONS = 6;
+const MAX_HISTORY_ENTRIES = 500;
 const TLD_COMPLETIONS = ['.com', '.cn', '.net'];
 const SUGGESTION_ROW_HEIGHT = 48; // Standard chrome-like height
 const SUGGESTION_PANEL_GAP = 6;
@@ -28,9 +27,11 @@ const SEARCH_ENGINE_LABELS = {
 type SearchEngineKey = keyof typeof SEARCH_ENGINE_URLS;
 
 type HistoryEntry = {
+  id?: string;
   url: string;
-  title?: string;
+  title: string;
   lastVisited: number;
+  visitCount: number;
 };
 
 const stripHttp = (url: string) => url.replace(/^https?:\/\//i, '');
@@ -55,47 +56,26 @@ const normalizeUrl = (value: string) => {
 const toSearchUrl = (query: string, searchEngine: SearchEngineKey) =>
   `${SEARCH_ENGINE_URLS[searchEngine]}${encodeURIComponent(query)}`;
 
-const loadHistory = (): HistoryEntry[] => {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = window.localStorage.getItem(HISTORY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((entry) => entry && typeof entry.url === 'string')
-      .map((entry) => ({
-        url: entry.url,
-        title: typeof entry.title === 'string' ? entry.title : undefined,
-        lastVisited: typeof entry.lastVisited === 'number' ? entry.lastVisited : 0,
-      }))
-      .slice(0, MAX_HISTORY);
-  } catch {
-    return [];
-  }
-};
-
-const saveHistory = (entries: HistoryEntry[]) => {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(entries));
-  } catch {
-    // Ignore storage failures (private mode, quota, etc.)
-  }
-};
-
-const upsertHistory = (entries: HistoryEntry[], url: string, title?: string) => {
-  const now = Date.now();
-  const existing = entries.find((entry) => entry.url === url);
-  const next: HistoryEntry[] = [
-    {
+const normalizeHistoryEntries = (input: unknown): HistoryEntry[] => {
+  if (!Array.isArray(input)) return [];
+  const normalized: HistoryEntry[] = [];
+  input.forEach((entry) => {
+    if (!entry || typeof entry !== 'object') return;
+    const item = entry as Record<string, unknown>;
+    const url = typeof item.url === 'string' ? item.url : '';
+    if (!url) return;
+    const title = typeof item.title === 'string' && item.title.trim()
+      ? item.title
+      : stripHttp(url);
+    normalized.push({
+      id: typeof item.id === 'string' ? item.id : undefined,
       url,
-      title: title || existing?.title,
-      lastVisited: now,
-    },
-    ...entries.filter((entry) => entry.url !== url),
-  ];
-  return next.slice(0, MAX_HISTORY);
+      title,
+      lastVisited: typeof item.lastVisited === 'number' ? item.lastVisited : 0,
+      visitCount: typeof item.visitCount === 'number' ? item.visitCount : 0,
+    });
+  });
+  return normalized.slice(0, MAX_HISTORY_ENTRIES);
 };
 
 // Adjusted Scoring for Priority: Search > History/Tabs
@@ -125,7 +105,7 @@ type OmniboxProps = {
 export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate }) => {
   const [urlInput, setUrlInput] = useState('');
   const [userQuery, setUserQuery] = useState(''); // Store original user input
-  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>(() => loadHistory());
+  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [searchEngine, setSearchEngine] = useState<SearchEngineKey>('google');
   const [isFocused, setIsFocused] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -196,15 +176,6 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   }, [activeTab?.id, activeTab?.url, clearFocusRetry, requestNewTabFocus]);
 
   useEffect(() => {
-    if (!activeTab || isNewTabUrl(activeTab.url)) return;
-    setHistoryEntries((prev) => {
-      const next = upsertHistory(prev, activeTab.url, activeTab.title);
-      saveHistory(next);
-      return next;
-    });
-  }, [activeTab?.url, activeTab?.title]);
-
-  useEffect(() => {
     return () => {
       clearFocusRetry();
       if (blurTimeoutRef.current !== null) {
@@ -214,6 +185,13 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   }, [clearFocusRetry]);
 
   useEffect(() => {
+    const removeHistoryUpdate = window.ipcRenderer.on(
+      'browser:history:update',
+      (_event, records: unknown) => {
+        setHistoryEntries(normalizeHistoryEntries(records));
+      },
+    );
+
     const removeSettingsUpdate = window.ipcRenderer.on(
       'browser:settings:update',
       (_event, settings: { searchEngine?: string }) => {
@@ -223,8 +201,12 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
         }
       },
     );
+
+    window.ipcRenderer.send('shell:history:sync:request');
     window.ipcRenderer.send('shell:settings:sync:request');
+
     return () => {
+      removeHistoryUpdate();
       removeSettingsUpdate();
     };
   }, []);

@@ -18,6 +18,31 @@ type StreamChunk = {
   error?: string;
 };
 
+export type BackendAgentMessage = {
+  id?: string;
+  role?: string;
+  content?: string;
+  timestamp?: string | number;
+  tool_calls?: Array<{
+    tool_name?: string;
+    status?: string;
+    message?: string;
+    instructions?: string;
+    arguments?: Record<string, unknown>;
+    result?: string;
+    timestamp?: string | number;
+  }>;
+};
+
+export type BackendAgentSession = {
+  id: string;
+  client_id?: string;
+  llm_config_id?: string;
+  messages?: BackendAgentMessage[];
+  created_at?: string | number;
+  updated_at?: string | number;
+};
+
 export class AgentService {
   private currentAgent: AgentConfig;
   private toolCallSeq = 0;
@@ -32,6 +57,24 @@ export class AgentService {
 
   private get baseUrl(): string {
     return this.currentAgent.baseUrl.replace(/\/+$/, '');
+  }
+
+  private async getAuthToken(): Promise<string | null> {
+    const getter = window.authAPI?.getToken;
+    if (!getter) return null;
+    return getter();
+  }
+
+  private async buildHeaders(json = true): Promise<Record<string, string>> {
+    const headers: Record<string, string> = {};
+    if (json) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const token = await this.getAuthToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
   }
 
   private async ensureBackendBridge(): Promise<void> {
@@ -61,7 +104,7 @@ export class AgentService {
     const clientId = await this.ensureClientId();
     const response = await fetch(`${this.baseUrl}/api/v1/chat/session`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await this.buildHeaders(true),
       body: JSON.stringify({
         client_id: clientId,
         llm_config_id: this.currentAgent.llmConfigId,
@@ -77,6 +120,86 @@ export class AgentService {
     const sessionId = data?.session?.id || data?.session_id || null;
     this.sessionId = sessionId;
     return sessionId;
+  }
+
+  /**
+   * 通过会话接口创建会话（用于会话列表管理）
+   */
+  async createAgentSession(): Promise<BackendAgentSession | null> {
+    const response = await fetch(`${this.baseUrl}/api/v1/agent/sessions`, {
+      method: 'POST',
+      headers: await this.buildHeaders(true),
+      body: JSON.stringify({
+        llm_config_id: this.currentAgent.llmConfigId,
+      }),
+    });
+
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(`创建会话失败: ${response.status} ${message}`);
+    }
+
+    const data = await response.json();
+    const session = (data?.session || null) as BackendAgentSession | null;
+    if (session?.id) {
+      this.sessionId = session.id;
+    }
+    return session;
+  }
+
+  /**
+   * 获取后端会话列表
+   */
+  async listAgentSessions(): Promise<BackendAgentSession[]> {
+    const response = await fetch(`${this.baseUrl}/api/v1/agent/sessions`, {
+      method: 'GET',
+      headers: await this.buildHeaders(false),
+    });
+
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(`获取会话列表失败: ${response.status} ${message}`);
+    }
+
+    const data = await response.json();
+    return Array.isArray(data?.sessions) ? data.sessions : [];
+  }
+
+  /**
+   * 获取单个后端会话
+   */
+  async getAgentSession(sessionId: string): Promise<BackendAgentSession | null> {
+    const response = await fetch(`${this.baseUrl}/api/v1/agent/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'GET',
+      headers: await this.buildHeaders(false),
+    });
+
+    if (!response.ok) {
+      if (response.status === 404) return null;
+      const message = await response.text();
+      throw new Error(`获取会话失败: ${response.status} ${message}`);
+    }
+
+    const data = await response.json();
+    return (data?.session || null) as BackendAgentSession | null;
+  }
+
+  /**
+   * 删除后端会话
+   */
+  async deleteAgentSession(sessionId: string): Promise<void> {
+    const response = await fetch(`${this.baseUrl}/api/v1/agent/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+      headers: await this.buildHeaders(false),
+    });
+
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(`删除会话失败: ${response.status} ${message}`);
+    }
+    if (this.sessionId === sessionId) {
+      this.sessionId = null;
+    }
   }
 
   /**
@@ -128,7 +251,7 @@ export class AgentService {
 
     const response = await fetch(`${this.baseUrl}/api/v1/chat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await this.buildHeaders(true),
       body: JSON.stringify({
         client_id: clientId,
         session_id: this.sessionId,

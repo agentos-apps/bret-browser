@@ -281,20 +281,6 @@ export interface ActionResult {
   metadata?: Record<string, unknown>;
 }
 
-export interface WorkspaceItem {
-  id: string;
-  type: 'note' | 'snippet' | 'link' | 'image';
-  content: string;
-  source?: {
-    url?: string;
-    elementId?: number;
-    frameId?: number;
-    screenshotId?: string;
-  };
-  tags?: string[];
-  timestamp: number;
-}
-
 export interface ViewportMetrics {
   width: number;
   height: number;
@@ -396,9 +382,6 @@ export enum EventType {
   TYPING_STOP = 'typing:stop',
   TOOL_CONFIRM = 'tool:confirm',
   TOOL_REJECT = 'tool:reject',
-  WORKSPACE_ADD = 'workspace:add',
-  WORKSPACE_REMOVE = 'workspace:remove',
-  WORKSPACE_CLEAR = 'workspace:clear',
 }
 
 // ============ 输入消息类型 ============
