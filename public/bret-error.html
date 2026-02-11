@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{PAGE_TITLE}}</title>
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 48px 24px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        color: #202124;
+        background: #f7f8fa;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+      .card {
+        width: 760px;
+        max-width: 1200px;
+        margin: 0 auto;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        box-shadow: 0 8px 22px rgba(17, 24, 39, 0.08);
+        padding: 28px 28px 24px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        line-height: 1.4;
+      }
+      p {
+        margin: 12px 0 0;
+        font-size: 15px;
+        line-height: 1.7;
+        color: #4b5563;
+      }
+      .status {
+        margin-top: 16px;
+        font-size: 13px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        color: #dc2626;
+        letter-spacing: 0.02em;
+      }
+      .details {
+        margin: 18px 0 0;
+        padding: 0 0 0 18px;
+        color: #6b7280;
+        font-size: 13px;
+        line-height: 1.7;
+      }
+      .actions {
+        margin-top: 24px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .btn {
+        display: inline-block;
+        text-decoration: none;
+        border: 1px solid #d1d5db;
+        border-radius: 10px;
+        background: #fff;
+        color: #111827;
+        padding: 8px 14px;
+        font-size: 13px;
+      }
+      .btn.primary {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>{{TITLE}}</h1>
+      <p>{{SUBTITLE}}</p>
+      <div class="status">{{STATUS_LINE}}</div>
+      {{DETAILS_BLOCK}}
+      <div class="actions">
+        <a class="btn primary" href="{{RETRY_URL}}">重试访问</a>
+        <a class="btn" href="bret://newtab">打开新标签页</a>
+      </div>
+    </main>
+  </body>
+</html>

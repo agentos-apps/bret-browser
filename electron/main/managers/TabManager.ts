@@ -65,6 +65,16 @@ type BrowserSettings = {
   blockThirdPartyCookies: boolean
 }
 
+type NavigationErrorPayload = {
+  kind: 'http' | 'network'
+  url: string
+  statusCode?: number
+  statusText?: string
+  errorCode?: number
+  errorDescription?: string
+  serverMessage?: string
+}
+
 const INTERNAL_PAGE_FILE_MAP: Record<InternalPageName, string> = {
   downloads: 'bret-downloads.html',
   settings: 'bret-settings.html',
@@ -99,6 +109,7 @@ export class TabManager {
   private downloadsHooked = false
   private settingsStoragePath: string
   private browserSettings: BrowserSettings
+  private navigationErrorTemplateCache: string | null = null
   private readonly maxLogEntries = 200
   private readonly maxDownloadRecords = 200
   private readonly maxHistoryRecords = 500
@@ -201,6 +212,25 @@ export class TabManager {
       this.syncDownloadsToTab(tab)
       this.syncHistoryToTab(tab)
       this.syncSettingsToTab(tab)
+    })
+
+    view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      if (!isMainFrame) return
+      if (errorCode === -3) return
+      if (!this.isHttpLikeUrl(validatedURL)) return
+
+      const displayUrl = this.toDisplayUrl(validatedURL)
+      tab.url = displayUrl
+      tab.title = '无法访问此网站'
+      this.sendToUI('tab:updated', { id, change: { url: displayUrl, title: tab.title } })
+      this.recordHistoryEntry(displayUrl, tab.title)
+
+      void this.renderNavigationError(tab, {
+        kind: 'network',
+        url: validatedURL,
+        errorCode,
+        errorDescription,
+      })
     })
 
     // Context Menu
@@ -516,6 +546,12 @@ export class TabManager {
     return url.toLowerCase().endsWith('/new-tab.html') || url.toLowerCase().startsWith('bret://newtab')
   }
 
+  private isHttpLikeUrl(url: string) {
+    if (!url) return false
+    const lower = url.toLowerCase()
+    return lower.startsWith('http://') || lower.startsWith('https://')
+  }
+
   private resolveTargetUrl(inputUrl: string): { loadUrl: string; displayUrl: string } {
     const internal = this.resolveInternalPageUrl(inputUrl)
     if (internal) {
@@ -779,6 +815,190 @@ export class TabManager {
     return null
   }
 
+  private getTabByWebContentsId(webContentsId: number | undefined) {
+    if (typeof webContentsId !== 'number') return undefined
+    const tabId = this.webContentsIdToTabId.get(webContentsId)
+    if (!tabId) return undefined
+    return this.tabs.get(tabId)
+  }
+
+  private shouldRenderHttpStatusError(statusCode: number) {
+    return statusCode >= 400
+  }
+
+  private extractHttpStatusText(statusCode: number, statusLine?: string) {
+    if (statusLine) {
+      const fromHttpLine = statusLine.match(/^HTTP\/\d(?:\.\d)?\s+\d+\s*(.*)$/i)
+      if (fromHttpLine && fromHttpLine[1]) {
+        return fromHttpLine[1].trim()
+      }
+      const fromPlainLine = statusLine.match(/^\d+\s+(.*)$/)
+      if (fromPlainLine && fromPlainLine[1]) {
+        return fromPlainLine[1].trim()
+      }
+    }
+
+    const commonMap: Record<number, string> = {
+      400: 'Bad Request',
+      401: 'Unauthorized',
+      403: 'Forbidden',
+      404: 'Not Found',
+      408: 'Request Timeout',
+      429: 'Too Many Requests',
+      500: 'Internal Server Error',
+      502: 'Bad Gateway',
+      503: 'Service Unavailable',
+      504: 'Gateway Timeout',
+    }
+    return commonMap[statusCode] || ''
+  }
+
+  private escapeHtml(value: string) {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+  }
+
+  private normalizeErrorDescription(value: string) {
+    return value.replace(/^net::/i, '').replace(/_/g, ' ').trim()
+  }
+
+  private resolveHost(url: string) {
+    try {
+      return new URL(url).host || url
+    } catch {
+      return url
+    }
+  }
+
+  private getNavigationErrorTemplate() {
+    if (this.navigationErrorTemplateCache !== null) {
+      return this.navigationErrorTemplateCache
+    }
+
+    const filePath = this.resolveAssetFilePath('bret-error.html')
+    try {
+      this.navigationErrorTemplateCache = fs.readFileSync(filePath, 'utf-8')
+    } catch {
+      this.navigationErrorTemplateCache = ''
+    }
+
+    return this.navigationErrorTemplateCache
+  }
+
+  private replaceTemplateToken(template: string, token: string, value: string) {
+    return template.split(token).join(value)
+  }
+
+  private buildNavigationErrorHtml(payload: NavigationErrorPayload) {
+    const host = this.resolveHost(payload.url)
+    const escapedRetryUrl = this.escapeHtml(payload.url)
+
+    const title = payload.kind === 'http' ? '该网页无法正常运作' : '无法访问此网站'
+    const subtitle = payload.kind === 'http'
+      ? `${host} 目前无法处理此请求。`
+      : `无法连接到 ${host}。`
+
+    const statusLine = payload.kind === 'http' && typeof payload.statusCode === 'number'
+      ? `HTTP ERROR ${payload.statusCode}`
+      : typeof payload.errorCode === 'number'
+        ? `错误代码：${payload.errorCode}`
+        : '网络连接失败'
+
+    const details: string[] = []
+    if (payload.statusText) details.push(payload.statusText)
+    if (payload.errorDescription) details.push(this.normalizeErrorDescription(payload.errorDescription))
+    if (payload.serverMessage) details.push(payload.serverMessage)
+
+    const detailItems = details
+      .filter(Boolean)
+      .map((item) => `<li>${this.escapeHtml(item)}</li>`)
+      .join('')
+
+    let template = this.getNavigationErrorTemplate()
+    if (!template) {
+      return ''
+    }
+    template = this.replaceTemplateToken(template, '{{PAGE_TITLE}}', this.escapeHtml(title))
+    template = this.replaceTemplateToken(template, '{{TITLE}}', this.escapeHtml(title))
+    template = this.replaceTemplateToken(template, '{{SUBTITLE}}', this.escapeHtml(subtitle))
+    template = this.replaceTemplateToken(template, '{{STATUS_LINE}}', this.escapeHtml(statusLine))
+    template = this.replaceTemplateToken(
+      template,
+      '{{DETAILS_BLOCK}}',
+      detailItems ? `<ul class="details">${detailItems}</ul>` : '',
+    )
+    template = this.replaceTemplateToken(template, '{{RETRY_URL}}', escapedRetryUrl)
+    return template
+  }
+
+  private async getCurrentPageTextSnippet(tab: Tab) {
+    try {
+      const text = await tab.view.webContents.executeJavaScript(
+        `
+          (() => {
+            const value = (document.body?.innerText || '').replace(/\\s+/g, ' ').trim();
+            return value.slice(0, 180);
+          })();
+        `,
+        true,
+      )
+      return typeof text === 'string' ? text : ''
+    } catch {
+      return ''
+    }
+  }
+
+  private shouldOverrideHttpErrorPage(snippet: string) {
+    const normalized = snippet.trim().toLowerCase()
+    if (!normalized) return true
+    if (normalized.length <= 220) {
+      return (
+        normalized === 'not found' ||
+        normalized.includes('domain not configured') ||
+        normalized.includes('bad gateway') ||
+        normalized.includes('gateway timeout') ||
+        normalized.includes('service unavailable') ||
+        normalized.includes('http error') ||
+        normalized.includes('404') ||
+        normalized.includes('502') ||
+        normalized.includes('503') ||
+        normalized.includes('504')
+      )
+    }
+    return false
+  }
+
+  private async renderNavigationError(tab: Tab, payload: NavigationErrorPayload) {
+    if (tab.view.webContents.isDestroyed()) return
+
+    const finalPayload: NavigationErrorPayload = { ...payload }
+    if (payload.kind === 'http') {
+      const snippet = await this.getCurrentPageTextSnippet(tab)
+      if (!this.shouldOverrideHttpErrorPage(snippet)) return
+      if (snippet) {
+        finalPayload.serverMessage = `服务器返回：${snippet}`
+      }
+    }
+
+    const html = this.buildNavigationErrorHtml(finalPayload)
+    if (!html) return
+    const script = `
+      (() => {
+        const html = ${JSON.stringify(html).replace(/</g, '\\u003c')};
+        document.open();
+        document.write(html);
+        document.close();
+      })();
+    `
+    await tab.view.webContents.executeJavaScript(script, true).catch(() => {
+      // 保持原始 URL，不做额外处理，避免地址栏被重置
+    })
+  }
+
   private ensureDownloadTracking() {
     if (this.downloadsHooked) return
     this.downloadsHooked = true
@@ -899,6 +1119,36 @@ export class TabManager {
         fromCache: details.fromCache,
         timestamp: Date.now(),
       })
+
+      if (
+        details.resourceType === 'mainFrame' &&
+        this.isHttpLikeUrl(details.url) &&
+        this.shouldRenderHttpStatusError(details.statusCode)
+      ) {
+        const tab = this.getTabByWebContentsId(details.webContentsId)
+        if (!tab) return
+        if (tab.view.webContents.isDestroyed()) return
+        if (tab.view.webContents.getURL() !== details.url) return
+
+        const statusText = this.extractHttpStatusText(
+          details.statusCode,
+          typeof (details as { statusLine?: unknown }).statusLine === 'string'
+            ? (details as { statusLine?: string }).statusLine
+            : undefined,
+        )
+
+        tab.title = `HTTP ${details.statusCode}`
+        const displayUrl = this.toDisplayUrl(details.url)
+        tab.url = displayUrl
+        this.sendToUI('tab:updated', { id: tab.id, change: { title: tab.title, url: displayUrl } })
+
+        void this.renderNavigationError(tab, {
+          kind: 'http',
+          url: details.url,
+          statusCode: details.statusCode,
+          statusText,
+        })
+      }
     })
     webRequest.onErrorOccurred((details) => {
       this.pushNetworkLog(details.webContentsId, {
