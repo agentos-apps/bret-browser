@@ -1,93 +1,30 @@
-import { app, BrowserWindow, DownloadItem, WebContentsView, Menu, MenuItem, shell, session } from 'electron'
+import { app, BrowserWindow, DownloadItem, WebContentsView, shell, session } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ViewLayoutManager } from './ViewLayoutManager'
 import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
+import { DEFAULT_BROWSER_SETTINGS, INTERNAL_PAGE_FILE_MAP } from './tab-manager/constants'
+import { TabContextMenuService } from './tab-manager/TabContextMenuService'
+import { NavigationErrorRenderer } from './tab-manager/NavigationErrorRenderer'
+import { isSearchEngineKey, loadSettingsFromDisk, parseBooleanParam, saveSettingsToDisk } from './tab-manager/browserSettings'
+import {
+  loadDownloadsFromDisk,
+  loadHistoryFromDisk,
+  saveDownloadsToDisk,
+  saveHistoryToDisk,
+} from './tab-manager/persistence'
+import type {
+  BrowserSettings,
+  ConsoleMessageEntry,
+  DownloadRecord,
+  HistoryRecord,
+  InternalPageName,
+  NetworkRequestEntry,
+  Tab,
+} from './tab-manager/types'
 
-export interface Tab {
-  id: number
-  view: WebContentsView
-  title: string
-  url: string
-  favicon?: string
-}
-
-export type ConsoleMessageEntry = {
-  level: 'debug' | 'info' | 'warning' | 'error'
-  message: string
-  lineNumber?: number
-  sourceId?: string
-  timestamp: number
-}
-
-export type NetworkRequestEntry = {
-  url: string
-  method: string
-  statusCode?: number
-  error?: string
-  resourceType?: string
-  fromCache?: boolean
-  timestamp: number
-}
-
-type InternalPageName = 'downloads' | 'settings' | 'history'
-
-type DownloadRecordState = 'in_progress' | 'paused' | 'completed' | 'cancelled' | 'interrupted'
-
-type DownloadRecord = {
-  id: string
-  url: string
-  filename: string
-  savePath?: string
-  state: DownloadRecordState
-  receivedBytes: number
-  totalBytes: number
-  startedAt: number
-  completedAt?: number
-}
-
-type HistoryRecord = {
-  id: string
-  url: string
-  title: string
-  lastVisited: number
-  visitCount: number
-}
-
-type SearchEngineKey = 'google' | 'bing' | 'baidu'
-
-type BrowserSettings = {
-  searchEngine: SearchEngineKey
-  homePage: string
-  askBeforeDownload: boolean
-  sendDoNotTrack: boolean
-  blockThirdPartyCookies: boolean
-}
-
-type NavigationErrorPayload = {
-  kind: 'http' | 'network'
-  url: string
-  statusCode?: number
-  statusText?: string
-  errorCode?: number
-  errorDescription?: string
-  serverMessage?: string
-}
-
-const INTERNAL_PAGE_FILE_MAP: Record<InternalPageName, string> = {
-  downloads: 'bret-downloads.html',
-  settings: 'bret-settings.html',
-  history: 'bret-history.html',
-}
-
-const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
-  searchEngine: 'google',
-  homePage: 'bret://newtab',
-  askBeforeDownload: false,
-  sendDoNotTrack: true,
-  blockThirdPartyCookies: false,
-}
+export type { ConsoleMessageEntry, NetworkRequestEntry, Tab } from './tab-manager/types'
 
 export class TabManager {
   private tabs: Map<number, Tab> = new Map()
@@ -107,9 +44,12 @@ export class TabManager {
   private nextHistoryRecordId = 1
   private networkHooked = false
   private downloadsHooked = false
+  private contextMenuService: TabContextMenuService
+  private navigationErrorRenderer: NavigationErrorRenderer
   private settingsStoragePath: string
+  private historyStoragePath: string
+  private downloadsStoragePath: string
   private browserSettings: BrowserSettings
-  private navigationErrorTemplateCache: string | null = null
   private readonly maxLogEntries = 200
   private readonly maxDownloadRecords = 200
   private readonly maxHistoryRecords = 500
@@ -125,9 +65,33 @@ export class TabManager {
     this.publicPath = publicPath
     this.newTabUrl = this.resolvePublicFileUrl('new-tab.html')
     this.broadcastToUI = broadcastToUI
-    this.settingsStoragePath = path.join(app.getPath('userData'), 'browser-settings.json')
-    this.browserSettings = this.loadSettingsFromDisk()
+    this.contextMenuService = new TabContextMenuService(this.window, (url) => {
+      this.createTab(url)
+    })
+    this.navigationErrorRenderer = new NavigationErrorRenderer((fileName) => this.resolveAssetFilePath(fileName))
+    
+    const userDataPath = app.getPath('userData')
+    this.settingsStoragePath = path.join(userDataPath, 'browser-settings.json')
+    this.historyStoragePath = path.join(userDataPath, 'browser-history.json')
+    this.downloadsStoragePath = path.join(userDataPath, 'browser-downloads.json')
+    
+    this.browserSettings = loadSettingsFromDisk(this.settingsStoragePath)
+    this.historyRecords = loadHistoryFromDisk(this.historyStoragePath)
+    this.downloadRecords = loadDownloadsFromDisk(this.downloadsStoragePath)
+    
+    this.nextHistoryRecordId = this.deriveNextId(this.historyRecords, 'history')
+    this.nextDownloadRecordId = this.deriveNextId(this.downloadRecords, 'download')
+    
     this.ensureDownloadTracking()
+  }
+
+  private deriveNextId(records: Array<{ id: string }>, prefix: string): number {
+    if (!records.length) return 1
+    const ids = records.map(r => {
+      const parts = r.id.split(`${prefix}-`)
+      return parts.length > 1 ? parseInt(parts[1], 10) : 0
+    }).filter(id => !isNaN(id))
+    return ids.length ? Math.max(...ids) + 1 : 1
   }
 
   private sendToUI(channel: string, payload?: any) {
@@ -225,7 +189,7 @@ export class TabManager {
       this.sendToUI('tab:updated', { id, change: { url: displayUrl, title: tab.title } })
       this.recordHistoryEntry(displayUrl, tab.title)
 
-      void this.renderNavigationError(tab, {
+      void this.navigationErrorRenderer.render(tab, {
         kind: 'network',
         url: validatedURL,
         errorCode,
@@ -234,50 +198,8 @@ export class TabManager {
     })
 
     // Context Menu
-    view.webContents.on('context-menu', (event, params) => {
-      const menu = new Menu()
-      
-      // Navigation
-      menu.append(new MenuItem({ 
-        label: 'Back',
-        enabled: view.webContents.canGoBack(),
-        click: () => view.webContents.goBack() 
-      }))
-      menu.append(new MenuItem({ 
-        label: 'Forward',
-        enabled: view.webContents.canGoForward(),
-        click: () => view.webContents.goForward() 
-      }))
-      menu.append(new MenuItem({ 
-        label: 'Reload',
-        click: () => view.webContents.reload() 
-      }))
-      
-      menu.append(new MenuItem({ type: 'separator' }))
-      
-      // Link operations
-      if (params.linkURL) {
-        menu.append(new MenuItem({ 
-            label: 'Open Link in New Tab', 
-            click: () => this.createTab(params.linkURL)
-        }))
-        menu.append(new MenuItem({ type: 'separator' }))
-      }
-
-      // Copy/Paste
-      menu.append(new MenuItem({ role: 'cut' }))
-      menu.append(new MenuItem({ role: 'copy' }))
-      menu.append(new MenuItem({ role: 'paste' }))
-      menu.append(new MenuItem({ role: 'selectAll' }))
-      
-      // Inspect
-      menu.append(new MenuItem({ type: 'separator' }))
-      menu.append(new MenuItem({ 
-        label: 'Inspect Element', 
-        click: () => view.webContents.inspectElement(params.x, params.y) 
-      }))
-
-      menu.popup()
+    view.webContents.on('context-menu', (_event, params) => {
+      this.contextMenuService.show(tab, params)
     })
 
     // Listen for favicons
@@ -522,6 +444,7 @@ export class TabManager {
       lower.startsWith('http:') ||
       lower.startsWith('https:') ||
       lower.startsWith('file:') ||
+      lower.startsWith('data:') ||
       lower.startsWith('bret://')
     )
   }
@@ -558,7 +481,7 @@ export class TabManager {
       return internal
     }
 
-    if (!/^(https?:\/\/|file:\/\/|bret:\/\/)/i.test(inputUrl)) {
+    if (!/^(https?:\/\/|file:\/\/|data:|bret:\/\/)/i.test(inputUrl)) {
       const normalized = `https://${inputUrl}`
       return { loadUrl: normalized, displayUrl: normalized }
     }
@@ -607,12 +530,14 @@ export class TabManager {
 
     if (action === 'clear') {
       this.downloadRecords = []
+      saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
     }
 
     if (action === 'remove') {
       const recordId = params.get('id')
       if (recordId) {
         this.downloadRecords = this.downloadRecords.filter((item) => item.id !== recordId)
+        saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
       }
     }
 
@@ -627,12 +552,14 @@ export class TabManager {
 
     if (action === 'clear') {
       this.historyRecords = []
+      saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
     }
 
     if (action === 'remove') {
       const recordId = params.get('id')
       if (recordId) {
         this.historyRecords = this.historyRecords.filter((item) => item.id !== recordId)
+        saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
       }
     }
 
@@ -647,14 +574,14 @@ export class TabManager {
 
     if (action === 'reset') {
       this.browserSettings = { ...DEFAULT_BROWSER_SETTINGS }
-      this.saveSettingsToDisk()
+      saveSettingsToDisk(this.settingsStoragePath, this.browserSettings)
       this.broadcastSettingsUpdate()
     }
 
     if (action === 'set') {
       const next: BrowserSettings = { ...this.browserSettings }
       const searchEngine = params.get('searchEngine')
-      if (this.isSearchEngineKey(searchEngine)) {
+      if (isSearchEngineKey(searchEngine)) {
         next.searchEngine = searchEngine
       }
 
@@ -664,15 +591,15 @@ export class TabManager {
         next.homePage = trimmed || DEFAULT_BROWSER_SETTINGS.homePage
       }
 
-      next.askBeforeDownload = this.parseBooleanParam(params.get('askBeforeDownload'), next.askBeforeDownload)
-      next.sendDoNotTrack = this.parseBooleanParam(params.get('sendDoNotTrack'), next.sendDoNotTrack)
-      next.blockThirdPartyCookies = this.parseBooleanParam(
+      next.askBeforeDownload = parseBooleanParam(params.get('askBeforeDownload'), next.askBeforeDownload)
+      next.sendDoNotTrack = parseBooleanParam(params.get('sendDoNotTrack'), next.sendDoNotTrack)
+      next.blockThirdPartyCookies = parseBooleanParam(
         params.get('blockThirdPartyCookies'),
         next.blockThirdPartyCookies,
       )
 
       this.browserSettings = next
-      this.saveSettingsToDisk()
+      saveSettingsToDisk(this.settingsStoragePath, this.browserSettings)
       this.broadcastSettingsUpdate()
     }
 
@@ -701,6 +628,7 @@ export class TabManager {
         existing,
         ...this.historyRecords.filter((item) => item.id !== existing.id),
       ]
+      saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
       this.broadcastHistoryUpdate()
       return
     }
@@ -717,6 +645,7 @@ export class TabManager {
     if (this.historyRecords.length > this.maxHistoryRecords) {
       this.historyRecords = this.historyRecords.slice(0, this.maxHistoryRecords)
     }
+    saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
     this.broadcastHistoryUpdate()
   }
 
@@ -725,6 +654,7 @@ export class TabManager {
     const existing = this.historyRecords.find((item) => item.url === url)
     if (!existing) return
     existing.title = title
+    saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
     this.broadcastHistoryUpdate()
   }
 
@@ -737,51 +667,6 @@ export class TabManager {
     if (lower.startsWith('chrome://')) return false
     if (lower.endsWith('/new-tab.html')) return false
     return true
-  }
-
-  private isSearchEngineKey(value: string | null): value is SearchEngineKey {
-    return value === 'google' || value === 'bing' || value === 'baidu'
-  }
-
-  private parseBooleanParam(value: string | null, fallback: boolean) {
-    if (value === '1' || value === 'true') return true
-    if (value === '0' || value === 'false') return false
-    return fallback
-  }
-
-  private loadSettingsFromDisk(): BrowserSettings {
-    try {
-      const raw = fs.readFileSync(this.settingsStoragePath, 'utf-8')
-      const parsed = JSON.parse(raw) as Partial<BrowserSettings>
-      const parsedSearchEngine = parsed.searchEngine ?? null
-      return {
-        searchEngine: this.isSearchEngineKey(parsedSearchEngine)
-          ? parsedSearchEngine
-          : DEFAULT_BROWSER_SETTINGS.searchEngine,
-        homePage: typeof parsed.homePage === 'string' && parsed.homePage.trim()
-          ? parsed.homePage.trim()
-          : DEFAULT_BROWSER_SETTINGS.homePage,
-        askBeforeDownload: typeof parsed.askBeforeDownload === 'boolean'
-          ? parsed.askBeforeDownload
-          : DEFAULT_BROWSER_SETTINGS.askBeforeDownload,
-        sendDoNotTrack: typeof parsed.sendDoNotTrack === 'boolean'
-          ? parsed.sendDoNotTrack
-          : DEFAULT_BROWSER_SETTINGS.sendDoNotTrack,
-        blockThirdPartyCookies: typeof parsed.blockThirdPartyCookies === 'boolean'
-          ? parsed.blockThirdPartyCookies
-          : DEFAULT_BROWSER_SETTINGS.blockThirdPartyCookies,
-      }
-    } catch {
-      return { ...DEFAULT_BROWSER_SETTINGS }
-    }
-  }
-
-  private saveSettingsToDisk() {
-    try {
-      fs.writeFileSync(this.settingsStoragePath, JSON.stringify(this.browserSettings, null, 2), 'utf-8')
-    } catch {
-      // 忽略写入失败，保持运行时可用
-    }
   }
 
   private toDisplayUrl(rawUrl: string) {
@@ -822,188 +707,12 @@ export class TabManager {
     return this.tabs.get(tabId)
   }
 
-  private shouldRenderHttpStatusError(statusCode: number) {
-    return statusCode >= 400
-  }
-
-  private extractHttpStatusText(statusCode: number, statusLine?: string) {
-    if (statusLine) {
-      const fromHttpLine = statusLine.match(/^HTTP\/\d(?:\.\d)?\s+\d+\s*(.*)$/i)
-      if (fromHttpLine && fromHttpLine[1]) {
-        return fromHttpLine[1].trim()
-      }
-      const fromPlainLine = statusLine.match(/^\d+\s+(.*)$/)
-      if (fromPlainLine && fromPlainLine[1]) {
-        return fromPlainLine[1].trim()
-      }
-    }
-
-    const commonMap: Record<number, string> = {
-      400: 'Bad Request',
-      401: 'Unauthorized',
-      403: 'Forbidden',
-      404: 'Not Found',
-      408: 'Request Timeout',
-      429: 'Too Many Requests',
-      500: 'Internal Server Error',
-      502: 'Bad Gateway',
-      503: 'Service Unavailable',
-      504: 'Gateway Timeout',
-    }
-    return commonMap[statusCode] || ''
-  }
-
-  private escapeHtml(value: string) {
-    return value
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;')
-  }
-
-  private normalizeErrorDescription(value: string) {
-    return value.replace(/^net::/i, '').replace(/_/g, ' ').trim()
-  }
-
-  private resolveHost(url: string) {
-    try {
-      return new URL(url).host || url
-    } catch {
-      return url
-    }
-  }
-
-  private getNavigationErrorTemplate() {
-    if (this.navigationErrorTemplateCache !== null) {
-      return this.navigationErrorTemplateCache
-    }
-
-    const filePath = this.resolveAssetFilePath('bret-error.html')
-    try {
-      this.navigationErrorTemplateCache = fs.readFileSync(filePath, 'utf-8')
-    } catch {
-      this.navigationErrorTemplateCache = ''
-    }
-
-    return this.navigationErrorTemplateCache
-  }
-
-  private replaceTemplateToken(template: string, token: string, value: string) {
-    return template.split(token).join(value)
-  }
-
-  private buildNavigationErrorHtml(payload: NavigationErrorPayload) {
-    const host = this.resolveHost(payload.url)
-    const escapedRetryUrl = this.escapeHtml(payload.url)
-
-    const title = payload.kind === 'http' ? '该网页无法正常运作' : '无法访问此网站'
-    const subtitle = payload.kind === 'http'
-      ? `${host} 目前无法处理此请求。`
-      : `无法连接到 ${host}。`
-
-    const statusLine = payload.kind === 'http' && typeof payload.statusCode === 'number'
-      ? `HTTP ERROR ${payload.statusCode}`
-      : typeof payload.errorCode === 'number'
-        ? `错误代码：${payload.errorCode}`
-        : '网络连接失败'
-
-    const details: string[] = []
-    if (payload.statusText) details.push(payload.statusText)
-    if (payload.errorDescription) details.push(this.normalizeErrorDescription(payload.errorDescription))
-    if (payload.serverMessage) details.push(payload.serverMessage)
-
-    const detailItems = details
-      .filter(Boolean)
-      .map((item) => `<li>${this.escapeHtml(item)}</li>`)
-      .join('')
-
-    let template = this.getNavigationErrorTemplate()
-    if (!template) {
-      return ''
-    }
-    template = this.replaceTemplateToken(template, '{{PAGE_TITLE}}', this.escapeHtml(title))
-    template = this.replaceTemplateToken(template, '{{TITLE}}', this.escapeHtml(title))
-    template = this.replaceTemplateToken(template, '{{SUBTITLE}}', this.escapeHtml(subtitle))
-    template = this.replaceTemplateToken(template, '{{STATUS_LINE}}', this.escapeHtml(statusLine))
-    template = this.replaceTemplateToken(
-      template,
-      '{{DETAILS_BLOCK}}',
-      detailItems ? `<ul class="details">${detailItems}</ul>` : '',
-    )
-    template = this.replaceTemplateToken(template, '{{RETRY_URL}}', escapedRetryUrl)
-    return template
-  }
-
-  private async getCurrentPageTextSnippet(tab: Tab) {
-    try {
-      const text = await tab.view.webContents.executeJavaScript(
-        `
-          (() => {
-            const value = (document.body?.innerText || '').replace(/\\s+/g, ' ').trim();
-            return value.slice(0, 180);
-          })();
-        `,
-        true,
-      )
-      return typeof text === 'string' ? text : ''
-    } catch {
-      return ''
-    }
-  }
-
-  private shouldOverrideHttpErrorPage(snippet: string) {
-    const normalized = snippet.trim().toLowerCase()
-    if (!normalized) return true
-    if (normalized.length <= 220) {
-      return (
-        normalized === 'not found' ||
-        normalized.includes('domain not configured') ||
-        normalized.includes('bad gateway') ||
-        normalized.includes('gateway timeout') ||
-        normalized.includes('service unavailable') ||
-        normalized.includes('http error') ||
-        normalized.includes('404') ||
-        normalized.includes('502') ||
-        normalized.includes('503') ||
-        normalized.includes('504')
-      )
-    }
-    return false
-  }
-
-  private async renderNavigationError(tab: Tab, payload: NavigationErrorPayload) {
-    if (tab.view.webContents.isDestroyed()) return
-
-    const finalPayload: NavigationErrorPayload = { ...payload }
-    if (payload.kind === 'http') {
-      const snippet = await this.getCurrentPageTextSnippet(tab)
-      if (!this.shouldOverrideHttpErrorPage(snippet)) return
-      if (snippet) {
-        finalPayload.serverMessage = `服务器返回：${snippet}`
-      }
-    }
-
-    const html = this.buildNavigationErrorHtml(finalPayload)
-    if (!html) return
-    const script = `
-      (() => {
-        const html = ${JSON.stringify(html).replace(/</g, '\\u003c')};
-        document.open();
-        document.write(html);
-        document.close();
-      })();
-    `
-    await tab.view.webContents.executeJavaScript(script, true).catch(() => {
-      // 保持原始 URL，不做额外处理，避免地址栏被重置
-    })
-  }
-
   private ensureDownloadTracking() {
     if (this.downloadsHooked) return
     this.downloadsHooked = true
 
     session.defaultSession.on('will-download', (_event, item) => {
+      this.contextMenuService.prepareWillDownload(item, this.browserSettings.askBeforeDownload)
       this.trackDownloadItem(item)
     })
   }
@@ -1024,12 +733,14 @@ export class TabManager {
     if (this.downloadRecords.length > this.maxDownloadRecords) {
       this.downloadRecords = this.downloadRecords.slice(0, this.maxDownloadRecords)
     }
+    saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
     this.broadcastDownloadsUpdate()
 
     item.on('updated', (_, state) => {
       record.receivedBytes = item.getReceivedBytes()
       record.totalBytes = item.getTotalBytes()
       record.state = state === 'interrupted' ? 'interrupted' : item.isPaused() ? 'paused' : 'in_progress'
+      saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
       this.broadcastDownloadsUpdate()
     })
 
@@ -1041,6 +752,7 @@ export class TabManager {
       if (state === 'completed') record.state = 'completed'
       if (state === 'cancelled') record.state = 'cancelled'
       if (state === 'interrupted') record.state = 'interrupted'
+      saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
       this.broadcastDownloadsUpdate()
     })
   }
@@ -1123,14 +835,14 @@ export class TabManager {
       if (
         details.resourceType === 'mainFrame' &&
         this.isHttpLikeUrl(details.url) &&
-        this.shouldRenderHttpStatusError(details.statusCode)
+        this.navigationErrorRenderer.shouldRenderHttpStatusError(details.statusCode)
       ) {
         const tab = this.getTabByWebContentsId(details.webContentsId)
         if (!tab) return
         if (tab.view.webContents.isDestroyed()) return
         if (tab.view.webContents.getURL() !== details.url) return
 
-        const statusText = this.extractHttpStatusText(
+        const statusText = this.navigationErrorRenderer.extractHttpStatusText(
           details.statusCode,
           typeof (details as { statusLine?: unknown }).statusLine === 'string'
             ? (details as { statusLine?: string }).statusLine
@@ -1142,7 +854,7 @@ export class TabManager {
         tab.url = displayUrl
         this.sendToUI('tab:updated', { id: tab.id, change: { title: tab.title, url: displayUrl } })
 
-        void this.renderNavigationError(tab, {
+        void this.navigationErrorRenderer.render(tab, {
           kind: 'http',
           url: details.url,
           statusCode: details.statusCode,

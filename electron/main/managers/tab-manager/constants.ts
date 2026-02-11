@@ -1,0 +1,15 @@
+import type { BrowserSettings, InternalPageName } from './types'
+
+export const INTERNAL_PAGE_FILE_MAP: Record<InternalPageName, string> = {
+  downloads: 'bret-downloads.html',
+  settings: 'bret-settings.html',
+  history: 'bret-history.html',
+}
+
+export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
+  searchEngine: 'google',
+  homePage: 'bret://newtab',
+  askBeforeDownload: false,
+  sendDoNotTrack: true,
+  blockThirdPartyCookies: false,
+}
