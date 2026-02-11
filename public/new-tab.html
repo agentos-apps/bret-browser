@@ -337,6 +337,32 @@
 
       // 搜索功能
       const searchInput = document.getElementById('searchInput');
+      const SEARCH_ENGINE_URLS = {
+        google: 'https://www.google.com/search?q=',
+        bing: 'https://www.bing.com/search?q=',
+        baidu: 'https://www.baidu.com/s?wd=',
+      };
+      const SEARCH_ENGINE_LABELS = {
+        google: 'Google',
+        bing: 'Bing',
+        baidu: '百度',
+      };
+      let currentSearchEngine = 'google';
+
+      const applySettings = (settings) => {
+        const engine = settings && typeof settings.searchEngine === 'string' ? settings.searchEngine : '';
+        if (engine === 'google' || engine === 'bing' || engine === 'baidu') {
+          currentSearchEngine = engine;
+        } else {
+          currentSearchEngine = 'google';
+        }
+        searchInput.placeholder = `${SEARCH_ENGINE_LABELS[currentSearchEngine]} 搜索或输入网址`;
+      };
+
+      window.addEventListener('bret:settings:update', (event) => {
+        applySettings(event.detail);
+      });
+      applySettings(window.__BRET_SETTINGS__);
       
       searchInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
@@ -347,8 +373,8 @@
               const url = value.startsWith('http') ? value : 'https://' + value;
               window.location.href = url;
             } else {
-              // 使用 Google 搜索
-              window.location.href = 'https://www.google.com/search?q=' + encodeURIComponent(value);
+              const prefix = SEARCH_ENGINE_URLS[currentSearchEngine] || SEARCH_ENGINE_URLS.google;
+              window.location.href = prefix + encodeURIComponent(value);
             }
           }
         }

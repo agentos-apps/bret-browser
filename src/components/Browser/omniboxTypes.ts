@@ -24,13 +24,6 @@ export type OmniboxOverlayPayload = {
   selectedIndex: number;
 };
 
-export type TooltipPayload = {
-  text: string;
-  rect: OverlayRect;
-  placement?: 'bottom';
-  offset?: number;
-};
-
 export type UserMenuPayload = {
   rect: OverlayRect;
   user: {

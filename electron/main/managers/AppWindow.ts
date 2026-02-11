@@ -8,6 +8,7 @@ import {
   INDEX_HTML_PATH 
 } from '../constants'
 import type { ManagerContext } from '../types'
+import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
 
 /**
  * 应用窗口管理器
@@ -42,6 +43,8 @@ export class AppWindow {
     if (process.platform === 'darwin') {
       this.win.setWindowButtonVisibility(false)
     }
+
+    bindStandardEditShortcuts(this.win.webContents)
 
     // 注意：不在 ready-to-show 时自动显示窗口
     // 而是根据认证状态决定何时显示（未认证显示小窗口，已认证显示大窗口）

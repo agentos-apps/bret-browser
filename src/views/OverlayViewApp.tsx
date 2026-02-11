@@ -1,20 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { OmniboxOverlayPayload, TooltipPayload, UserMenuPayload } from '@/components/Browser/omniboxTypes';
+import type { OmniboxOverlayPayload, UserMenuPayload } from '@/components/Browser/omniboxTypes';
 import { UserMenuOverlay } from '@/components/Browser/UserMenuOverlay';
 
 export const OverlayViewApp: React.FC = () => {
-  const [tooltip, setTooltip] = useState<TooltipPayload | null>(null);
   const [omnibox, setOmnibox] = useState<OmniboxOverlayPayload | null>(null);
   const [userMenu, setUserMenu] = useState<UserMenuPayload | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    const removeTooltipShow = window.ipcRenderer.on('overlay:tooltip:show', (_event, payload: TooltipPayload) => {
-      setTooltip(payload);
-    });
-    const removeTooltipHide = window.ipcRenderer.on('overlay:tooltip:hide', () => {
-      setTooltip(null);
-    });
     const removeOmniboxShow = window.ipcRenderer.on('overlay:omnibox:show', (_event, payload: OmniboxOverlayPayload) => {
       setOmnibox(payload);
     });
@@ -38,8 +31,6 @@ export const OverlayViewApp: React.FC = () => {
     });
 
     return () => {
-      removeTooltipShow();
-      removeTooltipHide();
       removeOmniboxShow();
       removeOmniboxUpdate();
       removeOmniboxHide();
@@ -83,16 +74,6 @@ export const OverlayViewApp: React.FC = () => {
       width: omnibox.rect.width,
     };
   }, [omnibox]);
-
-  const tooltipStyle = useMemo<React.CSSProperties | undefined>(() => {
-    if (!tooltip) return undefined;
-    const offset = tooltip.offset ?? 8;
-    return {
-      left: tooltip.rect.x + tooltip.rect.width / 2,
-      top: tooltip.rect.y + tooltip.rect.height + offset,
-      transform: 'translateX(-50%)',
-    };
-  }, [tooltip]);
 
   const activeIndex = hoverIndex ?? omnibox?.selectedIndex ?? -1;
 
@@ -142,15 +123,6 @@ export const OverlayViewApp: React.FC = () => {
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {tooltip && tooltipStyle && (
-        <div
-          className="absolute z-30 px-2 py-1 text-[12px] text-white bg-[#202124] rounded-md shadow-md pointer-events-none whitespace-nowrap"
-          style={tooltipStyle}
-        >
-          {tooltip.text}
         </div>
       )}
 

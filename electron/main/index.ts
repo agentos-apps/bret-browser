@@ -11,7 +11,7 @@ import { AuthManager } from './managers/AuthManager'
 import { AppWindow } from './managers/AppWindow'
 import { registerAllHandlers } from './ipc'
 import { createDevToolsMenu } from './menus/devtools.menu'
-import { VITE_PUBLIC, PRELOAD_PATH, VITE_DEV_SERVER_URL } from './constants'
+import { VITE_PUBLIC, PRELOAD_PATH } from './constants'
 import type { ManagerContext } from './types'
 
 // Disable GPU Acceleration for Windows 7
@@ -240,11 +240,9 @@ app.whenReady().then(() => {
   // 注册所有 IPC 处理器
   registerAllHandlers(getManagerContext())
   
-  // 在开发模式下设置开发者工具菜单
-  if (VITE_DEV_SERVER_URL) {
-    const devMenu = createDevToolsMenu(getManagerContext())
-    Menu.setApplicationMenu(devMenu)
-  }
+  // 始终设置应用菜单，确保编辑快捷键可用；开发模式额外显示 DevTools 菜单
+  const appMenu = createDevToolsMenu(getManagerContext())
+  Menu.setApplicationMenu(appMenu)
   
   // 创建主窗口
   createWindow()

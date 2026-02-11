@@ -91,8 +91,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({ payload, onClo
           className="w-full px-4 py-3 text-left text-[13px] text-[#3c4043] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition-colors duration-100 cursor-pointer"
           onClick={() =>
             handleMenuItemClick(() => {
-              // TODO: 实现浏览器设置功能
-              console.log('打开浏览器设置');
+              window.browserAPI?.createTab('bret://settings');
             })
           }
         >
@@ -102,8 +101,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({ payload, onClo
           className="w-full px-4 py-3 text-left text-[13px] text-[#3c4043] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition-colors duration-100 cursor-pointer"
           onClick={() =>
             handleMenuItemClick(() => {
-              // TODO: 实现下载管理功能
-              console.log('打开下载管理');
+              window.browserAPI?.createTab('bret://downloads');
             })
           }
         >
@@ -113,8 +111,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({ payload, onClo
           className="w-full px-4 py-3 text-left text-[13px] text-[#3c4043] hover:bg-[#f1f3f4] active:bg-[#e8eaed] transition-colors duration-100 cursor-pointer"
           onClick={() =>
             handleMenuItemClick(() => {
-              // TODO: 实现历史记录功能
-              console.log('打开历史记录');
+              window.browserAPI?.createTab('bret://history');
             })
           }
         >

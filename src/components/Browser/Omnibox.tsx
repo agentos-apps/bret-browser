@@ -13,6 +13,19 @@ const SUGGESTION_ROW_HEIGHT = 48; // Standard chrome-like height
 const SUGGESTION_PANEL_GAP = 6;
 const SUGGESTION_PANEL_PADDING = 8; // Reduced vertical padding
 const SHADOW_MARGIN = 20; // Margin for shadow rendering
+const NEW_TAB_FOCUS_RETRY_DELAYS = [0, 24, 80, 160, 280, 420] as const;
+const SEARCH_ENGINE_URLS = {
+  google: 'https://www.google.com/search?q=',
+  bing: 'https://www.bing.com/search?q=',
+  baidu: 'https://www.baidu.com/s?wd=',
+} as const;
+const SEARCH_ENGINE_LABELS = {
+  google: 'Google',
+  bing: 'Bing',
+  baidu: '百度',
+} as const;
+
+type SearchEngineKey = keyof typeof SEARCH_ENGINE_URLS;
 
 type HistoryEntry = {
   url: string;
@@ -22,10 +35,11 @@ type HistoryEntry = {
 
 const stripHttp = (url: string) => url.replace(/^https?:\/\//i, '');
 
-const isNewTabUrl = (url: string) => url.endsWith('/new-tab.html');
+const isNewTabUrl = (url: string) =>
+  /\/new-tab\.html(?:$|[?#])/i.test(url) || /^bret:\/\/newtab(?:$|[/?#])/i.test(url);
 
 const isLikelyUrl = (value: string) => {
-  if (/^https?:\/\//i.test(value) || /^file:\/\//i.test(value)) return true;
+  if (/^https?:\/\//i.test(value) || /^file:\/\//i.test(value) || /^bret:\/\//i.test(value)) return true;
   if (/\s/.test(value)) return false;
   if (value.includes('.')) return true;
   if (/^localhost(:\d+)?(\/|$)/i.test(value)) return true;
@@ -34,11 +48,12 @@ const isLikelyUrl = (value: string) => {
 };
 
 const normalizeUrl = (value: string) => {
-  if (/^https?:\/\//i.test(value) || /^file:\/\//i.test(value)) return value;
+  if (/^https?:\/\//i.test(value) || /^file:\/\//i.test(value) || /^bret:\/\//i.test(value)) return value;
   return `https://${value}`;
 };
 
-const toSearchUrl = (query: string) => `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+const toSearchUrl = (query: string, searchEngine: SearchEngineKey) =>
+  `${SEARCH_ENGINE_URLS[searchEngine]}${encodeURIComponent(query)}`;
 
 const loadHistory = (): HistoryEntry[] => {
   if (typeof window === 'undefined') return [];
@@ -111,11 +126,57 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   const [urlInput, setUrlInput] = useState('');
   const [userQuery, setUserQuery] = useState(''); // Store original user input
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>(() => loadHistory());
+  const [searchEngine, setSearchEngine] = useState<SearchEngineKey>('google');
   const [isFocused, setIsFocused] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const blurTimeoutRef = useRef<number | null>(null);
+  const focusRetryTimeoutRef = useRef<number | null>(null);
+  const focusRetryTokenRef = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const clearFocusRetry = useCallback(() => {
+    if (focusRetryTimeoutRef.current !== null) {
+      window.clearTimeout(focusRetryTimeoutRef.current);
+      focusRetryTimeoutRef.current = null;
+    }
+  }, []);
+
+  const requestNewTabFocus = useCallback(() => {
+    focusRetryTokenRef.current += 1;
+    const currentToken = focusRetryTokenRef.current;
+    clearFocusRetry();
+
+    const tryFocus = (attempt: number) => {
+      if (focusRetryTokenRef.current !== currentToken) return;
+
+      const input = inputRef.current;
+      if (!input) return;
+
+      if (document.activeElement === input) {
+        setIsFocused(true);
+        return;
+      }
+
+      window.focus();
+      input.focus({ preventScroll: true });
+      input.select();
+
+      if (document.activeElement === input) {
+        setIsFocused(true);
+        return;
+      }
+
+      const nextAttempt = attempt + 1;
+      if (nextAttempt >= NEW_TAB_FOCUS_RETRY_DELAYS.length) return;
+      focusRetryTimeoutRef.current = window.setTimeout(
+        () => tryFocus(nextAttempt),
+        NEW_TAB_FOCUS_RETRY_DELAYS[nextAttempt],
+      );
+    };
+
+    tryFocus(0);
+  }, [clearFocusRetry]);
 
   useEffect(() => {
     if (activeTab) {
@@ -124,6 +185,15 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
       setUserQuery(val);
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    if (!activeTab || !isNewTabUrl(activeTab.url)) return;
+    requestNewTabFocus();
+    return () => {
+      focusRetryTokenRef.current += 1;
+      clearFocusRetry();
+    };
+  }, [activeTab?.id, activeTab?.url, clearFocusRetry, requestNewTabFocus]);
 
   useEffect(() => {
     if (!activeTab || isNewTabUrl(activeTab.url)) return;
@@ -136,9 +206,26 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
 
   useEffect(() => {
     return () => {
+      clearFocusRetry();
       if (blurTimeoutRef.current !== null) {
         window.clearTimeout(blurTimeoutRef.current);
       }
+    };
+  }, [clearFocusRetry]);
+
+  useEffect(() => {
+    const removeSettingsUpdate = window.ipcRenderer.on(
+      'browser:settings:update',
+      (_event, settings: { searchEngine?: string }) => {
+        const engine = settings?.searchEngine;
+        if (engine === 'google' || engine === 'bing' || engine === 'baidu') {
+          setSearchEngine(engine);
+        }
+      },
+    );
+    window.ipcRenderer.send('shell:settings:sync:request');
+    return () => {
+      removeSettingsUpdate();
     };
   }, []);
 
@@ -171,10 +258,10 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
       candidates.push({
         id: `search:${input}`,
         kind: 'search',
-        url: toSearchUrl(input),
+        url: toSearchUrl(input, searchEngine),
         label: `搜索“${input}”`,
         displayValue: input, // Show only search query in input
-        meta: 'Google 搜索',
+        meta: `${SEARCH_ENGINE_LABELS[searchEngine]} 搜索`,
         score: 800,
       });
 
@@ -246,7 +333,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
     }
 
     return results;
-  }, [userQuery, tabs, historyEntries, isFocused]);
+  }, [userQuery, tabs, historyEntries, isFocused, searchEngine]);
 
   // Auto-fill effect using displayValue
   useEffect(() => {
@@ -357,7 +444,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
     const value = input.trim();
     if (!value) return null;
     if (isLikelyUrl(value)) return normalizeUrl(value);
-    return toSearchUrl(value);
+    return toSearchUrl(value, searchEngine);
   };
 
   const closePanel = useCallback((blurInput: boolean) => {
@@ -480,7 +567,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
 
         <input
           ref={inputRef}
-          className="relative z-10 w-full h-full bg-transparent border-none outline-none text-[#202124] text-[14px] truncate"
+          className="relative z-10 w-full h-full bg-transparent border-none outline-none text-[#202124] text-[14px] truncate select-text"
           value={urlInput}
           onChange={handleInputChange}
           onKeyDown={handleNavigate}

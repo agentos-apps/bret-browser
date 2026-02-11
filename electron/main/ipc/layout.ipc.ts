@@ -28,6 +28,12 @@ export function registerLayoutHandlers(context: ManagerContext) {
     })
   })
 
+  // 同步浏览器设置
+  ipcMain.on('shell:settings:sync:request', (event) => {
+    if (!context.tabManager) return
+    event.sender.send('browser:settings:update', context.tabManager.getBrowserSettings())
+  })
+
   // 请求窗口尺寸
   ipcMain.on('shell:window:metrics:request', (event) => {
     if (!context.win) return

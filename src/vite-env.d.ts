@@ -27,13 +27,6 @@ type OmniboxOverlayPayload = {
   selectedIndex: number;
 };
 
-type TooltipPayload = {
-  text: string;
-  rect: OverlayRect;
-  placement?: 'bottom';
-  offset?: number;
-};
-
 type UserMenuPayload = {
   rect: OverlayRect;
   user: {
@@ -59,8 +52,6 @@ interface Window {
     windowControl: (action: 'minimize' | 'maximize' | 'close') => void
     updateLayout: (metrics: { headerHeight?: number; sidebarWidth?: number; sidebarOpen?: boolean }) => void
     toggleSidebar: () => void
-    showTooltip: (payload: TooltipPayload) => void
-    hideTooltip: () => void
     showOmnibox: (payload: OmniboxOverlayPayload) => void
     hideOmnibox: () => void
     setOverlayInteractive: (interactive: boolean) => void

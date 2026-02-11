@@ -1,5 +1,9 @@
-import { BrowserWindow, WebContentsView, Menu, MenuItem, shell, session } from 'electron'
+import { app, BrowserWindow, DownloadItem, WebContentsView, Menu, MenuItem, shell, session } from 'electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ViewLayoutManager } from './ViewLayoutManager'
+import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
 
 export interface Tab {
   id: number
@@ -27,19 +31,77 @@ export type NetworkRequestEntry = {
   timestamp: number
 }
 
+type InternalPageName = 'downloads' | 'settings' | 'history'
+
+type DownloadRecordState = 'in_progress' | 'paused' | 'completed' | 'cancelled' | 'interrupted'
+
+type DownloadRecord = {
+  id: string
+  url: string
+  filename: string
+  savePath?: string
+  state: DownloadRecordState
+  receivedBytes: number
+  totalBytes: number
+  startedAt: number
+  completedAt?: number
+}
+
+type HistoryRecord = {
+  id: string
+  url: string
+  title: string
+  lastVisited: number
+  visitCount: number
+}
+
+type SearchEngineKey = 'google' | 'bing' | 'baidu'
+
+type BrowserSettings = {
+  searchEngine: SearchEngineKey
+  homePage: string
+  askBeforeDownload: boolean
+  sendDoNotTrack: boolean
+  blockThirdPartyCookies: boolean
+}
+
+const INTERNAL_PAGE_FILE_MAP: Record<InternalPageName, string> = {
+  downloads: 'bret-downloads.html',
+  settings: 'bret-settings.html',
+  history: 'bret-history.html',
+}
+
+const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
+  searchEngine: 'google',
+  homePage: 'bret://newtab',
+  askBeforeDownload: false,
+  sendDoNotTrack: true,
+  blockThirdPartyCookies: false,
+}
+
 export class TabManager {
   private tabs: Map<number, Tab> = new Map()
   private activeTabId: number | null = null
   private window: BrowserWindow
   private layoutManager: ViewLayoutManager
+  private publicPath: string
   private nextTabId = 1
   private newTabUrl: string
   private broadcastToUI?: (channel: string, payload?: any) => void
   private consoleLogs: Map<number, ConsoleMessageEntry[]> = new Map()
   private networkLogs: Map<number, NetworkRequestEntry[]> = new Map()
   private webContentsIdToTabId: Map<number, number> = new Map()
+  private downloadRecords: DownloadRecord[] = []
+  private historyRecords: HistoryRecord[] = []
+  private nextDownloadRecordId = 1
+  private nextHistoryRecordId = 1
   private networkHooked = false
+  private downloadsHooked = false
+  private settingsStoragePath: string
+  private browserSettings: BrowserSettings
   private readonly maxLogEntries = 200
+  private readonly maxDownloadRecords = 200
+  private readonly maxHistoryRecords = 500
 
   constructor(
     window: BrowserWindow,
@@ -49,8 +111,12 @@ export class TabManager {
   ) {
     this.window = window
     this.layoutManager = layoutManager
-    this.newTabUrl = `file://${publicPath}/new-tab.html`
+    this.publicPath = publicPath
+    this.newTabUrl = this.resolvePublicFileUrl('new-tab.html')
     this.broadcastToUI = broadcastToUI
+    this.settingsStoragePath = path.join(app.getPath('userData'), 'browser-settings.json')
+    this.browserSettings = this.loadSettingsFromDisk()
+    this.ensureDownloadTracking()
   }
 
   private sendToUI(channel: string, payload?: any) {
@@ -63,7 +129,7 @@ export class TabManager {
 
   createTab(url?: string) {
     // 默认打开新标签页
-    const targetUrl = url || this.newTabUrl
+    const resolvedTarget = this.resolveTargetUrl(url || this.newTabUrl)
     
     const view = new WebContentsView({
       webPreferences: {
@@ -72,10 +138,11 @@ export class TabManager {
         sandbox: true,
       }
     })
+    bindStandardEditShortcuts(view.webContents)
 
     // Handle new windows
     view.webContents.setWindowOpenHandler(({ url }) => {
-      if (url.startsWith('http:') || url.startsWith('https:') || url.startsWith('file:')) {
+      if (this.isSupportedNavigationUrl(url)) {
         this.createTab(url)
       } else {
         // External protocols (mailto, tel, etc.)
@@ -89,7 +156,7 @@ export class TabManager {
       id,
       view,
       title: '新标签页',
-      url: targetUrl
+      url: resolvedTarget.displayUrl
     }
 
     this.tabs.set(id, tab)
@@ -98,24 +165,42 @@ export class TabManager {
     this.webContentsIdToTabId.set(view.webContents.id, id)
     this.ensureNetworkLogging()
 
+    // 在页面内跳转 bret:// 时转到内部页面
+    view.webContents.on('will-navigate', (event, navigationUrl) => {
+      if (!this.isBretInternalUrl(navigationUrl)) return
+      event.preventDefault()
+      this.loadURL(id, navigationUrl)
+    })
+
     // Load URL
-    view.webContents.loadURL(targetUrl)
+    view.webContents.loadURL(resolvedTarget.loadUrl)
     
     // Listen for title updates
     view.webContents.on('page-title-updated', (_, title) => {
       tab.title = title
       this.sendToUI('tab:updated', { id, change: { title } })
+      this.updateHistoryTitle(tab.url, title)
     })
 
     // Listen for URL updates (navigation)
     view.webContents.on('did-navigate', (_, newUrl) => {
-      tab.url = newUrl
-      this.sendToUI('tab:updated', { id, change: { url: newUrl } })
+      const displayUrl = this.toDisplayUrl(newUrl)
+      tab.url = displayUrl
+      this.sendToUI('tab:updated', { id, change: { url: displayUrl } })
+      this.recordHistoryEntry(displayUrl, tab.title)
     })
     
     view.webContents.on('did-navigate-in-page', (_, newUrl) => {
-      tab.url = newUrl
-      this.sendToUI('tab:updated', { id, change: { url: newUrl } })
+      const displayUrl = this.toDisplayUrl(newUrl)
+      tab.url = displayUrl
+      this.sendToUI('tab:updated', { id, change: { url: displayUrl } })
+      this.recordHistoryEntry(displayUrl, tab.title)
+    })
+
+    view.webContents.on('did-finish-load', () => {
+      this.syncDownloadsToTab(tab)
+      this.syncHistoryToTab(tab)
+      this.syncSettingsToTab(tab)
     })
 
     // Context Menu
@@ -252,13 +337,11 @@ export class TabManager {
   loadURL(id: number, url: string) {
     const tab = this.tabs.get(id)
     if (!tab) return
-    
-    // Ensure protocol
-    if (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('file://')) {
-      url = 'https://' + url
-    }
-    
-    tab.view.webContents.loadURL(url)
+
+    const resolved = this.resolveTargetUrl(url)
+    tab.url = resolved.displayUrl
+    this.sendToUI('tab:updated', { id, change: { url: resolved.displayUrl } })
+    tab.view.webContents.loadURL(resolved.loadUrl)
   }
 
   closeTab(id: number) {
@@ -374,6 +457,435 @@ export class TabManager {
     return list.slice(-Math.max(1, limit))
   }
 
+  getBrowserSettings(): BrowserSettings {
+    return { ...this.browserSettings }
+  }
+
+  private resolvePublicFileUrl(fileName: string) {
+    const filePath = this.resolveAssetFilePath(fileName)
+    return pathToFileURL(filePath).toString()
+  }
+
+  private resolveAssetFilePath(fileName: string) {
+    const candidates: string[] = []
+    const appRoot = process.env.APP_ROOT
+    if (appRoot) {
+      candidates.push(path.join(appRoot, 'public', fileName))
+    }
+    candidates.push(path.join(this.publicPath, fileName))
+    if (appRoot) {
+      candidates.push(path.join(appRoot, 'dist', fileName))
+    }
+
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        return candidate
+      }
+    }
+
+    return candidates[0]
+  }
+
+  private isSupportedNavigationUrl(url: string) {
+    const lower = url.toLowerCase()
+    return (
+      lower.startsWith('http:') ||
+      lower.startsWith('https:') ||
+      lower.startsWith('file:') ||
+      lower.startsWith('bret://')
+    )
+  }
+
+  private isBretInternalUrl(url: string) {
+    return url.toLowerCase().startsWith('bret://')
+  }
+
+  private isDownloadsPageUrl(url: string) {
+    return url.toLowerCase().startsWith('bret://downloads')
+  }
+
+  private isHistoryPageUrl(url: string) {
+    return url.toLowerCase().startsWith('bret://history')
+  }
+
+  private isSettingsPageUrl(url: string) {
+    return url.toLowerCase().startsWith('bret://settings')
+  }
+
+  private isNewTabPageUrl(url: string) {
+    return url.toLowerCase().endsWith('/new-tab.html') || url.toLowerCase().startsWith('bret://newtab')
+  }
+
+  private resolveTargetUrl(inputUrl: string): { loadUrl: string; displayUrl: string } {
+    const internal = this.resolveInternalPageUrl(inputUrl)
+    if (internal) {
+      return internal
+    }
+
+    if (!/^(https?:\/\/|file:\/\/|bret:\/\/)/i.test(inputUrl)) {
+      const normalized = `https://${inputUrl}`
+      return { loadUrl: normalized, displayUrl: normalized }
+    }
+
+    return { loadUrl: inputUrl, displayUrl: inputUrl }
+  }
+
+  private resolveInternalPageUrl(url: string): { loadUrl: string; displayUrl: string } | null {
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      return null
+    }
+
+    if (parsed.protocol.toLowerCase() !== 'bret:') {
+      return null
+    }
+
+    const page = parsed.hostname.toLowerCase() as InternalPageName
+    if (!INTERNAL_PAGE_FILE_MAP[page]) {
+      return null
+    }
+
+    const params = new URLSearchParams(parsed.searchParams)
+    if (page === 'downloads') {
+      this.applyDownloadsAction(params)
+    }
+    if (page === 'history') {
+      this.applyHistoryAction(params)
+    }
+    if (page === 'settings') {
+      this.applySettingsAction(params)
+    }
+
+    const normalizedSearch = params.toString()
+    const search = normalizedSearch ? `?${normalizedSearch}` : ''
+    const displayUrl = `bret://${page}${search}${parsed.hash || ''}`
+    const loadUrl = `${this.resolvePublicFileUrl(INTERNAL_PAGE_FILE_MAP[page])}${search}${parsed.hash || ''}`
+    return { loadUrl, displayUrl }
+  }
+
+  private applyDownloadsAction(params: URLSearchParams) {
+    const action = params.get('action')
+    if (!action) return
+
+    if (action === 'clear') {
+      this.downloadRecords = []
+    }
+
+    if (action === 'remove') {
+      const recordId = params.get('id')
+      if (recordId) {
+        this.downloadRecords = this.downloadRecords.filter((item) => item.id !== recordId)
+      }
+    }
+
+    params.delete('action')
+    params.delete('id')
+    this.broadcastDownloadsUpdate()
+  }
+
+  private applyHistoryAction(params: URLSearchParams) {
+    const action = params.get('action')
+    if (!action) return
+
+    if (action === 'clear') {
+      this.historyRecords = []
+    }
+
+    if (action === 'remove') {
+      const recordId = params.get('id')
+      if (recordId) {
+        this.historyRecords = this.historyRecords.filter((item) => item.id !== recordId)
+      }
+    }
+
+    params.delete('action')
+    params.delete('id')
+    this.broadcastHistoryUpdate()
+  }
+
+  private applySettingsAction(params: URLSearchParams) {
+    const action = params.get('action')
+    if (!action) return
+
+    if (action === 'reset') {
+      this.browserSettings = { ...DEFAULT_BROWSER_SETTINGS }
+      this.saveSettingsToDisk()
+      this.broadcastSettingsUpdate()
+    }
+
+    if (action === 'set') {
+      const next: BrowserSettings = { ...this.browserSettings }
+      const searchEngine = params.get('searchEngine')
+      if (this.isSearchEngineKey(searchEngine)) {
+        next.searchEngine = searchEngine
+      }
+
+      const homePage = params.get('homePage')
+      if (typeof homePage === 'string') {
+        const trimmed = homePage.trim()
+        next.homePage = trimmed || DEFAULT_BROWSER_SETTINGS.homePage
+      }
+
+      next.askBeforeDownload = this.parseBooleanParam(params.get('askBeforeDownload'), next.askBeforeDownload)
+      next.sendDoNotTrack = this.parseBooleanParam(params.get('sendDoNotTrack'), next.sendDoNotTrack)
+      next.blockThirdPartyCookies = this.parseBooleanParam(
+        params.get('blockThirdPartyCookies'),
+        next.blockThirdPartyCookies,
+      )
+
+      this.browserSettings = next
+      this.saveSettingsToDisk()
+      this.broadcastSettingsUpdate()
+    }
+
+    params.delete('action')
+    params.delete('searchEngine')
+    params.delete('homePage')
+    params.delete('askBeforeDownload')
+    params.delete('sendDoNotTrack')
+    params.delete('blockThirdPartyCookies')
+  }
+
+  private recordHistoryEntry(url: string, title?: string) {
+    if (!this.shouldTrackHistory(url)) return
+
+    const now = Date.now()
+    const normalizedUrl = String(url)
+    const existing = this.historyRecords.find((item) => item.url === normalizedUrl)
+
+    if (existing) {
+      existing.lastVisited = now
+      existing.visitCount += 1
+      if (title) {
+        existing.title = title
+      }
+      this.historyRecords = [
+        existing,
+        ...this.historyRecords.filter((item) => item.id !== existing.id),
+      ]
+      this.broadcastHistoryUpdate()
+      return
+    }
+
+    const record: HistoryRecord = {
+      id: `history-${this.nextHistoryRecordId++}`,
+      url: normalizedUrl,
+      title: title || normalizedUrl,
+      lastVisited: now,
+      visitCount: 1,
+    }
+
+    this.historyRecords.unshift(record)
+    if (this.historyRecords.length > this.maxHistoryRecords) {
+      this.historyRecords = this.historyRecords.slice(0, this.maxHistoryRecords)
+    }
+    this.broadcastHistoryUpdate()
+  }
+
+  private updateHistoryTitle(url: string, title: string) {
+    if (!title || !this.shouldTrackHistory(url)) return
+    const existing = this.historyRecords.find((item) => item.url === url)
+    if (!existing) return
+    existing.title = title
+    this.broadcastHistoryUpdate()
+  }
+
+  private shouldTrackHistory(url: string) {
+    if (!url) return false
+    const lower = url.toLowerCase()
+    if (lower.startsWith('bret://')) return false
+    if (lower === 'about:blank') return false
+    if (lower.startsWith('devtools://')) return false
+    if (lower.startsWith('chrome://')) return false
+    if (lower.endsWith('/new-tab.html')) return false
+    return true
+  }
+
+  private isSearchEngineKey(value: string | null): value is SearchEngineKey {
+    return value === 'google' || value === 'bing' || value === 'baidu'
+  }
+
+  private parseBooleanParam(value: string | null, fallback: boolean) {
+    if (value === '1' || value === 'true') return true
+    if (value === '0' || value === 'false') return false
+    return fallback
+  }
+
+  private loadSettingsFromDisk(): BrowserSettings {
+    try {
+      const raw = fs.readFileSync(this.settingsStoragePath, 'utf-8')
+      const parsed = JSON.parse(raw) as Partial<BrowserSettings>
+      const parsedSearchEngine = parsed.searchEngine ?? null
+      return {
+        searchEngine: this.isSearchEngineKey(parsedSearchEngine)
+          ? parsedSearchEngine
+          : DEFAULT_BROWSER_SETTINGS.searchEngine,
+        homePage: typeof parsed.homePage === 'string' && parsed.homePage.trim()
+          ? parsed.homePage.trim()
+          : DEFAULT_BROWSER_SETTINGS.homePage,
+        askBeforeDownload: typeof parsed.askBeforeDownload === 'boolean'
+          ? parsed.askBeforeDownload
+          : DEFAULT_BROWSER_SETTINGS.askBeforeDownload,
+        sendDoNotTrack: typeof parsed.sendDoNotTrack === 'boolean'
+          ? parsed.sendDoNotTrack
+          : DEFAULT_BROWSER_SETTINGS.sendDoNotTrack,
+        blockThirdPartyCookies: typeof parsed.blockThirdPartyCookies === 'boolean'
+          ? parsed.blockThirdPartyCookies
+          : DEFAULT_BROWSER_SETTINGS.blockThirdPartyCookies,
+      }
+    } catch {
+      return { ...DEFAULT_BROWSER_SETTINGS }
+    }
+  }
+
+  private saveSettingsToDisk() {
+    try {
+      fs.writeFileSync(this.settingsStoragePath, JSON.stringify(this.browserSettings, null, 2), 'utf-8')
+    } catch {
+      // 忽略写入失败，保持运行时可用
+    }
+  }
+
+  private toDisplayUrl(rawUrl: string) {
+    const internalUrl = this.fromInternalFileUrl(rawUrl)
+    return internalUrl ?? rawUrl
+  }
+
+  private fromInternalFileUrl(rawUrl: string): string | null {
+    let parsed: URL
+    try {
+      parsed = new URL(rawUrl)
+    } catch {
+      return null
+    }
+
+    if (parsed.protocol !== 'file:') return null
+
+    let filePath = ''
+    try {
+      filePath = path.resolve(fileURLToPath(parsed))
+    } catch {
+      return null
+    }
+
+    for (const [page, fileName] of Object.entries(INTERNAL_PAGE_FILE_MAP)) {
+      const internalPath = path.resolve(this.resolveAssetFilePath(fileName))
+      if (filePath === internalPath) {
+        return `bret://${page}${parsed.search}${parsed.hash}`
+      }
+    }
+    return null
+  }
+
+  private ensureDownloadTracking() {
+    if (this.downloadsHooked) return
+    this.downloadsHooked = true
+
+    session.defaultSession.on('will-download', (_event, item) => {
+      this.trackDownloadItem(item)
+    })
+  }
+
+  private trackDownloadItem(item: DownloadItem) {
+    const record: DownloadRecord = {
+      id: `download-${this.nextDownloadRecordId++}`,
+      url: item.getURL(),
+      filename: item.getFilename(),
+      savePath: item.getSavePath() || undefined,
+      state: item.isPaused() ? 'paused' : 'in_progress',
+      receivedBytes: item.getReceivedBytes(),
+      totalBytes: item.getTotalBytes(),
+      startedAt: Date.now(),
+    }
+
+    this.downloadRecords.unshift(record)
+    if (this.downloadRecords.length > this.maxDownloadRecords) {
+      this.downloadRecords = this.downloadRecords.slice(0, this.maxDownloadRecords)
+    }
+    this.broadcastDownloadsUpdate()
+
+    item.on('updated', (_, state) => {
+      record.receivedBytes = item.getReceivedBytes()
+      record.totalBytes = item.getTotalBytes()
+      record.state = state === 'interrupted' ? 'interrupted' : item.isPaused() ? 'paused' : 'in_progress'
+      this.broadcastDownloadsUpdate()
+    })
+
+    item.once('done', (_, state) => {
+      record.receivedBytes = item.getReceivedBytes()
+      record.totalBytes = item.getTotalBytes()
+      record.savePath = item.getSavePath() || record.savePath
+      record.completedAt = Date.now()
+      if (state === 'completed') record.state = 'completed'
+      if (state === 'cancelled') record.state = 'cancelled'
+      if (state === 'interrupted') record.state = 'interrupted'
+      this.broadcastDownloadsUpdate()
+    })
+  }
+
+  private broadcastDownloadsUpdate() {
+    for (const tab of this.tabs.values()) {
+      this.syncDownloadsToTab(tab)
+    }
+  }
+
+  private syncDownloadsToTab(tab: Tab) {
+    if (!this.isDownloadsPageUrl(tab.url)) return
+
+    const payload = JSON.stringify(this.downloadRecords).replace(/</g, '\\u003c')
+    const script = `
+      window.__BRET_DOWNLOADS__ = ${payload};
+      window.dispatchEvent(new CustomEvent('bret:downloads:update', { detail: window.__BRET_DOWNLOADS__ }));
+    `
+
+    tab.view.webContents.executeJavaScript(script, true).catch(() => {
+      // 忽略页面尚未就绪导致的注入失败
+    })
+  }
+
+  private broadcastHistoryUpdate() {
+    for (const tab of this.tabs.values()) {
+      this.syncHistoryToTab(tab)
+    }
+  }
+
+  private syncHistoryToTab(tab: Tab) {
+    if (!this.isHistoryPageUrl(tab.url)) return
+
+    const payload = JSON.stringify(this.historyRecords).replace(/</g, '\\u003c')
+    const script = `
+      window.__BRET_HISTORY__ = ${payload};
+      window.dispatchEvent(new CustomEvent('bret:history:update', { detail: window.__BRET_HISTORY__ }));
+    `
+
+    tab.view.webContents.executeJavaScript(script, true).catch(() => {
+      // 忽略页面尚未就绪导致的注入失败
+    })
+  }
+
+  private broadcastSettingsUpdate() {
+    this.sendToUI('browser:settings:update', this.browserSettings)
+    for (const tab of this.tabs.values()) {
+      this.syncSettingsToTab(tab)
+    }
+  }
+
+  private syncSettingsToTab(tab: Tab) {
+    if (!this.isSettingsPageUrl(tab.url) && !this.isNewTabPageUrl(tab.url)) return
+
+    const payload = JSON.stringify(this.browserSettings).replace(/</g, '\\u003c')
+    const script = `
+      window.__BRET_SETTINGS__ = ${payload};
+      window.dispatchEvent(new CustomEvent('bret:settings:update', { detail: window.__BRET_SETTINGS__ }));
+    `
+
+    tab.view.webContents.executeJavaScript(script, true).catch(() => {
+      // 忽略页面尚未就绪导致的注入失败
+    })
+  }
+
   private ensureNetworkLogging() {
     if (this.networkHooked) return
     this.networkHooked = true
@@ -409,7 +921,8 @@ export class TabManager {
     }
   }
 
-  private pushNetworkLog(webContentsId: number, entry: NetworkRequestEntry) {
+  private pushNetworkLog(webContentsId: number | undefined, entry: NetworkRequestEntry) {
+    if (typeof webContentsId !== 'number') return
     const tabId = this.webContentsIdToTabId.get(webContentsId)
     if (!tabId) return
     const list = this.networkLogs.get(tabId)

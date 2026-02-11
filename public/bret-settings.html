@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Bret://settings</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --panel: #f8f9fa;
+        --panel-hover: #f1f3f4;
+        --text: #202124;
+        --text-subtle: #5f6368;
+        --border: #e0e3e7;
+        --accent: #1a73e8;
+      }
+
+      * { box-sizing: border-box; }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+
+      .page {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 28px 24px 56px;
+      }
+
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      .title {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 600;
+      }
+
+      .subtitle {
+        margin-top: 6px;
+        color: var(--text-subtle);
+        font-size: 13px;
+      }
+
+      .actions {
+        display: flex;
+        gap: 10px;
+      }
+
+      button,
+      input,
+      select {
+        font-family: inherit;
+      }
+
+      button {
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: #fff;
+        color: var(--text);
+        cursor: pointer;
+        padding: 7px 14px;
+        font-size: 13px;
+      }
+
+      button:hover {
+        background: var(--panel-hover);
+      }
+
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+
+      button.primary:hover {
+        filter: brightness(0.96);
+      }
+
+      .group {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: #fff;
+        overflow: hidden;
+      }
+
+      .row {
+        padding: 14px;
+        border-top: 1px solid var(--border);
+      }
+
+      .row:first-child {
+        border-top: none;
+      }
+
+      .row-title {
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .row-desc {
+        margin-top: 4px;
+        color: var(--text-subtle);
+        font-size: 12px;
+      }
+
+      .field {
+        margin-top: 10px;
+      }
+
+      .input,
+      .select {
+        width: 100%;
+        max-width: 360px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        height: 36px;
+        padding: 0 10px;
+        font-size: 13px;
+        color: var(--text);
+        background: #fff;
+        outline: none;
+      }
+
+      .input:focus,
+      .select:focus {
+        border-color: #9db8e7;
+      }
+
+      .switch {
+        margin-top: 10px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text);
+        font-size: 13px;
+      }
+
+      .footer {
+        margin-top: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .status {
+        color: var(--text-subtle);
+        font-size: 12px;
+      }
+
+      @media (max-width: 760px) {
+        .page {
+          padding: 22px 14px 40px;
+        }
+
+        .header {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .footer {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <div>
+          <h1 class="title">浏览器设置</h1>
+          <div class="subtitle">Bret://settings</div>
+        </div>
+        <div class="actions">
+          <button type="button" data-action="reload">刷新</button>
+          <button type="button" data-action="reset">恢复默认</button>
+        </div>
+      </header>
+
+      <section class="group">
+        <article class="row">
+          <div class="row-title">搜索引擎</div>
+          <div class="row-desc">地址栏输入普通文本并回车时使用的搜索引擎。</div>
+          <div class="field">
+            <select id="searchEngine" class="select">
+              <option value="google">Google</option>
+              <option value="bing">Bing</option>
+              <option value="baidu">百度</option>
+            </select>
+          </div>
+        </article>
+
+        <article class="row">
+          <div class="row-title">主页地址</div>
+          <div class="row-desc">保留为后续主页功能的默认跳转地址。</div>
+          <div class="field">
+            <input id="homePage" class="input" type="text" placeholder="例如：https://www.google.com" />
+          </div>
+        </article>
+
+        <article class="row">
+          <div class="row-title">下载与隐私</div>
+          <div class="switch">
+            <input id="askBeforeDownload" type="checkbox" />
+            <label for="askBeforeDownload">下载前询问保存位置</label>
+          </div>
+          <div class="switch">
+            <input id="sendDoNotTrack" type="checkbox" />
+            <label for="sendDoNotTrack">发送 Do Not Track 请求</label>
+          </div>
+          <div class="switch">
+            <input id="blockThirdPartyCookies" type="checkbox" />
+            <label for="blockThirdPartyCookies">阻止第三方 Cookie</label>
+          </div>
+        </article>
+      </section>
+
+      <div class="footer">
+        <div id="status" class="status">尚未修改</div>
+        <button type="button" class="primary" data-action="save">保存设置</button>
+      </div>
+    </main>
+
+    <script>
+      const DEFAULTS = {
+        searchEngine: 'google',
+        homePage: 'bret://newtab',
+        askBeforeDownload: false,
+        sendDoNotTrack: true,
+        blockThirdPartyCookies: false,
+      }
+
+      const state = {
+        settings: { ...DEFAULTS },
+      }
+
+      const getEl = (id) => document.getElementById(id)
+
+      const setStatus = (text) => {
+        const status = getEl('status')
+        if (status) status.textContent = text
+      }
+
+      const applyToForm = () => {
+        const searchEngine = getEl('searchEngine')
+        const homePage = getEl('homePage')
+        const askBeforeDownload = getEl('askBeforeDownload')
+        const sendDoNotTrack = getEl('sendDoNotTrack')
+        const blockThirdPartyCookies = getEl('blockThirdPartyCookies')
+
+        if (searchEngine instanceof HTMLSelectElement) {
+          searchEngine.value = state.settings.searchEngine || DEFAULTS.searchEngine
+        }
+        if (homePage instanceof HTMLInputElement) {
+          homePage.value = state.settings.homePage || DEFAULTS.homePage
+        }
+        if (askBeforeDownload instanceof HTMLInputElement) {
+          askBeforeDownload.checked = Boolean(state.settings.askBeforeDownload)
+        }
+        if (sendDoNotTrack instanceof HTMLInputElement) {
+          sendDoNotTrack.checked = Boolean(state.settings.sendDoNotTrack)
+        }
+        if (blockThirdPartyCookies instanceof HTMLInputElement) {
+          blockThirdPartyCookies.checked = Boolean(state.settings.blockThirdPartyCookies)
+        }
+      }
+
+      const readForm = () => {
+        const searchEngine = getEl('searchEngine')
+        const homePage = getEl('homePage')
+        const askBeforeDownload = getEl('askBeforeDownload')
+        const sendDoNotTrack = getEl('sendDoNotTrack')
+        const blockThirdPartyCookies = getEl('blockThirdPartyCookies')
+
+        return {
+          searchEngine: searchEngine instanceof HTMLSelectElement ? searchEngine.value : DEFAULTS.searchEngine,
+          homePage: homePage instanceof HTMLInputElement ? homePage.value.trim() : DEFAULTS.homePage,
+          askBeforeDownload: askBeforeDownload instanceof HTMLInputElement ? askBeforeDownload.checked : false,
+          sendDoNotTrack: sendDoNotTrack instanceof HTMLInputElement ? sendDoNotTrack.checked : true,
+          blockThirdPartyCookies:
+            blockThirdPartyCookies instanceof HTMLInputElement ? blockThirdPartyCookies.checked : false,
+        }
+      }
+
+      const saveSettings = () => {
+        const next = readForm()
+        const params = new URLSearchParams({
+          action: 'set',
+          searchEngine: next.searchEngine,
+          homePage: next.homePage || DEFAULTS.homePage,
+          askBeforeDownload: next.askBeforeDownload ? '1' : '0',
+          sendDoNotTrack: next.sendDoNotTrack ? '1' : '0',
+          blockThirdPartyCookies: next.blockThirdPartyCookies ? '1' : '0',
+        })
+        window.location.href = `bret://settings?${params.toString()}`
+      }
+
+      const resetSettings = () => {
+        window.location.href = 'bret://settings?action=reset'
+      }
+
+      const applyIncomingSettings = (incoming) => {
+        if (!incoming || typeof incoming !== 'object') return
+        state.settings = {
+          ...DEFAULTS,
+          ...incoming,
+        }
+        applyToForm()
+        setStatus(`最近同步：${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`)
+      }
+
+      document.addEventListener('click', (event) => {
+        const target = event.target
+        if (!(target instanceof HTMLElement)) return
+        const actionTarget = target.closest('[data-action]')
+        if (!actionTarget) return
+        const action = actionTarget.getAttribute('data-action')
+
+        if (action === 'reload') {
+          applyToForm()
+          setStatus('已刷新表单')
+          return
+        }
+
+        if (action === 'save') {
+          saveSettings()
+          return
+        }
+
+        if (action === 'reset') {
+          resetSettings()
+        }
+      })
+
+      document.addEventListener('input', () => {
+        setStatus('有未保存改动')
+      })
+
+      window.addEventListener('bret:settings:update', (event) => {
+        applyIncomingSettings(event.detail)
+      })
+
+      applyIncomingSettings(window.__BRET_SETTINGS__)
+    </script>
+  </body>
+</html>

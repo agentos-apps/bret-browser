@@ -1,5 +1,6 @@
 import { BrowserWindow, Rectangle, WebContentsView } from 'electron'
 import { ViewLayoutManager } from './ViewLayoutManager'
+import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
 
 type ShellViewKind = 'top' | 'side' | 'overlay'
 
@@ -82,6 +83,7 @@ export class ShellViewManager {
     }
 
     view.webContents.loadURL(this.resolveUrl(kind))
+    bindStandardEditShortcuts(view.webContents)
 
     return view
   }

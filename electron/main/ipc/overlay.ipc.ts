@@ -5,16 +5,6 @@ import type { ManagerContext } from '../types'
  * 注册 Overlay 相关的 IPC 处理器
  */
 export function registerOverlayHandlers(context: ManagerContext) {
-  // 显示 Tooltip
-  ipcMain.on('shell:overlay:tooltip:show', (_event, payload) => {
-    context.shellViewManager?.sendToOverlay('overlay:tooltip:show', payload)
-  })
-
-  // 隐藏 Tooltip
-  ipcMain.on('shell:overlay:tooltip:hide', () => {
-    context.shellViewManager?.sendToOverlay('overlay:tooltip:hide')
-  })
-
   // 显示 Omnibox
   ipcMain.on('shell:overlay:omnibox:show', (_event, payload) => {
     context.shellViewManager?.sendToOverlay('overlay:omnibox:show', payload)

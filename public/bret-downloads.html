@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Bret://downloads</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --panel: #f8f9fa;
+        --panel-hover: #f1f3f4;
+        --text: #202124;
+        --text-subtle: #5f6368;
+        --border: #e0e3e7;
+        --chip-bg: #eef3fd;
+        --chip-text: #1a73e8;
+        --danger: #d93025;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+
+      .page {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 28px 24px 56px;
+      }
+
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 18px;
+      }
+
+      .title {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 600;
+      }
+
+      .subtitle {
+        margin-top: 6px;
+        color: var(--text-subtle);
+        font-size: 13px;
+      }
+
+      .actions {
+        display: flex;
+        gap: 10px;
+      }
+
+      button {
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: #fff;
+        color: var(--text);
+        cursor: pointer;
+        padding: 7px 14px;
+        font-size: 13px;
+      }
+
+      button:hover {
+        background: var(--panel-hover);
+      }
+
+      .danger {
+        color: var(--danger);
+        border-color: rgba(217, 48, 37, 0.28);
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+
+      .stat {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px;
+        background: var(--panel);
+      }
+
+      .stat-label {
+        font-size: 12px;
+        color: var(--text-subtle);
+      }
+
+      .stat-value {
+        margin-top: 4px;
+        font-size: 20px;
+        font-weight: 600;
+      }
+
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .item {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px;
+        background: #fff;
+      }
+
+      .item-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .item-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 500;
+        word-break: break-all;
+      }
+
+      .item-meta {
+        margin-top: 6px;
+        color: var(--text-subtle);
+        font-size: 12px;
+        word-break: break-all;
+      }
+
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        background: var(--chip-bg);
+        color: var(--chip-text);
+        font-size: 12px;
+        padding: 4px 10px;
+        white-space: nowrap;
+      }
+
+      .chip.completed {
+        background: #e6f4ea;
+        color: #188038;
+      }
+
+      .chip.error {
+        background: #fce8e6;
+        color: #d93025;
+      }
+
+      .progress-wrap {
+        margin-top: 10px;
+      }
+
+      .progress-row {
+        display: flex;
+        justify-content: space-between;
+        color: var(--text-subtle);
+        font-size: 12px;
+        margin-bottom: 6px;
+      }
+
+      .progress {
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: #edf0f3;
+        overflow: hidden;
+      }
+
+      .progress > div {
+        height: 100%;
+        background: #1a73e8;
+      }
+
+      .item-actions {
+        margin-top: 10px;
+        display: flex;
+        justify-content: flex-end;
+      }
+
+      .empty {
+        border: 1px dashed var(--border);
+        border-radius: 12px;
+        padding: 28px 16px;
+        color: var(--text-subtle);
+        text-align: center;
+        font-size: 14px;
+      }
+
+      @media (max-width: 760px) {
+        .page {
+          padding: 22px 14px 40px;
+        }
+
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .header {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <div>
+          <h1 class="title">下载管理</h1>
+          <div class="subtitle">Bret://downloads</div>
+        </div>
+        <div class="actions">
+          <button type="button" data-action="reload">刷新</button>
+          <button type="button" class="danger" data-action="clear">清空记录</button>
+        </div>
+      </header>
+
+      <section class="stats" id="stats"></section>
+      <section class="list" id="list"></section>
+    </main>
+
+    <script>
+      const stateLabelMap = {
+        in_progress: '下载中',
+        paused: '已暂停',
+        completed: '已完成',
+        cancelled: '已取消',
+        interrupted: '下载失败',
+      }
+
+      const toArray = (value) => (Array.isArray(value) ? value : [])
+
+      const escapeHtml = (value) =>
+        String(value || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
+
+      const formatBytes = (value) => {
+        const num = Number(value || 0)
+        if (!Number.isFinite(num) || num <= 0) return '0 B'
+        const units = ['B', 'KB', 'MB', 'GB']
+        let size = num
+        let index = 0
+        while (size >= 1024 && index < units.length - 1) {
+          size /= 1024
+          index += 1
+        }
+        return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[index]}`
+      }
+
+      const formatTime = (timestamp) => {
+        if (!timestamp) return '--'
+        try {
+          return new Date(timestamp).toLocaleString('zh-CN', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        } catch {
+          return '--'
+        }
+      }
+
+      const getHostLabel = (url) => {
+        try {
+          return new URL(url).host || url
+        } catch {
+          return url
+        }
+      }
+
+      const getChipClass = (state) => {
+        if (state === 'completed') return 'chip completed'
+        if (state === 'cancelled' || state === 'interrupted') return 'chip error'
+        return 'chip'
+      }
+
+      const getStats = (records) => {
+        const totals = {
+          total: records.length,
+          in_progress: records.filter((item) => item.state === 'in_progress' || item.state === 'paused').length,
+          completed: records.filter((item) => item.state === 'completed').length,
+          failed: records.filter((item) => item.state === 'cancelled' || item.state === 'interrupted').length,
+        }
+
+        return [
+          { label: '全部', value: totals.total },
+          { label: '进行中', value: totals.in_progress },
+          { label: '已完成', value: totals.completed },
+          { label: '失败/取消', value: totals.failed },
+        ]
+      }
+
+      const render = (records) => {
+        const statsEl = document.getElementById('stats')
+        const listEl = document.getElementById('list')
+        if (!statsEl || !listEl) return
+
+        const stats = getStats(records)
+        statsEl.innerHTML = stats
+          .map(
+            (item) =>
+              `<article class="stat"><div class="stat-label">${item.label}</div><div class="stat-value">${item.value}</div></article>`,
+          )
+          .join('')
+
+        if (!records.length) {
+          listEl.innerHTML = '<div class="empty">暂无下载记录</div>'
+          return
+        }
+
+        listEl.innerHTML = records
+          .map((item) => {
+            const received = Number(item.receivedBytes || 0)
+            const total = Number(item.totalBytes || 0)
+            const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0
+            const progressText = total > 0 ? `${formatBytes(received)} / ${formatBytes(total)}` : formatBytes(received)
+            const chipClass = getChipClass(item.state)
+            const chipLabel = stateLabelMap[item.state] || '未知状态'
+
+            return `
+              <article class="item">
+                <div class="item-top">
+                  <div>
+                    <h2 class="item-title">${escapeHtml(item.filename || '未命名文件')}</h2>
+                    <div class="item-meta">来源：${escapeHtml(getHostLabel(item.url || ''))}</div>
+                    <div class="item-meta">开始时间：${escapeHtml(formatTime(item.startedAt))}</div>
+                    ${item.savePath ? `<div class="item-meta">保存位置：${escapeHtml(item.savePath)}</div>` : ''}
+                  </div>
+                  <span class="${chipClass}">${chipLabel}</span>
+                </div>
+                <div class="progress-wrap">
+                  <div class="progress-row">
+                    <span>${progressText}</span>
+                    <span>${percent}%</span>
+                  </div>
+                  <div class="progress"><div style="width:${percent}%"></div></div>
+                </div>
+                <div class="item-actions">
+                  <button type="button" data-action="remove" data-id="${escapeHtml(item.id)}">移除</button>
+                </div>
+              </article>
+            `
+          })
+          .join('')
+      }
+
+      const getCurrentRecords = () => {
+        return toArray(window.__BRET_DOWNLOADS__)
+      }
+
+      const removeRecord = (recordId) => {
+        if (!recordId) return
+        window.location.href = `bret://downloads?action=remove&id=${encodeURIComponent(recordId)}`
+      }
+
+      const clearAll = () => {
+        window.location.href = 'bret://downloads?action=clear'
+      }
+
+      window.addEventListener('bret:downloads:update', (event) => {
+        const records = toArray(event.detail)
+        render(records)
+      })
+
+      document.addEventListener('click', (event) => {
+        const target = event.target
+        if (!(target instanceof HTMLElement)) return
+        const actionTarget = target.closest('[data-action]')
+        if (!actionTarget) return
+
+        const action = actionTarget.getAttribute('data-action')
+        if (action === 'reload') {
+          render(getCurrentRecords())
+          return
+        }
+
+        if (action === 'clear') {
+          clearAll()
+          return
+        }
+
+        if (action === 'remove') {
+          removeRecord(actionTarget.getAttribute('data-id'))
+        }
+      })
+
+      render(getCurrentRecords())
+    </script>
+  </body>
+</html>
