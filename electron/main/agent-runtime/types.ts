@@ -1,4 +1,4 @@
-import type { TabManager } from '../TabManager'
+import type { TabManager } from '../managers/TabManager'
 
 export type ActionErrorType =
   | 'validation'

@@ -31,7 +31,7 @@ export class ShellViewManager {
     this.resolveUrl = resolveUrl
   }
 
-  initialize() {
+  async initialize(): Promise<void> {
     this.sideView = this.createView('side')
     this.topView = this.createView('top')
     this.overlayView = this.createView('overlay', { transparent: true })
@@ -43,6 +43,25 @@ export class ShellViewManager {
     this.layoutManager.applyToSideView(this.sideView)
     this.layoutManager.applyToTopView(this.topView)
     this.setOverlayBounds(null)
+
+    // 等待关键 views 加载完成（topView 和 sideView）
+    // overlayView 是透明的，不影响视觉，不需要等待
+    await Promise.all([
+      new Promise<void>((resolve) => {
+        if (this.topView) {
+          this.topView.webContents.once('did-finish-load', () => resolve())
+        } else {
+          resolve()
+        }
+      }),
+      new Promise<void>((resolve) => {
+        if (this.sideView) {
+          this.sideView.webContents.once('did-finish-load', () => resolve())
+        } else {
+          resolve()
+        }
+      }),
+    ])
   }
 
   private createView(kind: ShellViewKind, options: ViewOptions = {}) {
@@ -112,5 +131,57 @@ export class ShellViewManager {
     this.topView?.webContents.send(channel, payload)
     this.sideView?.webContents.send(channel, payload)
     this.overlayView?.webContents.send(channel, payload)
+  }
+
+  /**
+   * 销毁所有 Shell 视图
+   * 用于退出浏览器模式时清理资源
+   */
+  destroy() {
+    // 从窗口中移除所有视图
+    if (this.topView) {
+      this.window.contentView.removeChildView(this.topView)
+      this.topView = null
+    }
+    
+    if (this.sideView) {
+      this.window.contentView.removeChildView(this.sideView)
+      this.sideView = null
+    }
+    
+    if (this.overlayView) {
+      this.window.contentView.removeChildView(this.overlayView)
+      this.overlayView = null
+    }
+    
+    // 清理 overlayBounds
+    this.overlayBounds = null
+  }
+
+  /**
+   * 打开 Top View 的开发者工具
+   */
+  openTopDevTools() {
+    if (this.topView) {
+      this.topView.webContents.openDevTools({ mode: 'detach' })
+    }
+  }
+
+  /**
+   * 打开 Side View 的开发者工具
+   */
+  openSideDevTools() {
+    if (this.sideView) {
+      this.sideView.webContents.openDevTools({ mode: 'detach' })
+    }
+  }
+
+  /**
+   * 打开 Overlay View 的开发者工具
+   */
+  openOverlayDevTools() {
+    if (this.overlayView) {
+      this.overlayView.webContents.openDevTools({ mode: 'detach' })
+    }
   }
 }

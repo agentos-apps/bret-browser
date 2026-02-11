@@ -8,10 +8,10 @@ import {
   type ActionErrorType,
   type ActionResult,
   type ReadPageResult,
-} from './agent-runtime'
-import { readPageFromTab } from './agent-runtime/readPage'
-import { RefStore } from './agent-runtime/refStore'
-import { ScriptLibrary } from './agent-runtime/scriptLibrary'
+} from '../agent-runtime'
+import { readPageFromTab } from '../agent-runtime/readPage'
+import { RefStore } from '../agent-runtime/refStore'
+import { ScriptLibrary } from '../agent-runtime/scriptLibrary'
 import type {
   BrowserDragToolArgs,
   BrowserConsoleMessagesToolArgs,
@@ -32,7 +32,7 @@ import type {
   ToolCall,
   ToolCallArgsMap,
   ToolCallName,
-} from './agent-runtime/toolTypes'
+} from '../agent-runtime/toolTypes'
 
 export class AgentExecutor {
   private eventBus: AgentEventBus

@@ -31,6 +31,14 @@ export type TooltipPayload = {
   offset?: number;
 };
 
+export type UserMenuPayload = {
+  rect: OverlayRect;
+  user: {
+    id: string;
+    username: string;
+  };
+};
+
 export const SUGGESTION_KIND_LABELS: Record<OmniboxSuggestionKind, string> = {
   url: '访问',
   search: '搜索',

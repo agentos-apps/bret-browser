@@ -299,8 +299,9 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
 
   const pushOverlay = useCallback(() => {
     if (!isPanelVisible) {
-      window.browserAPI?.hideOmnibox();
-      window.browserAPI?.setOverlayBounds(null);
+      console.log('pushOverlay hideOmnibox');
+      // window.browserAPI?.hideOmnibox();
+      // window.browserAPI?.setOverlayBounds(null);
       return;
     }
     const rect = containerRef.current?.getBoundingClientRect();
@@ -461,12 +462,6 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
       removeSelect();
     };
   }, [closePanel, commitNavigation]);
-
-  useEffect(() => {
-    const handleWindowBlur = () => closePanel(true);
-    window.addEventListener('blur', handleWindowBlur);
-    return () => window.removeEventListener('blur', handleWindowBlur);
-  }, [closePanel]);
 
   return (
     <div

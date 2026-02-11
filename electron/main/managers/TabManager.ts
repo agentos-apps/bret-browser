@@ -306,6 +306,30 @@ export class TabManager {
     this.sendToUI('tab:destroyed', { id })
   }
 
+  /**
+   * 关闭所有标签页
+   * 用于退出浏览器模式时清理资源
+   */
+  closeAllTabs() {
+    // 复制标签页 IDs 以避免在迭代中修改 Map
+    const tabIds = Array.from(this.tabs.keys())
+    
+    // 从窗口中移除所有标签页视图
+    for (const id of tabIds) {
+      const tab = this.tabs.get(id)
+      if (tab && this.window.contentView) {
+        this.window.contentView.removeChildView(tab.view)
+      }
+    }
+    
+    // 清空所有数据结构
+    this.tabs.clear()
+    this.consoleLogs.clear()
+    this.networkLogs.clear()
+    this.webContentsIdToTabId.clear()
+    this.activeTabId = null
+  }
+
   reload(id: number) {
     this.tabs.get(id)?.view.webContents.reload()
   }

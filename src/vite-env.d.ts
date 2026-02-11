@@ -34,6 +34,14 @@ type TooltipPayload = {
   offset?: number;
 };
 
+type UserMenuPayload = {
+  rect: OverlayRect;
+  user: {
+    id: string;
+    username: string;
+  };
+};
+
 declare global {
 interface Window {
   // expose in the `electron/preload/index.ts`
@@ -59,6 +67,8 @@ interface Window {
     setOverlayBounds: (bounds: OverlayRect | null) => void
     requestOmniboxClose: () => void
     selectOmniboxSuggestion: (url: string) => void
+    showUserMenu: (payload: UserMenuPayload) => void
+    hideUserMenu: () => void
     navigate: (id: number, url: string) => void
     reload: (id: number) => void
     goBack: (id: number) => void
@@ -123,6 +133,31 @@ interface Window {
     }>
     getClientId: () => Promise<string | null>
     ensureBackendBridge: () => Promise<boolean>
+  }
+  authAPI: {
+    check: () => Promise<{
+      state: 'authenticated' | 'need_login' | 'error'
+      user?: { id: string; username: string }
+      reason?: string
+    }>
+    login: (username: string, password: string) => Promise<{
+      success: boolean
+      error?: string
+      user?: { id: string; username: string }
+    }>
+    register: (username: string, password: string) => Promise<{
+      success: boolean
+      error?: string
+      user?: { id: string; username: string }
+    }>
+    logout: () => void
+    onStateChanged: (
+      callback: (event: any, data: {
+        state: 'authenticated' | 'need_login' | 'error' | 'welcome'
+        user?: { id: string; username: string }
+        reason?: string
+      }) => void
+    ) => () => void
   }
 }
 }

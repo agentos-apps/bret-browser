@@ -9,9 +9,6 @@ import (
 	"strings"
 	"time"
 
-	sdkagent "github.com/Ingenimax/agent-sdk-go/pkg/agent"
-	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
-	"github.com/Ingenimax/agent-sdk-go/pkg/mcp"
 	"litevar/bret-browser/backend/agent"
 	localtools "litevar/bret-browser/backend/agent/tools"
 	"litevar/bret-browser/backend/config"
@@ -21,6 +18,10 @@ import (
 	"litevar/bret-browser/backend/pkg/logger"
 	"litevar/bret-browser/backend/services/browser"
 	"litevar/bret-browser/backend/storage"
+
+	sdkagent "github.com/Ingenimax/agent-sdk-go/pkg/agent"
+	"github.com/Ingenimax/agent-sdk-go/pkg/interfaces"
+	"github.com/Ingenimax/agent-sdk-go/pkg/mcp"
 	"github.com/gin-gonic/gin"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/google/uuid"
@@ -2468,6 +2469,51 @@ func (h *Handler) Login(c *gin.Context) {
 	// 验证密码
 	if user.Password != req.Password {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "error.invalidCredentials"})
+		return
+	}
+
+	// 生成JWT Token
+	token, err := GenerateJWT(user.ID, user.Username, h.config)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.generateTokenFailed"})
+		return
+	}
+
+	// 清空密码字段，不返回给前端
+	user.Password = ""
+
+	c.JSON(http.StatusOK, models.LoginResponse{
+		Token: token,
+		User:  user,
+	})
+}
+
+// Register 用户注册
+func (h *Handler) Register(c *gin.Context) {
+	var req models.CreateUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "error.invalidRequest"})
+		return
+	}
+
+	// 检查用户名是否已存在
+	_, err := h.db.GetUserByUsername(req.Username)
+	if err == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "error.usernameExists"})
+		return
+	}
+
+	// 创建用户
+	user := &models.User{
+		ID:        uuid.New().String(),
+		Username:  req.Username,
+		Password:  req.Password,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
+	}
+
+	if err := h.db.CreateUser(user); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.createUserFailed"})
 		return
 	}
 

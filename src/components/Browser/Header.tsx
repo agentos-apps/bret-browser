@@ -3,6 +3,7 @@ import type { Tab } from './types';
 import { Omnibox } from './Omnibox';
 import { TooltipAnchor } from './TooltipAnchor';
 import { TooltipProvider } from './TooltipContext';
+import { UserMenuButton } from './UserMenuButton';
 
 // Local Assets
 import imgRefresh from '../../assets/images/refresh.svg';
@@ -33,6 +34,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChange, onToggleSidebar }) => {
   // Total Height = 42px (Tabs) + 36px (Address Bar) = 78px
   const [containerWidth, setContainerWidth] = useState(0);
+  const [user, setUser] = useState<{ id: string; username: string } | null>(null);
   const tabContainerRef = useRef<HTMLDivElement>(null);
   const headerHeight = HEADER_BASE_HEIGHT;
   const headerRef = useRef<HTMLDivElement>(null);
@@ -74,6 +76,30 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
   // 判断是否为最小模式（只显示 favicon）
   const isMinimal = tabWidth <= TAB_MIN_WIDTH + 20;
   const activeTab = useMemo(() => tabs.find((tab) => tab.id === activeTabId) || null, [tabs, activeTabId]);
+
+  // 监听认证状态变化
+  useEffect(() => {
+    // 初始化时检查认证状态
+    window.authAPI?.check().then((result) => {
+      if (result.state === 'authenticated' && result.user) {
+        console.log('result.user', result.user);
+        setUser(result.user);
+      }
+    });
+
+    // 监听认证状态变化
+    const unsubscribe = window.authAPI?.onStateChanged?.((_, data) => {
+      if (data.state === 'authenticated' && data.user) {
+        setUser(data.user);
+      } else {
+        setUser(null);
+      }
+    });
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
 
   useEffect(() => {
     onHeightChange?.(headerHeight);
@@ -237,8 +263,9 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
             <img src={imgLogo} className="w-[16px] h-[16px] mr-[6px]" alt="浏览器助手标识" />
             <span>询问浏览器助手</span>
           </button>
-          {/* todo 用户头像， 点击 出现用户管理，浏览器设置，下载管理，历史记录等的菜单*/}
-          {/* 这里的功能是要整合登录，用户管理，浏览器设置，下载管理，历史记录等的菜单 */}
+
+          {/* 用户菜单 */}
+          <UserMenuButton user={user} />
         </div>
       </TooltipProvider>
     </div>

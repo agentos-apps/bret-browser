@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import type { Tab } from '../TabManager'
+import type { Tab } from '../managers/TabManager'
 import type {
   FrameInfo,
   InteractiveElement,

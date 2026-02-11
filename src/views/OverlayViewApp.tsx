@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { OmniboxOverlayPayload, TooltipPayload } from '@/components/Browser/omniboxTypes';
+import type { OmniboxOverlayPayload, TooltipPayload, UserMenuPayload } from '@/components/Browser/omniboxTypes';
+import { UserMenuOverlay } from '@/components/Browser/UserMenuOverlay';
 
 export const OverlayViewApp: React.FC = () => {
   const [tooltip, setTooltip] = useState<TooltipPayload | null>(null);
   const [omnibox, setOmnibox] = useState<OmniboxOverlayPayload | null>(null);
+  const [userMenu, setUserMenu] = useState<UserMenuPayload | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
   useEffect(() => {
@@ -25,6 +27,14 @@ export const OverlayViewApp: React.FC = () => {
     const removeOmniboxHide = window.ipcRenderer.on('overlay:omnibox:hide', () => {
       setOmnibox(null);
       setHoverIndex(null);
+      setUserMenu(null);
+    });
+    const removeUserMenuShow = window.ipcRenderer.on('overlay:usermenu:show', (_event, payload: UserMenuPayload) => {
+      setUserMenu(payload);
+    });
+    const removeUserMenuHide = window.ipcRenderer.on('overlay:usermenu:hide', () => {
+      console.log('overlay:usermenu:hide')
+      setUserMenu(null);
     });
 
     return () => {
@@ -33,6 +43,8 @@ export const OverlayViewApp: React.FC = () => {
       removeOmniboxShow();
       removeOmniboxUpdate();
       removeOmniboxHide();
+      removeUserMenuShow();
+      removeUserMenuHide();
     };
   }, []);
 
@@ -42,6 +54,13 @@ export const OverlayViewApp: React.FC = () => {
 
   const handleSelectSuggestion = useCallback((url: string) => {
     window.browserAPI?.selectOmniboxSuggestion(url);
+  }, []);
+
+  const handleCloseUserMenu = useCallback(() => {
+    console.log('handleCloseUserMenu-----');
+    window.browserAPI?.hideUserMenu();
+    window.browserAPI?.setOverlayBounds(null);
+    window.browserAPI?.setOverlayInteractive(false);
   }, []);
 
   useEffect(() => {
@@ -79,7 +98,7 @@ export const OverlayViewApp: React.FC = () => {
 
   return (
     <div
-      className={`relative w-screen h-screen bg-transparent ${omnibox ? 'pointer-events-auto' : 'pointer-events-none'}`}
+      className={`relative w-screen h-screen bg-transparent ${omnibox || userMenu ? 'pointer-events-auto' : 'pointer-events-none'}`}
     >
       {omnibox && panelStyle && (
         <div
@@ -134,6 +153,8 @@ export const OverlayViewApp: React.FC = () => {
           {tooltip.text}
         </div>
       )}
+
+      {userMenu && <UserMenuOverlay payload={userMenu} onClose={handleCloseUserMenu} />}
     </div>
   );
 };

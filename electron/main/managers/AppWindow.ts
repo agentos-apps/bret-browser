@@ -1,0 +1,150 @@
+import { BrowserWindow, shell, session, Notification, app } from 'electron'
+import { pathToFileURL } from 'node:url'
+import path from 'node:path'
+import { 
+  VITE_DEV_SERVER_URL, 
+  VITE_PUBLIC, 
+  PRELOAD_PATH, 
+  INDEX_HTML_PATH 
+} from '../constants'
+import type { ManagerContext } from '../types'
+
+/**
+ * 应用窗口管理器
+ * 负责创建和管理主窗口，处理窗口相关事件
+ */
+export class AppWindow {
+  private win: BrowserWindow | null = null
+
+  /**
+   * 创建主窗口
+   */
+  create(): BrowserWindow {
+    this.win = new BrowserWindow({
+      title: 'Bret 浏览器',
+      icon: path.join(VITE_PUBLIC, 'icon.png'),
+      width: 480,
+      height: 640,
+      minWidth: 400,
+      minHeight: 500,
+      resizable: false, // 登录时不可调整大小
+      webPreferences: {
+        preload: PRELOAD_PATH,
+        // 安全默认配置
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+      titleBarStyle: 'hidden', // 隐藏标准标题栏
+      trafficLightPosition: { x: 20, y: 15 }, // 原生控制按钮位置
+      show: false, // 先隐藏，等加载好再显示
+    })
+
+    if (process.platform === 'darwin') {
+      this.win.setWindowButtonVisibility(false)
+    }
+
+    // 注意：不在 ready-to-show 时自动显示窗口
+    // 而是根据认证状态决定何时显示（未认证显示小窗口，已认证显示大窗口）
+
+    // 设置窗口事件处理器
+    this.setupDownloadHandler()
+    this.setupLinkHandler()
+
+    // 加载 Host 视图（用于显示认证 UI）
+    if (VITE_DEV_SERVER_URL) {
+      this.win.loadURL(this.getRendererUrl('host'))
+      this.win.webContents.openDevTools({ mode: 'detach' })
+    } else {
+      this.win.loadURL(this.getRendererUrl('host'))
+    }
+
+    return this.win
+  }
+
+  /**
+   * 设置窗口调整大小事件处理器
+   */
+  setupResizeHandler(context: ManagerContext) {
+    if (!this.win) return
+
+    this.win.on('resize', () => {
+      context.viewLayoutManager?.refreshWindowSize()
+      context.tabManager?.refreshLayout()
+      context.shellViewManager?.refreshLayout()
+      
+      if (this.win && context.shellViewManager) {
+        const [width, height] = this.win.getContentSize()
+        context.shellViewManager.broadcast('shell:window:metrics', { width, height })
+      }
+    })
+  }
+
+  /**
+   * 设置下载事件处理器
+   */
+  private setupDownloadHandler() {
+    session.defaultSession.on('will-download', (event, item, webContents) => {
+      item.on('updated', (event, state) => {
+        if (state === 'interrupted') {
+          console.log('下载已中断，但可以恢复')
+        } else if (state === 'progressing') {
+          if (item.isPaused()) {
+            console.log('下载已暂停')
+          } else {
+            console.log(`已接收字节数: ${item.getReceivedBytes()}`)
+            if (process.platform === 'darwin') {
+              app.dock?.setBadge(`${Math.round((item.getReceivedBytes() / item.getTotalBytes()) * 100)}%`)
+            }
+          }
+        }
+      })
+
+      item.once('done', (event, state) => {
+        if (process.platform === 'darwin') {
+          app.dock?.setBadge('')
+        }
+        if (state === 'completed') {
+          console.log('下载成功')
+          new Notification({
+            title: '下载完成',
+            body: `${item.getFilename()} 已保存。`
+          }).show()
+        } else {
+          console.log(`下载失败: ${state}`)
+        }
+      })
+    })
+  }
+
+  /**
+   * 设置链接打开处理器
+   * 所有外部链接使用系统浏览器打开，而不是在应用内打开
+   */
+  private setupLinkHandler() {
+    if (!this.win) return
+
+    this.win.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith('https:')) shell.openExternal(url)
+      return { action: 'deny' }
+    })
+  }
+
+  /**
+   * 生成渲染进程 URL
+   */
+  getRendererUrl(view: 'host' | 'top' | 'side' | 'overlay'): string {
+    if (VITE_DEV_SERVER_URL) {
+      return `${VITE_DEV_SERVER_URL}?view=${view}`
+    }
+    const url = pathToFileURL(INDEX_HTML_PATH)
+    url.searchParams.set('view', view)
+    return url.toString()
+  }
+
+  /**
+   * 获取窗口实例
+   */
+  getWindow(): BrowserWindow | null {
+    return this.win
+  }
+}

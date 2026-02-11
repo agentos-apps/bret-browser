@@ -7,6 +7,7 @@ export const TopViewApp: React.FC = () => {
   const [headerHeight, setHeaderHeight] = useState(78);
 
   const handleToggleSidebar = useCallback(() => {
+    console.log('handleToggleSidebar');
     if (window.browserAPI?.toggleSidebar) {
       window.browserAPI.toggleSidebar();
     } else {

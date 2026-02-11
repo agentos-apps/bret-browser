@@ -61,6 +61,7 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 	auth := r.Group("/api/v1/auth")
 	{
 		auth.POST("/login", handler.Login)
+		auth.POST("/register", handler.Register)
 		auth.GET("/check", handler.CheckAuth) // 检查是否需要认证
 	}
 

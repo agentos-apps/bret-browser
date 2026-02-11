@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('browserAPI', {
   setOverlayBounds: (bounds: any | null) => ipcRenderer.send('shell:overlay:bounds', bounds),
   requestOmniboxClose: () => ipcRenderer.send('shell:omnibox:request-close'),
   selectOmniboxSuggestion: (url: string) => ipcRenderer.send('shell:omnibox:select', { url }),
+  showUserMenu: (payload: any) => ipcRenderer.send('shell:overlay:usermenu:show', payload),
+  hideUserMenu: () => ipcRenderer.send('shell:overlay:usermenu:hide'),
   
   // Navigation
   navigate: (id: number, url: string) => ipcRenderer.send('shell:navigate', { id, url }),
@@ -56,4 +58,18 @@ contextBridge.exposeInMainWorld('agentAPI', {
   executeTool: (toolCall: any) => ipcRenderer.invoke('agent:tool', toolCall),
   getClientId: () => ipcRenderer.invoke('agent:client-id'),
   ensureBackendBridge: () => ipcRenderer.invoke('agent:ensure-bridge'),
+})
+
+contextBridge.exposeInMainWorld('authAPI', {
+  check: () => ipcRenderer.invoke('auth:check'),
+  login: (username: string, password: string) =>
+    ipcRenderer.invoke('auth:login', { username, password }),
+  register: (username: string, password: string) =>
+    ipcRenderer.invoke('auth:register', { username, password }),
+  logout: () => ipcRenderer.send('auth:logout'),
+  onStateChanged: (callback: (event: any, data: any) => void) => {
+    const subscription = (_event: any, ...args: any[]) => callback(_event, ...args)
+    ipcRenderer.on('auth:state-changed', subscription)
+    return () => ipcRenderer.removeListener('auth:state-changed', subscription)
+  },
 })
