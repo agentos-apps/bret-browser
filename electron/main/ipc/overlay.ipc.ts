@@ -17,7 +17,6 @@ export function registerOverlayHandlers(context: ManagerContext) {
 
   // 隐藏 Omnibox
   ipcMain.on('shell:overlay:omnibox:hide', () => {
-    console.log('shell:overlay:omnibox:hide');
     context.shellViewManager?.sendToOverlay('overlay:omnibox:hide')
   })
 

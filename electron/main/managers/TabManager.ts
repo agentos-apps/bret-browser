@@ -7,6 +7,7 @@ import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
 import { DEFAULT_BROWSER_SETTINGS, INTERNAL_PAGE_FILE_MAP } from './tab-manager/constants'
 import { TabContextMenuService } from './tab-manager/TabContextMenuService'
 import { NavigationErrorRenderer } from './tab-manager/NavigationErrorRenderer'
+import { PRELOAD_PATH } from '../constants'
 import { isSearchEngineKey, loadSettingsFromDisk, parseBooleanParam, saveSettingsToDisk } from './tab-manager/browserSettings'
 import {
   loadDownloadsFromDisk,
@@ -109,6 +110,7 @@ export class TabManager {
     
     const view = new WebContentsView({
       webPreferences: {
+        preload: PRELOAD_PATH,
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
@@ -177,6 +179,10 @@ export class TabManager {
       this.syncDownloadsToTab(tab)
       this.syncHistoryToTab(tab)
       this.syncSettingsToTab(tab)
+      this.syncToolsConfigToTab(tab)
+      if (this.isNewTabPageUrl(tab.url)) {
+        this.sendToUI('tab:new-tab:did-finish-load', { id })
+      }
     })
 
     view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -470,6 +476,10 @@ export class TabManager {
     return url.toLowerCase().startsWith('bret://settings')
   }
 
+  private isToolsPageUrl(url: string) {
+    return url.toLowerCase().startsWith('bret://tools')
+  }
+
   private isNewTabPageUrl(url: string) {
     return url.toLowerCase().endsWith('/new-tab.html') || url.toLowerCase().startsWith('bret://newtab')
   }
@@ -507,7 +517,8 @@ export class TabManager {
     }
 
     const page = parsed.hostname.toLowerCase() as InternalPageName
-    if (!INTERNAL_PAGE_FILE_MAP[page]) {
+    const fileName = INTERNAL_PAGE_FILE_MAP[page]
+    if (!fileName) {
       return null
     }
 
@@ -525,7 +536,7 @@ export class TabManager {
     const normalizedSearch = params.toString()
     const search = normalizedSearch ? `?${normalizedSearch}` : ''
     const displayUrl = `bret://${page}${search}${parsed.hash || ''}`
-    const loadUrl = `${this.resolvePublicFileUrl(INTERNAL_PAGE_FILE_MAP[page])}${search}${parsed.hash || ''}`
+    const loadUrl = `${this.resolvePublicFileUrl(fileName)}${search}${parsed.hash || ''}`
     return { loadUrl, displayUrl }
   }
 
@@ -817,6 +828,23 @@ export class TabManager {
     const script = `
       window.__BRET_SETTINGS__ = ${payload};
       window.dispatchEvent(new CustomEvent('bret:settings:update', { detail: window.__BRET_SETTINGS__ }));
+    `
+
+    tab.view.webContents.executeJavaScript(script, true).catch(() => {
+      // 忽略页面尚未就绪导致的注入失败
+    })
+  }
+
+  private syncToolsConfigToTab(tab: Tab) {
+    if (!this.isToolsPageUrl(tab.url)) return
+
+    const payload = JSON.stringify({
+      baseUrl: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
+    }).replace(/</g, '\\u003c')
+
+    const script = `
+      window.__BRET_TOOLS_CONFIG__ = ${payload};
+      window.dispatchEvent(new CustomEvent('bret:tools:config', { detail: window.__BRET_TOOLS_CONFIG__ }));
     `
 
     tab.view.webContents.executeJavaScript(script, true).catch(() => {

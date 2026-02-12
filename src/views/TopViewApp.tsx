@@ -5,6 +5,20 @@ import { useTabs } from '../hooks/useTabs';
 export const TopViewApp: React.FC = () => {
   const { tabs, activeTabId } = useTabs();
   const [headerHeight, setHeaderHeight] = useState(78);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const unsubscribe = window.ipcRenderer?.on('sidebar:set', (_event, data: { open: boolean }) => {
+      setIsSidebarOpen(data.open);
+    });
+
+    // 请求初始状态
+    window.ipcRenderer?.send('shell:sidebar:state:request');
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
 
   const handleToggleSidebar = useCallback(() => {
     console.log('handleToggleSidebar');
@@ -34,6 +48,7 @@ export const TopViewApp: React.FC = () => {
         activeTabId={activeTabId}
         onHeightChange={setHeaderHeight}
         onToggleSidebar={handleToggleSidebar}
+        isSidebarOpen={isSidebarOpen}
       />
     </div>
   );

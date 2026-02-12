@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Bret://tools</title>
+    <style>
+      :root {
+        --bg-primary: #ffffff;
+        --bg-secondary: #f8f9fa;
+        --text-primary: #202124;
+        --text-secondary: #5f6368;
+        --accent: #1a73e8;
+        --accent-hover: #1765cc;
+        --border: #dbdcdd;
+        --border-subtle: #e0e3e7;
+        --radius-sm: 8px;
+        --radius-md: 12px;
+        --radius-full: 999px;
+        --danger: #d93025;
+        --success: #188038;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .page {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 32px 20px;
+      }
+
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 16px;
+        margin-bottom: 20px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .title-group h1 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .subtitle {
+        margin-top: 4px;
+        color: var(--text-secondary);
+        font-size: 13px;
+        font-family: ui-monospace, monospace;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      button {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: #fff;
+        color: var(--text-primary);
+        cursor: pointer;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: 500;
+        transition: all 0.2s;
+        outline: none;
+      }
+
+      button:hover:enabled {
+        background: var(--bg-secondary);
+        border-color: #bdc1c6;
+      }
+
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      button.primary {
+        color: #fff;
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+
+      button.primary:hover:enabled {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+
+      button.danger {
+        color: var(--danger);
+      }
+
+      button.danger:hover:enabled {
+        background: #fce8e6;
+        border-color: #f1998e;
+      }
+
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+
+      .toolbar input {
+        flex: 1;
+        min-width: 220px;
+      }
+
+      .count {
+        color: var(--text-secondary);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+
+      .alert {
+        border-radius: var(--radius-sm);
+        padding: 10px 12px;
+        font-size: 13px;
+        margin-bottom: 12px;
+      }
+
+      .alert.error {
+        color: #a50e0e;
+        background: #fce8e6;
+        border: 1px solid #fad2cf;
+      }
+
+      .alert.success {
+        color: #0d652d;
+        background: #e6f4ea;
+        border: 1px solid #c7e7d1;
+      }
+
+      .import-panel {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        padding: 12px;
+        background: #fbfcff;
+        margin-bottom: 14px;
+      }
+
+      .import-panel h2 {
+        margin: 0 0 10px;
+        font-size: 15px;
+      }
+
+      .import-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: 1fr 1.15fr;
+        gap: 16px;
+      }
+
+      .panel {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+        background: #fff;
+      }
+
+      .panel-head {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--bg-secondary);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .panel-body {
+        padding: 12px;
+      }
+
+      .list {
+        max-height: calc(100vh - 280px);
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .list-empty {
+        padding: 24px 8px;
+        color: var(--text-secondary);
+        text-align: center;
+        font-size: 13px;
+      }
+
+      .item {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        padding: 10px 12px;
+        cursor: pointer;
+        transition: all 0.15s;
+      }
+
+      .item:hover {
+        border-color: #b7caef;
+      }
+
+      .item.active {
+        border-color: var(--accent);
+        background: #eef4ff;
+      }
+
+      .item-title {
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .item-desc,
+      .item-meta {
+        margin-top: 4px;
+        color: var(--text-secondary);
+        font-size: 12px;
+        line-height: 1.45;
+        word-break: break-all;
+      }
+
+      .item-tags {
+        margin-top: 6px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .tag {
+        font-size: 11px;
+        color: #4e5865;
+        padding: 2px 8px;
+        border-radius: var(--radius-full);
+        background: #eef1f5;
+      }
+
+      .item-row {
+        margin-top: 8px;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .badge {
+        font-size: 11px;
+        border-radius: var(--radius-full);
+        background: #e8f0fe;
+        color: var(--accent);
+        padding: 2px 8px;
+      }
+
+      .item-actions {
+        display: flex;
+        gap: 6px;
+      }
+
+      .item-actions button {
+        padding: 4px 8px;
+        font-size: 12px;
+      }
+
+      .form-grid {
+        display: grid;
+        gap: 10px;
+      }
+
+      label {
+        display: block;
+        font-size: 13px;
+        margin-bottom: 6px;
+        color: #3c4043;
+      }
+
+      input,
+      textarea {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 8px 10px;
+        font-size: 13px;
+        color: var(--text-primary);
+        background: #fff;
+        outline: none;
+      }
+
+      input:focus,
+      textarea:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
+      }
+
+      textarea {
+        resize: vertical;
+        min-height: 90px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+      }
+
+      .hint {
+        margin-top: 5px;
+        color: var(--text-secondary);
+        font-size: 12px;
+      }
+
+      .divider {
+        height: 1px;
+        background: var(--border-subtle);
+        margin: 4px 0;
+      }
+
+      .toggle-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .toggle-btn {
+        border-radius: var(--radius-full);
+        padding: 5px 12px;
+      }
+
+      .toggle-btn.active {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+
+      .form-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      @media (max-width: 980px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        .list {
+          max-height: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <div class="title-group">
+          <h1>工具管理</h1>
+          <div class="subtitle">bret://tools</div>
+        </div>
+        <div class="actions">
+          <button type="button" data-action="reload">刷新</button>
+          <button type="button" data-action="import-file">导入文件</button>
+          <button type="button" data-action="import-text">粘贴导入</button>
+          <button type="button" class="primary" data-action="new">新建脚本</button>
+        </div>
+        <input id="fileInput" type="file" accept=".json,application/json" hidden />
+      </header>
+
+      <div class="toolbar">
+        <input id="searchInput" type="text" placeholder="搜索脚本名称 / 描述 / URL" />
+        <span id="countText" class="count">共 0 条</span>
+      </div>
+
+      <div id="errorBox" class="alert error" style="display:none;"></div>
+      <div id="noticeBox" class="alert success" style="display:none;"></div>
+
+      <section id="importPanel" class="import-panel" style="display:none;">
+        <h2>粘贴导入</h2>
+        <textarea
+          id="importText"
+          rows="6"
+          spellcheck="false"
+          placeholder="支持 scripts 数组或脚本数组 JSON"
+        ></textarea>
+        <div id="importErrorBox" class="alert error" style="display:none;margin-top:10px;margin-bottom:0;"></div>
+        <div class="import-actions">
+          <button type="button" data-action="import-cancel">取消</button>
+          <button type="button" class="primary" data-action="import-confirm">确认导入</button>
+        </div>
+      </section>
+
+      <section class="layout">
+        <div class="panel">
+          <div class="panel-head">脚本列表</div>
+          <div class="panel-body">
+            <div id="listBox" class="list"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div id="formTitle" class="panel-head">创建脚本</div>
+          <div class="panel-body">
+            <div class="form-grid">
+              <div>
+                <label for="nameInput">脚本名称 *</label>
+                <input id="nameInput" type="text" />
+              </div>
+              <div>
+                <label for="descriptionInput">脚本描述</label>
+                <input id="descriptionInput" type="text" placeholder="简单描述脚本用途" />
+              </div>
+              <div>
+                <label for="urlInput">起始 URL *</label>
+                <input id="urlInput" type="text" placeholder="https://example.com" />
+              </div>
+              <div>
+                <label for="tagsInput">标签（逗号分隔）</label>
+                <input id="tagsInput" type="text" placeholder="登录, 数据抓取" />
+              </div>
+              <div>
+                <label for="actionsInput">脚本步骤（JSON 数组）*</label>
+                <textarea id="actionsInput" rows="8" spellcheck="false"></textarea>
+                <div class="hint">步骤结构请参考录制脚本格式，至少包含 1 条动作。</div>
+              </div>
+              <div>
+                <label for="variablesInput">预设变量（JSON 对象）</label>
+                <textarea id="variablesInput" rows="4" spellcheck="false" placeholder='{"username":"demo"}'></textarea>
+              </div>
+
+              <div class="divider"></div>
+
+              <div>
+                <label>作为工具供 LLM 调用</label>
+                <div class="toggle-row">
+                  <button id="mcpToggle" type="button" class="toggle-btn">未启用</button>
+                  <span class="hint">启用后，LLM 可将该脚本作为额外工具调用。</span>
+                </div>
+              </div>
+
+              <div id="mcpFields" style="display:none;">
+                <div style="display:grid;gap:10px;">
+                  <div>
+                    <label for="mcpNameInput">工具命令名称 *</label>
+                    <input id="mcpNameInput" type="text" placeholder="如: run_login_flow" />
+                  </div>
+                  <div>
+                    <label for="mcpDescInput">工具命令描述</label>
+                    <input id="mcpDescInput" type="text" placeholder="描述该工具能完成的任务" />
+                  </div>
+                  <div>
+                    <label for="mcpSchemaInput">输入参数（JSON Schema，可选）</label>
+                    <textarea
+                      id="mcpSchemaInput"
+                      rows="6"
+                      spellcheck="false"
+                      placeholder='{"type":"object","properties":{"keyword":{"type":"string"}}}'
+                    ></textarea>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="button" data-action="form-reset">取消</button>
+                <button id="saveBtn" type="button" class="primary" data-action="form-save">保存脚本</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const DEFAULT_BACKEND_BASE_URL = 'http://127.0.0.1:8080'
+
+      const state = {
+        scripts: [],
+        loading: false,
+        saving: false,
+        importing: false,
+        search: '',
+        activeScriptId: null,
+        formMode: 'create',
+        importOpen: false,
+        form: createEmptyForm(),
+      }
+
+      const els = {
+        searchInput: document.getElementById('searchInput'),
+        countText: document.getElementById('countText'),
+        errorBox: document.getElementById('errorBox'),
+        noticeBox: document.getElementById('noticeBox'),
+        importPanel: document.getElementById('importPanel'),
+        importText: document.getElementById('importText'),
+        importErrorBox: document.getElementById('importErrorBox'),
+        fileInput: document.getElementById('fileInput'),
+        listBox: document.getElementById('listBox'),
+        formTitle: document.getElementById('formTitle'),
+        nameInput: document.getElementById('nameInput'),
+        descriptionInput: document.getElementById('descriptionInput'),
+        urlInput: document.getElementById('urlInput'),
+        tagsInput: document.getElementById('tagsInput'),
+        actionsInput: document.getElementById('actionsInput'),
+        variablesInput: document.getElementById('variablesInput'),
+        mcpToggle: document.getElementById('mcpToggle'),
+        mcpFields: document.getElementById('mcpFields'),
+        mcpNameInput: document.getElementById('mcpNameInput'),
+        mcpDescInput: document.getElementById('mcpDescInput'),
+        mcpSchemaInput: document.getElementById('mcpSchemaInput'),
+        saveBtn: document.getElementById('saveBtn'),
+      }
+
+      function createEmptyForm() {
+        return {
+          id: undefined,
+          name: '',
+          description: '',
+          url: '',
+          tagsText: '',
+          actionsText: '[]',
+          variablesText: '',
+          mcpEnabled: false,
+          mcpCommandName: '',
+          mcpCommandDescription: '',
+          mcpInputSchemaText: '',
+        }
+      }
+
+      function prettyJson(value, fallback = '') {
+        if (value === undefined || value === null) return fallback
+        try {
+          return JSON.stringify(value, null, 2)
+        } catch {
+          return fallback
+        }
+      }
+
+      function formatTime(value) {
+        if (!value) return ''
+        const date = new Date(value)
+        if (Number.isNaN(date.getTime())) return ''
+        return date.toLocaleString('zh-CN', {
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      }
+
+      function parseJson(text) {
+        if (!String(text || '').trim()) return { ok: true, value: undefined }
+        try {
+          return { ok: true, value: JSON.parse(text) }
+        } catch {
+          return { ok: false, error: 'JSON 解析失败，请检查格式。' }
+        }
+      }
+
+      function escapeHtml(value) {
+        return String(value || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
+      }
+
+      function getBaseUrl() {
+        const fromConfig =
+          window.__BRET_TOOLS_CONFIG__ &&
+          typeof window.__BRET_TOOLS_CONFIG__.baseUrl === 'string'
+            ? window.__BRET_TOOLS_CONFIG__.baseUrl
+            : ''
+        const base = (fromConfig || DEFAULT_BACKEND_BASE_URL).replace(/\/+$/, '')
+        return base + '/api/v1'
+      }
+
+      async function request(path, options) {
+        const headers = { 'Content-Type': 'application/json' }
+        const tokenGetter = window.authAPI && typeof window.authAPI.getToken === 'function'
+          ? window.authAPI.getToken
+          : null
+        if (!tokenGetter) {
+          throw new Error('当前页面未获取到鉴权能力，请重启应用后重试。')
+        }
+        const token = await tokenGetter()
+        if (token) headers.Authorization = `Bearer ${token}`
+
+        const response = await fetch(`${getBaseUrl()}${path}`, {
+          ...options,
+          headers: { ...headers, ...(options && options.headers ? options.headers : {}) },
+        })
+
+        const raw = await response.text()
+        let data = null
+        if (raw) {
+          try {
+            data = JSON.parse(raw)
+          } catch {
+            data = raw
+          }
+        }
+
+        if (!response.ok) {
+          const message =
+            typeof data === 'string'
+              ? data
+              : (data && (data.error || data.message)) || `请求失败 (${response.status})`
+          throw new Error(message)
+        }
+        return data
+      }
+
+      function getFilteredScripts() {
+        const query = String(state.search || '').trim().toLowerCase()
+        if (!query) return state.scripts
+        return state.scripts.filter((script) => {
+          return (
+            String(script.name || '').toLowerCase().includes(query) ||
+            String(script.description || '').toLowerCase().includes(query) ||
+            String(script.url || '').toLowerCase().includes(query)
+          )
+        })
+      }
+
+      function getActiveScript() {
+        if (!state.activeScriptId) return null
+        return state.scripts.find((item) => item.id === state.activeScriptId) || null
+      }
+
+      function setError(text) {
+        if (!els.errorBox) return
+        if (!text) {
+          els.errorBox.style.display = 'none'
+          els.errorBox.textContent = ''
+          return
+        }
+        els.errorBox.style.display = 'block'
+        els.errorBox.textContent = String(text)
+      }
+
+      function setNotice(text) {
+        if (!els.noticeBox) return
+        if (!text) {
+          els.noticeBox.style.display = 'none'
+          els.noticeBox.textContent = ''
+          return
+        }
+        els.noticeBox.style.display = 'block'
+        els.noticeBox.textContent = String(text)
+      }
+
+      function setImportError(text) {
+        if (!els.importErrorBox) return
+        if (!text) {
+          els.importErrorBox.style.display = 'none'
+          els.importErrorBox.textContent = ''
+          return
+        }
+        els.importErrorBox.style.display = 'block'
+        els.importErrorBox.textContent = String(text)
+      }
+
+      function setForm(nextForm) {
+        state.form = { ...state.form, ...nextForm }
+        renderForm()
+      }
+
+      function resetForm() {
+        state.form = createEmptyForm()
+        state.formMode = 'create'
+        state.activeScriptId = null
+        setError('')
+        setNotice('')
+        renderAll()
+      }
+
+      function selectScript(script) {
+        state.activeScriptId = script.id
+        state.formMode = 'edit'
+        state.form = {
+          id: script.id,
+          name: script.name || '',
+          description: script.description || '',
+          url: script.url || '',
+          tagsText: Array.isArray(script.tags) ? script.tags.join(', ') : '',
+          actionsText: prettyJson(script.actions || [], '[]'),
+          variablesText: prettyJson(script.variables || undefined, ''),
+          mcpEnabled: Boolean(script.is_mcp_command),
+          mcpCommandName: script.mcp_command_name || '',
+          mcpCommandDescription: script.mcp_command_description || '',
+          mcpInputSchemaText: prettyJson(script.mcp_input_schema || undefined, ''),
+        }
+        setError('')
+        setNotice('')
+        renderAll()
+      }
+
+      function normalizeImportScripts(data) {
+        if (!data) return []
+        if (Array.isArray(data)) return data
+        if (Array.isArray(data.scripts)) return data.scripts
+        if (data.script) return Array.isArray(data.script) ? data.script : [data.script]
+        if (typeof data === 'object' && data.name && data.url && data.actions) return [data]
+        return []
+      }
+
+      function renderList() {
+        if (!els.listBox) return
+        const filtered = getFilteredScripts()
+        if (els.countText) {
+          els.countText.textContent = `共 ${filtered.length} 条`
+        }
+
+        if (!filtered.length) {
+          els.listBox.innerHTML = '<div class="list-empty">暂无脚本，请先创建或从后端导入。</div>'
+          return
+        }
+
+        els.listBox.innerHTML = filtered
+          .map((script) => {
+            const activeClass = script.id === state.activeScriptId ? 'item active' : 'item'
+            const tags = Array.isArray(script.tags)
+              ? script.tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join('')
+              : ''
+            return `
+              <article class="${activeClass}" data-script-id="${escapeHtml(script.id)}">
+                <div class="item-title">${escapeHtml(script.name || '未命名脚本')}</div>
+                <div class="item-desc">${escapeHtml(script.description || '暂无描述')}</div>
+                <div class="item-meta">${escapeHtml(script.url ? `URL: ${script.url}` : '未设置 URL')}</div>
+                <div class="item-meta">${escapeHtml(`步骤: ${(script.actions || []).length}`)}${
+                  script.updated_at ? escapeHtml(` · 更新: ${formatTime(script.updated_at)}`) : ''
+                }</div>
+                ${tags ? `<div class="item-tags">${tags}</div>` : ''}
+                <div class="item-row">
+                  <div>${script.is_mcp_command ? '<span class="badge">工具已启用</span>' : ''}</div>
+                  <div class="item-actions">
+                    <button type="button" data-action="item-edit" data-id="${escapeHtml(script.id)}">编辑</button>
+                    <button type="button" class="danger" data-action="item-delete" data-id="${escapeHtml(script.id)}">删除</button>
+                  </div>
+                </div>
+              </article>
+            `
+          })
+          .join('')
+      }
+
+      function renderForm() {
+        const form = state.form
+        if (els.formTitle) {
+          els.formTitle.textContent = state.formMode === 'create' ? '创建脚本' : '编辑脚本'
+        }
+        if (els.nameInput) els.nameInput.value = form.name
+        if (els.descriptionInput) els.descriptionInput.value = form.description
+        if (els.urlInput) els.urlInput.value = form.url
+        if (els.tagsInput) els.tagsInput.value = form.tagsText
+        if (els.actionsInput) els.actionsInput.value = form.actionsText
+        if (els.variablesInput) els.variablesInput.value = form.variablesText
+        if (els.mcpNameInput) els.mcpNameInput.value = form.mcpCommandName
+        if (els.mcpDescInput) els.mcpDescInput.value = form.mcpCommandDescription
+        if (els.mcpSchemaInput) els.mcpSchemaInput.value = form.mcpInputSchemaText
+        if (els.mcpFields) {
+          els.mcpFields.style.display = form.mcpEnabled ? 'block' : 'none'
+        }
+        if (els.mcpToggle) {
+          els.mcpToggle.className = form.mcpEnabled ? 'toggle-btn active' : 'toggle-btn'
+          els.mcpToggle.textContent = form.mcpEnabled ? '已启用' : '未启用'
+        }
+        if (els.saveBtn) {
+          els.saveBtn.textContent = state.saving ? '保存中...' : '保存脚本'
+          els.saveBtn.disabled = state.saving
+        }
+      }
+
+      function renderImportPanel() {
+        if (!els.importPanel) return
+        els.importPanel.style.display = state.importOpen ? 'block' : 'none'
+      }
+
+      function renderAll() {
+        renderList()
+        renderForm()
+        renderImportPanel()
+      }
+
+      async function loadScripts() {
+        state.loading = true
+        setError('')
+        try {
+          const data = await request('/scripts')
+          state.scripts = Array.isArray(data && data.scripts) ? data.scripts : []
+          renderAll()
+          return state.scripts
+        } catch (error) {
+          setError((error && error.message) || '加载脚本失败。')
+          return []
+        } finally {
+          state.loading = false
+        }
+      }
+
+      async function deleteScript(scriptId) {
+        if (!scriptId) return
+        if (!window.confirm('确定要删除该脚本吗？')) return
+        setError('')
+        setNotice('')
+        try {
+          await request(`/scripts/${scriptId}`, { method: 'DELETE' })
+          setNotice('脚本已删除。')
+          if (state.activeScriptId === scriptId) {
+            resetForm()
+          }
+          await loadScripts()
+        } catch (error) {
+          setError((error && error.message) || '删除脚本失败。')
+        }
+      }
+
+      async function syncMcpConfig(scriptId, scriptWasMcp) {
+        const form = state.form
+        const shouldSync =
+          form.mcpEnabled ||
+          Boolean(scriptWasMcp) ||
+          String(form.mcpCommandName || '').trim() ||
+          String(form.mcpCommandDescription || '').trim() ||
+          String(form.mcpInputSchemaText || '').trim()
+
+        if (!shouldSync) return
+        if (form.mcpEnabled && !String(form.mcpCommandName || '').trim()) {
+          throw new Error('请填写工具命令名称。')
+        }
+
+        const schemaParsed = parseJson(form.mcpInputSchemaText)
+        if (!schemaParsed.ok) {
+          throw new Error(schemaParsed.error || '输入参数 JSON 解析失败。')
+        }
+        if (schemaParsed.value && typeof schemaParsed.value !== 'object') {
+          throw new Error('输入参数必须是 JSON 对象。')
+        }
+
+        await request(`/scripts/${scriptId}/mcp`, {
+          method: 'POST',
+          body: JSON.stringify({
+            is_mcp_command: form.mcpEnabled,
+            mcp_command_name: form.mcpEnabled ? form.mcpCommandName.trim() : '',
+            mcp_command_description: form.mcpEnabled ? form.mcpCommandDescription.trim() : '',
+            mcp_input_schema: form.mcpEnabled ? schemaParsed.value || {} : {},
+          }),
+        })
+      }
+
+      async function saveForm() {
+        setError('')
+        setNotice('')
+
+        if (!state.formMode) {
+          setError('请先选择脚本或点击新建脚本。')
+          return
+        }
+        if (state.formMode === 'edit' && !state.form.id) {
+          setError('当前脚本信息不完整，请重新选择脚本。')
+          return
+        }
+
+        const form = state.form
+        if (!form.name.trim()) {
+          setError('脚本名称不能为空。')
+          return
+        }
+        if (!form.url.trim()) {
+          setError('起始 URL 不能为空。')
+          return
+        }
+
+        const actionsParsed = parseJson(form.actionsText)
+        if (!actionsParsed.ok) {
+          setError(actionsParsed.error || '脚本步骤 JSON 解析失败。')
+          return
+        }
+        if (!Array.isArray(actionsParsed.value) || actionsParsed.value.length === 0) {
+          setError('请至少提供 1 条脚本步骤。')
+          return
+        }
+
+        const variablesParsed = parseJson(form.variablesText)
+        if (!variablesParsed.ok) {
+          setError(variablesParsed.error || '变量 JSON 解析失败。')
+          return
+        }
+        if (variablesParsed.value && typeof variablesParsed.value !== 'object') {
+          setError('变量必须是 JSON 对象。')
+          return
+        }
+
+        const tags = form.tagsText
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+
+        state.saving = true
+        renderForm()
+
+        try {
+          const payload = {
+            name: form.name.trim(),
+            description: form.description.trim(),
+            url: form.url.trim(),
+            actions: actionsParsed.value,
+            tags,
+            variables: variablesParsed.value,
+          }
+
+          let scriptId = form.id
+          const activeScript = getActiveScript()
+          const wasMcp = activeScript ? Boolean(activeScript.is_mcp_command) : false
+
+          if (state.formMode === 'create') {
+            const data = await request('/scripts', {
+              method: 'POST',
+              body: JSON.stringify(payload),
+            })
+            scriptId = data && data.script && data.script.id ? data.script.id : scriptId
+          } else if (state.formMode === 'edit' && form.id) {
+            await request(`/scripts/${form.id}`, {
+              method: 'PUT',
+              body: JSON.stringify(payload),
+            })
+          }
+
+          if (scriptId) {
+            await syncMcpConfig(scriptId, wasMcp)
+          }
+
+          setNotice('脚本保存成功。')
+          const nextScripts = await loadScripts()
+          if (scriptId) {
+            const refreshed = nextScripts.find((item) => item.id === scriptId)
+            if (refreshed) {
+              selectScript(refreshed)
+            } else {
+              state.activeScriptId = scriptId
+            }
+          }
+        } catch (error) {
+          setError((error && error.message) || '保存脚本失败。')
+        } finally {
+          state.saving = false
+          renderForm()
+        }
+      }
+
+      async function performImport(rawScripts, overwrite) {
+        if (!rawScripts.length) {
+          setImportError('导入内容为空或格式不正确。')
+          return
+        }
+
+        state.importing = true
+        setImportError('')
+        setNotice('')
+
+        let successCount = 0
+        let failCount = 0
+        const existingIds = new Set(state.scripts.map((item) => item.id))
+        const existingNames = new Set(state.scripts.map((item) => item.name))
+
+        for (const raw of rawScripts) {
+          try {
+            if (!raw || !raw.name || !raw.url || !Array.isArray(raw.actions) || raw.actions.length === 0) {
+              failCount += 1
+              continue
+            }
+
+            if (overwrite && raw.id && existingIds.has(raw.id)) {
+              const updatePayload = {
+                name: String(raw.name || ''),
+                description: String(raw.description || ''),
+                url: String(raw.url || ''),
+                actions: raw.actions,
+              }
+              if (raw.tags !== undefined) updatePayload.tags = raw.tags
+              if (raw.variables !== undefined) updatePayload.variables = raw.variables
+              if (raw.is_mcp_command !== undefined) updatePayload.is_mcp_command = Boolean(raw.is_mcp_command)
+              if (raw.mcp_command_name !== undefined) updatePayload.mcp_command_name = raw.mcp_command_name
+              if (raw.mcp_command_description !== undefined) {
+                updatePayload.mcp_command_description = raw.mcp_command_description
+              }
+              if (raw.mcp_input_schema !== undefined) updatePayload.mcp_input_schema = raw.mcp_input_schema
+
+              await request(`/scripts/${raw.id}`, {
+                method: 'PUT',
+                body: JSON.stringify(updatePayload),
+              })
+              successCount += 1
+              existingIds.add(raw.id)
+              existingNames.add(raw.name)
+              continue
+            }
+
+            const name = existingNames.has(raw.name) ? `${raw.name}（导入）` : raw.name
+            const id = raw.id && !existingIds.has(raw.id) ? raw.id : undefined
+            const createPayload = {
+              id,
+              name: String(name || ''),
+              description: String(raw.description || ''),
+              url: String(raw.url || ''),
+              actions: raw.actions,
+              tags: Array.isArray(raw.tags) ? raw.tags : [],
+            }
+            if (raw.variables !== undefined) createPayload.variables = raw.variables
+            if (raw.is_mcp_command !== undefined) createPayload.is_mcp_command = Boolean(raw.is_mcp_command)
+            if (raw.mcp_command_name !== undefined) createPayload.mcp_command_name = raw.mcp_command_name
+            if (raw.mcp_command_description !== undefined) {
+              createPayload.mcp_command_description = raw.mcp_command_description
+            }
+            if (raw.mcp_input_schema !== undefined) createPayload.mcp_input_schema = raw.mcp_input_schema
+
+            await request('/scripts', {
+              method: 'POST',
+              body: JSON.stringify(createPayload),
+            })
+            successCount += 1
+            existingNames.add(name)
+            if (id) existingIds.add(id)
+          } catch {
+            failCount += 1
+          }
+        }
+
+        await loadScripts()
+        if (failCount === 0) {
+          setNotice(`导入成功，共 ${successCount} 条。`)
+        } else {
+          setNotice(`导入完成，成功 ${successCount} 条，失败 ${failCount} 条。`)
+        }
+        state.importing = false
+      }
+
+      async function handleImportPayload(data) {
+        setImportError('')
+        const list = normalizeImportScripts(data)
+        if (!list.length) {
+          setImportError('导入格式不正确，需要 scripts 数组或脚本数组。')
+          return
+        }
+
+        const existingIds = new Set(state.scripts.map((item) => item.id))
+        const duplicates = list.filter((item) => item && item.id && existingIds.has(item.id))
+        let overwrite = false
+        if (duplicates.length > 0) {
+          overwrite = window.confirm(`检测到 ${duplicates.length} 条脚本 ID 重复，是否覆盖？取消则创建副本。`)
+        }
+
+        await performImport(list, overwrite)
+      }
+
+      async function onImportFileChange(event) {
+        const target = event.target
+        if (!(target instanceof HTMLInputElement)) return
+        const file = target.files && target.files[0]
+        if (!file) return
+        setError('')
+        setNotice('')
+        try {
+          const text = await file.text()
+          const data = JSON.parse(text)
+          await handleImportPayload(data)
+        } catch {
+          setError('解析文件失败，请确认是有效的 JSON。')
+        } finally {
+          target.value = ''
+        }
+      }
+
+      async function confirmImportText() {
+        setImportError('')
+        setError('')
+        setNotice('')
+        const text = els.importText && 'value' in els.importText ? els.importText.value : ''
+        if (!String(text || '').trim()) {
+          setImportError('请输入需要导入的脚本 JSON。')
+          return
+        }
+        try {
+          const data = JSON.parse(text)
+          await handleImportPayload(data)
+          if (els.importText) els.importText.value = ''
+          state.importOpen = false
+          renderImportPanel()
+        } catch {
+          setImportError('JSON 解析失败，请检查格式。')
+        }
+      }
+
+      function bindFormEvents() {
+        if (els.searchInput) {
+          els.searchInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLInputElement)) return
+            state.search = target.value || ''
+            renderList()
+          })
+        }
+
+        if (els.fileInput) {
+          els.fileInput.addEventListener('change', onImportFileChange)
+        }
+
+        if (els.mcpToggle) {
+          els.mcpToggle.addEventListener('click', () => {
+            setForm({ mcpEnabled: !state.form.mcpEnabled })
+          })
+        }
+
+        const inputMap = [
+          ['nameInput', 'name'],
+          ['descriptionInput', 'description'],
+          ['urlInput', 'url'],
+          ['tagsInput', 'tagsText'],
+          ['actionsInput', 'actionsText'],
+          ['variablesInput', 'variablesText'],
+          ['mcpNameInput', 'mcpCommandName'],
+          ['mcpDescInput', 'mcpCommandDescription'],
+          ['mcpSchemaInput', 'mcpInputSchemaText'],
+        ]
+
+        inputMap.forEach(([elKey, formKey]) => {
+          const el = els[elKey]
+          if (!el) return
+          el.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return
+            setForm({ [formKey]: target.value })
+          })
+        })
+
+        document.addEventListener('click', (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLElement)) return
+
+          const card = target.closest('[data-script-id]')
+          if (card && !target.closest('[data-action="item-edit"]') && !target.closest('[data-action="item-delete"]')) {
+            const id = card.getAttribute('data-script-id')
+            if (id) {
+              const found = state.scripts.find((item) => item.id === id)
+              if (found) selectScript(found)
+            }
+          }
+
+          const actionTarget = target.closest('[data-action]')
+          if (!actionTarget) return
+
+          const action = actionTarget.getAttribute('data-action')
+          if (action === 'reload') {
+            loadScripts()
+            return
+          }
+          if (action === 'import-file') {
+            if (els.fileInput) els.fileInput.click()
+            return
+          }
+          if (action === 'import-text') {
+            state.importOpen = !state.importOpen
+            setImportError('')
+            renderImportPanel()
+            return
+          }
+          if (action === 'import-cancel') {
+            state.importOpen = false
+            setImportError('')
+            renderImportPanel()
+            return
+          }
+          if (action === 'import-confirm') {
+            confirmImportText()
+            return
+          }
+          if (action === 'new') {
+            resetForm()
+            return
+          }
+          if (action === 'form-reset') {
+            resetForm()
+            return
+          }
+          if (action === 'form-save') {
+            saveForm()
+            return
+          }
+          if (action === 'item-edit') {
+            const id = actionTarget.getAttribute('data-id')
+            const found = state.scripts.find((item) => item.id === id)
+            if (found) selectScript(found)
+            return
+          }
+          if (action === 'item-delete') {
+            const id = actionTarget.getAttribute('data-id')
+            deleteScript(id)
+          }
+        })
+      }
+
+      function init() {
+        bindFormEvents()
+        renderAll()
+        loadScripts()
+      }
+
+      window.addEventListener('bret:tools:config', () => {
+        loadScripts()
+      })
+
+      init()
+    </script>
+  </body>
+</html>

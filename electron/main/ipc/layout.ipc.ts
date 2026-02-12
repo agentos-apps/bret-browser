@@ -47,6 +47,13 @@ export function registerLayoutHandlers(context: ManagerContext) {
     event.sender.send('shell:window:metrics', { width, height })
   })
 
+  // 请求侧边栏状态
+  ipcMain.on('shell:sidebar:state:request', (event) => {
+    if (!context.viewLayoutManager) return
+    const metrics = context.viewLayoutManager.getMetrics()
+    event.sender.send('sidebar:set', { open: metrics.sidebarOpen })
+  })
+
   // 切换侧边栏
   ipcMain.on('shell:sidebar:toggle', () => {
     if (!context.viewLayoutManager) {
@@ -59,5 +66,6 @@ export function registerLayoutHandlers(context: ManagerContext) {
     context.tabManager?.refreshLayout()
     context.shellViewManager?.refreshLayout()
     context.shellViewManager?.sendToSide('sidebar:set', { open: nextOpen })
+    context.shellViewManager?.sendToTop('sidebar:set', { open: nextOpen })
   })
 }

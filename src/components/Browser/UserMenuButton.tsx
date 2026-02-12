@@ -65,11 +65,10 @@ export const UserMenuButton: React.FC<UserMenuButtonProps> = ({ user }) => {
   };
 
   return (
-    <div className="relative no-drag ml-3">
-      {/* 用户头像按钮 */}
+    <div className="relative no-drag ml-2 flex items-center">
       <button
         ref={buttonRef}
-        className="w-[28px] h-[28px] rounded-full bg-[#5f6368] hover:bg-[#4a4f54] active:bg-[#3c4043] text-white text-[13px] font-medium flex items-center justify-center cursor-pointer transition-colors duration-150"
+        className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white text-[12px] font-semibold flex items-center justify-center cursor-pointer transition-all duration-200 shadow-sm hover:shadow-md ring-1 ring-white/20"
         onClick={handleClick}
         aria-label="用户菜单"
       >

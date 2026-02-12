@@ -2,10 +2,11 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>新标签页</title>
     <style>
       :root {
-        /* Light Theme Colors - Matched to Header/Omnibox */
+        /* Light Theme */
         --bg-primary: #ffffff;
         --bg-secondary: #f8f9fa;
         --bg-input: #f1f3f4;
@@ -13,16 +14,18 @@
         --bg-hover: rgba(32, 33, 36, 0.04);
         --bg-active: rgba(32, 33, 36, 0.08);
         
-        --text-primary: #3c4043;
+        --text-primary: #202124;
         --text-secondary: #5f6368;
         --text-muted: #80868b;
         
-        --border-color: #dfe1e5;
         --accent-color: #1a73e8;
-        --shadow-color: rgba(32, 33, 36, 0.28);
-        --shadow-input: 0 1px 6px rgba(32, 33, 36, 0.28);
+        --accent-bg: #e8f0fe;
         
-        color-scheme: light dark;
+        --border-color: #dfe1e5;
+        --shadow-input: 0 1px 6px rgba(32, 33, 36, 0.28);
+        --shadow-card: 0 1px 2px 0 rgba(60,64,67,.30), 0 1px 3px 1px rgba(60,64,67,.15);
+        
+        --font-main: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       }
 
       /* Dark Theme */
@@ -39,10 +42,12 @@
           --text-secondary: #bdc1c6;
           --text-muted: #9aa0a6;
           
-          --border-color: #5f6368;
           --accent-color: #8ab4f8;
-          --shadow-color: rgba(0, 0, 0, 0.5);
+          --accent-bg: rgba(138, 180, 248, 0.1);
+          
+          --border-color: #3c4043;
           --shadow-input: 0 1px 6px rgba(0, 0, 0, 0.5);
+          --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4);
         }
       }
 
@@ -55,8 +60,9 @@
       html, body {
         height: 100%;
         background: var(--bg-primary);
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        font-family: var(--font-main);
         color: var(--text-primary);
+        overflow: hidden;
       }
 
       body {
@@ -64,89 +70,100 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 20px;
+        padding: 24px;
         min-height: 100vh;
       }
 
       .container {
         width: 100%;
-        max-width: 584px;
+        max-width: 800px;
         display: flex;
         flex-direction: column;
         align-items: center;
-        margin-top: -80px;
+        margin-top: -100px;
+        animation: fadeIn 0.6s ease-out;
+      }
+
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
       }
 
       /* Logo */
       .logo {
+        margin-bottom: 24px;
+        transition: transform 0.3s ease;
+      }
+      .logo:hover {
+        transform: scale(1.05);
+      }
+      .logo img {
         width: 80px;
         height: 80px;
-        margin-bottom: 24px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .logo img {
-        width: 100%;
-        height: 100%;
         object-fit: contain;
       }
 
-      /* Greeting */
-      .greeting {
-        font-size: 24px;
-        font-weight: 500;
-        color: var(--text-primary);
-        margin-bottom: 38px;
+      /* Greeting & Time */
+      .header-info {
         text-align: center;
+        margin-bottom: 40px;
+      }
+
+      .greeting {
+        font-size: 32px;
+        font-weight: 600;
+        color: var(--text-primary);
+        letter-spacing: -0.5px;
+        margin-bottom: 8px;
+      }
+
+      .date-info {
+        font-size: 14px;
+        color: var(--text-secondary);
+        font-weight: 400;
       }
 
       /* Search Box */
-      .search-box {
+      .search-container {
         width: 100%;
+        max-width: 584px;
         position: relative;
-        margin-bottom: 36px;
+        margin-bottom: 48px;
+        z-index: 10;
       }
 
-      .search-input-wrapper {
+      .search-wrapper {
         display: flex;
         align-items: center;
         background: var(--bg-input);
         border: 1px solid transparent;
-        border-radius: 24px;
-        padding: 0 16px;
-        height: 46px;
-        transition: background-color 0.2s, box-shadow 0.2s, border-color 0.2s;
+        border-radius: 28px;
+        padding: 0 20px;
+        height: 52px;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
       }
 
-      .search-input-wrapper:hover {
+      .search-wrapper:hover {
         background: var(--bg-input-focus);
-        box-shadow: 0 1px 6px rgba(32, 33, 36, 0.28);
-        border-color: transparent;
+        box-shadow: var(--shadow-input);
       }
 
-      .search-input-wrapper:focus-within {
+      .search-wrapper:focus-within {
         background: var(--bg-input-focus);
-        box-shadow: 0 1px 6px rgba(32, 33, 36, 0.28);
+        box-shadow: var(--shadow-input);
         border-color: transparent;
-      }
-
-      /* Dark mode adjustment for hover/focus to not be white */
-      @media (prefers-color-scheme: dark) {
-        .search-input-wrapper:hover,
-        .search-input-wrapper:focus-within {
-            background: #3c4043;
-            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
-        }
       }
 
       .search-icon {
         color: var(--text-muted);
-        margin-right: 12px;
-        flex-shrink: 0;
+        margin-right: 14px;
         display: flex;
         align-items: center;
+        transition: color 0.2s;
+      }
+
+      .search-wrapper:focus-within .search-icon {
+        color: var(--accent-color);
       }
 
       .search-icon svg {
@@ -162,100 +179,136 @@
         font-size: 16px;
         color: var(--text-primary);
         font-family: inherit;
-        line-height: 46px;
       }
 
       .search-input::placeholder {
         color: var(--text-muted);
+        transition: opacity 0.2s;
+      }
+      
+      .search-input:focus::placeholder {
+        opacity: 0.5;
       }
 
-      /* Shortcuts */
+      /* Shortcuts Grid */
       .shortcuts {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 16px;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+        gap: 12px;
         width: 100%;
+        max-width: 600px;
       }
 
       .shortcut-item {
         display: flex;
         flex-direction: column;
         align-items: center;
-        width: 112px;
         padding: 16px 8px;
-        border-radius: 8px;
+        border-radius: 12px;
         cursor: pointer;
-        transition: background-color 0.2s;
+        transition: all 0.2s ease;
         text-decoration: none;
         color: inherit;
+        position: relative;
+        opacity: 0;
+        animation: slideUp 0.5s ease forwards;
+      }
+
+      @keyframes slideUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
       }
 
       .shortcut-item:hover {
         background: var(--bg-hover);
+        transform: translateY(-4px);
       }
 
-      .shortcut-item:active {
-        background: var(--bg-active);
-      }
-
-      .shortcut-icon {
+      .shortcut-icon-wrapper {
         width: 48px;
         height: 48px;
-        border-radius: 50%;
-        background: var(--bg-input);
+        border-radius: 14px;
+        background: var(--bg-secondary);
         display: flex;
         align-items: center;
         justify-content: center;
         margin-bottom: 12px;
-        transition: background-color 0.2s;
+        transition: all 0.2s ease;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
       }
 
-      .shortcut-item:hover .shortcut-icon {
-         /* Slight contrast on hover if needed */
+      .shortcut-item:hover .shortcut-icon-wrapper {
+        background: var(--bg-primary);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
       }
 
-      .shortcut-icon svg {
+      .shortcut-icon-wrapper img, 
+      .shortcut-icon-wrapper svg {
         width: 24px;
         height: 24px;
-        color: var(--text-secondary);
+        object-fit: contain;
       }
 
       .shortcut-title {
-        font-size: 13px;
+        font-size: 12px;
+        font-weight: 500;
         color: var(--text-primary);
         text-align: center;
+        width: 100%;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        max-width: 100%;
-        margin-top: 4px;
       }
 
       /* Footer */
       .footer {
         position: fixed;
-        bottom: 16px;
+        bottom: 24px;
+        display: flex;
+        gap: 24px;
         color: var(--text-muted);
-        font-size: 13px;
+        font-size: 12px;
       }
+
+      .footer-link {
+        color: inherit;
+        text-decoration: none;
+        transition: color 0.2s;
+        padding: 4px 8px;
+        border-radius: 6px;
+      }
+
+      .footer-link:hover {
+        color: var(--text-secondary);
+        background: var(--bg-hover);
+      }
+
+      /* Custom animations for shortcut items delay */
+      .shortcuts > a:nth-child(1) { animation-delay: 0.1s; }
+      .shortcuts > a:nth-child(2) { animation-delay: 0.15s; }
+      .shortcuts > a:nth-child(3) { animation-delay: 0.2s; }
+      .shortcuts > a:nth-child(4) { animation-delay: 0.25s; }
+      .shortcuts > a:nth-child(5) { animation-delay: 0.3s; }
     </style>
   </head>
   <body>
     <div class="container">
       <!-- Logo -->
       <div class="logo">
-        <img src="icon.png" width="72" height="72" alt="Bret Browser">
+        <img src="icon.png" alt="Bret Browser">
       </div>
 
-      <!-- Greeting -->
-      <h1 class="greeting" id="greeting">你好</h1>
+      <!-- Header Info -->
+      <div class="header-info">
+        <h1 class="greeting" id="greeting">你好</h1>
+        <div class="date-info" id="dateInfo"></div>
+      </div>
 
       <!-- Search Box -->
-      <div class="search-box">
-        <div class="search-input-wrapper">
+      <div class="search-container">
+        <div class="search-wrapper">
           <span class="search-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8"/>
               <path d="M21 21l-4.35-4.35"/>
             </svg>
@@ -265,47 +318,49 @@
             class="search-input" 
             id="searchInput"
             placeholder="搜索或输入网址" 
-            autofocus
+            spellcheck="false"
+            autocomplete="off"
           />
         </div>
       </div>
 
       <!-- Shortcuts -->
-      <div class="shortcuts">
+      <div class="shortcuts" id="shortcuts">
         <a href="https://www.google.com" class="shortcut-item">
-          <div class="shortcut-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="8"/>
-              <path d="M21 21l-4.35-4.35"/>
-            </svg>
+          <div class="shortcut-icon-wrapper">
+             <svg viewBox="0 0 24 24" width="24" height="24">
+               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+               <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+               <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+               <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 12-4.53z"/>
+             </svg>
           </div>
           <span class="shortcut-title">Google</span>
         </a>
 
-        <a href="https://www.youtube.com" class="shortcut-item">
-          <div class="shortcut-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="5 3 19 12 5 21 5 3"/>
-            </svg>
-          </div>
-          <span class="shortcut-title">YouTube</span>
-        </a>
-
         <a href="https://github.com" class="shortcut-item">
-          <div class="shortcut-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/>
+          <div class="shortcut-icon-wrapper">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
             </svg>
           </div>
           <span class="shortcut-title">GitHub</span>
         </a>
 
+        <a href="https://www.youtube.com" class="shortcut-item">
+          <div class="shortcut-icon-wrapper">
+            <svg viewBox="0 0 24 24" fill="#FF0000">
+              <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+            </svg>
+          </div>
+          <span class="shortcut-title">YouTube</span>
+        </a>
 
         <a href="https://www.zhihu.com" class="shortcut-item">
-          <div class="shortcut-icon">
-            <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
-              <path d="M5.721 0C2.251 0 0 2.25 0 5.719V18.28C0 21.751 2.252 24 5.721 24h12.56C21.751 24 24 21.75 24 18.281V5.72C24 2.249 21.75 0 18.281 0zm1.964 4.078c-.271.73-.272.73-.27 1.33h4.16c0-.599-.002-.6-.268-1.33zm-.726 2.657c.105.692.09 1.41-.014 2.127h4.601c-.104-.72-.12-1.436-.014-2.127zm-.53 3.458c-.357.917-.96 1.68-1.755 2.287-.795.608-1.737.998-2.734 1.133v1.172c1.142-.14 2.224-.562 3.148-1.227.925-.664 1.642-1.55 2.089-2.587.447-1.036.604-2.168.458-3.292H4.43v1.172h2.61c-.145.463-.339.907-.581 1.33v.012zm4.33-1.33h-2.64c.243-.428.437-.878.579-1.342h2.06V4.078h-4.16v1.33h2.1c.147.463.342.906.582 1.327h-2.682v3.458h4.16zm.004 2.657c-.357.918-.959 1.68-1.753 2.288-.793.608-1.736.998-2.733 1.133v1.172c1.142-.14 2.223-.562 3.147-1.227.925-.664 1.642-1.55 2.089-2.587.447-1.036.604-2.168.458-3.292h-1.208v2.513zm8.023 4.9h-1.08l-.242-.803c-.424.375-.934.647-1.495.798-.56.151-1.149.177-1.72.075-.571-.1-1.106-.326-1.564-.66-.459-.335-.828-.769-1.08-1.272-.252-.503-.38-1.06-.374-1.623.007-.562.151-1.116.42-1.612.27-.496.658-.923 1.132-1.246.474-.324 1.024-.535 1.602-.616.578-.082 1.168-.032 1.721.145.554.176 1.055.476 1.466.875v-1.42h1.215v7.359zm-1.216-3.667c.004-.522-.173-1.03-.504-1.448-.33-.417-.792-.721-1.316-.865-.523-.144-1.08-.122-1.589.065-.51.187-.942.52-1.234.953-.292.432-.432.944-.4 1.463.032.52.233 1.011.573 1.401.34.39.8.664 1.314.782.514.119 1.054.077 1.542-.12.488-.195.898-.544 1.17-.993.273-.45.42-.97.444-1.238z"/>
-            </svg>
+          <div class="shortcut-icon-wrapper">
+             <svg viewBox="0 0 24 24" fill="#0066FF">
+               <path d="M5.721 0C2.251 0 0 2.25 0 5.719V18.28C0 21.751 2.252 24 5.721 24h12.56C21.751 24 24 21.75 24 18.281V5.72C24 2.249 21.75 0 18.281 0zm1.964 4.078c-.271.73-.272.73-.27 1.33h4.16c0-.599-.002-.6-.268-1.33zm-.726 2.657c.105.692.09 1.41-.014 2.127h4.601c-.104-.72-.12-1.436-.014-2.127zm-.53 3.458c-.357.917-.96 1.68-1.755 2.287-.795.608-1.737.998-2.734 1.133v1.172c1.142-.14 2.224-.562 3.148-1.227.925-.664 1.642-1.55 2.089-2.587.447-1.036.604-2.168.458-3.292H4.43v1.172h2.61c-.145.463-.339.907-.581 1.33v.012zm4.33-1.33h-2.64c.243-.428.437-.878.579-1.342h2.06V4.078h-4.16v1.33h2.1c.147.463.342.906.582 1.327h-2.682v3.458h4.16zm.004 2.657c-.357.918-.959 1.68-1.753 2.288-.793.608-1.736.998-2.733 1.133v1.172c1.142-.14 2.223-.562 3.147-1.227.925-.664 1.642-1.55 2.089-2.587.447-1.036.604-2.168.458-3.292h-1.208v2.513zm8.023 4.9h-1.08l-.242-.803c-.424.375-.934.647-1.495.798-.56.151-1.149.177-1.72.075-.571-.1-1.106-.326-1.564-.66-.459-.335-.828-.769-1.08-1.272-.252-.503-.38-1.06-.374-1.623.007-.562.151-1.116.42-1.612.27-.496.658-.923 1.132-1.246.474-.324 1.024-.535 1.602-.616.578-.082 1.168-.032 1.721.145.554.176 1.055.476 1.466.875v-1.42h1.215v7.359zm-1.216-3.667c.004-.522-.173-1.03-.504-1.448-.33-.417-.792-.721-1.316-.865-.523-.144-1.08-.122-1.589.065-.51.187-.942.52-1.234.953-.292.432-.432.944-.4 1.463.032.52.233 1.011.573 1.401.34.39.8.664 1.314.782.514.119 1.054.077 1.542-.12.488-.195.898-.544 1.17-.993.273-.45.42-.97.444-1.238z"/>
+             </svg>
           </div>
           <span class="shortcut-title">知乎</span>
         </a>
@@ -313,71 +368,97 @@
     </div>
 
     <div class="footer">
-      Bret Browser
+      <a href="bret://settings" class="footer-link">设置</a>
+      <a href="bret://history" class="footer-link">历史记录</a>
+      <a href="bret://downloads" class="footer-link">下载</a>
     </div>
 
     <script>
-      // 时间问候语
-      function getGreeting() {
-        const hour = new Date().getHours();
-        if (hour >= 5 && hour < 12) {
-          return '早上好';
-        } else if (hour >= 12 && hour < 14) {
-          return '中午好';
-        } else if (hour >= 14 && hour < 18) {
-          return '下午好';
-        } else if (hour >= 18 && hour < 22) {
-          return '晚上好';
-        } else {
-          return '夜深了';
-        }
+      // 问候语和日期
+      function updateClock() {
+        const now = new Date();
+        const hour = now.getHours();
+        
+        let greeting = '你好';
+        if (hour >= 5 && hour < 12) greeting = '早上好';
+        else if (hour >= 12 && hour < 14) greeting = '中午好';
+        else if (hour >= 14 && hour < 18) greeting = '下午好';
+        else if (hour >= 18 && hour < 22) greeting = '晚上好';
+        else greeting = '夜深了';
+        
+        document.getElementById('greeting').textContent = greeting;
+        
+        const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+        document.getElementById('dateInfo').textContent = now.toLocaleDateString('zh-CN', options);
       }
       
-      document.getElementById('greeting').textContent = getGreeting();
+      updateClock();
+      setInterval(updateClock, 60000);
 
-      // 搜索功能
-      const searchInput = document.getElementById('searchInput');
+      // 搜索配置 (与 Omnibox 同步)
       const SEARCH_ENGINE_URLS = {
         google: 'https://www.google.com/search?q=',
         bing: 'https://www.bing.com/search?q=',
         baidu: 'https://www.baidu.com/s?wd=',
       };
+      
       const SEARCH_ENGINE_LABELS = {
         google: 'Google',
         bing: 'Bing',
         baidu: '百度',
       };
+      
       let currentSearchEngine = 'google';
 
       const applySettings = (settings) => {
         const engine = settings && typeof settings.searchEngine === 'string' ? settings.searchEngine : '';
-        if (engine === 'google' || engine === 'bing' || engine === 'baidu') {
+        if (SEARCH_ENGINE_URLS[engine]) {
           currentSearchEngine = engine;
-        } else {
-          currentSearchEngine = 'google';
         }
-        searchInput.placeholder = `${SEARCH_ENGINE_LABELS[currentSearchEngine]} 搜索或输入网址`;
+        document.getElementById('searchInput').placeholder = `${SEARCH_ENGINE_LABELS[currentSearchEngine]} 搜索或输入网址`;
       };
 
+      // 监听设置更新
       window.addEventListener('bret:settings:update', (event) => {
         applySettings(event.detail);
       });
-      applySettings(window.__BRET_SETTINGS__);
       
+      // 初始加载设置
+      if (window.__BRET_SETTINGS__) {
+        applySettings(window.__BRET_SETTINGS__);
+      }
+
+      // 搜索功能
+      const searchInput = document.getElementById('searchInput');
+      
+      function navigate(value) {
+        const val = value.trim();
+        if (!val) return;
+        
+        // 检测是否为 URL
+        const isUrl = /^(https?:\/\/)?([\da-z.-]+)\.([a-z.]{2,6})([/\w .-]*)*\/?$/.test(val) || 
+                      (val.includes('.') && !val.includes(' ')) ||
+                      val.startsWith('localhost') || 
+                      val.startsWith('bret://');
+                      
+        if (isUrl) {
+          const url = (val.includes('://') || val.startsWith('bret://')) ? val : 'https://' + val;
+          window.location.href = url;
+        } else {
+          const prefix = SEARCH_ENGINE_URLS[currentSearchEngine] || SEARCH_ENGINE_URLS.google;
+          window.location.href = prefix + encodeURIComponent(val);
+        }
+      }
+
       searchInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
-          const value = searchInput.value.trim();
-          if (value) {
-            // 检测是否为 URL
-            if (value.includes('.') && !value.includes(' ')) {
-              const url = value.startsWith('http') ? value : 'https://' + value;
-              window.location.href = url;
-            } else {
-              const prefix = SEARCH_ENGINE_URLS[currentSearchEngine] || SEARCH_ENGINE_URLS.google;
-              window.location.href = prefix + encodeURIComponent(value);
-            }
-          }
+          navigate(searchInput.value);
         }
+      });
+      
+      // 让搜索框在点击时自动选中
+      searchInput.addEventListener('focus', () => {
+        setTimeout(() => searchInput.select(), 0);
       });
     </script>
   </body>

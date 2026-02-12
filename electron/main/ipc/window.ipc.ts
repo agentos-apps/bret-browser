@@ -23,4 +23,9 @@ export function registerWindowHandlers(context: ManagerContext) {
       context.win?.maximize()
     }
   })
+
+  // 聚焦顶部视图（地址栏所在视图）
+  ipcMain.on('shell:top:focus', () => {
+    context.shellViewManager?.focusTopView()
+  })
 }

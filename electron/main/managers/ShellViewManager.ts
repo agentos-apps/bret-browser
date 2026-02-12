@@ -129,6 +129,10 @@ export class ShellViewManager {
     this.sideView?.webContents.send(channel, payload)
   }
 
+  focusTopView() {
+    this.topView?.webContents.focus()
+  }
+
   broadcast(channel: string, payload?: any) {
     this.topView?.webContents.send(channel, payload)
     this.sideView?.webContents.send(channel, payload)

@@ -26,7 +26,7 @@ export type NetworkRequestEntry = {
   timestamp: number
 }
 
-export type InternalPageName = 'downloads' | 'settings' | 'history'
+export type InternalPageName = 'downloads' | 'settings' | 'history' | 'tools'
 
 export type DownloadRecordState = 'in_progress' | 'paused' | 'completed' | 'cancelled' | 'interrupted'
 

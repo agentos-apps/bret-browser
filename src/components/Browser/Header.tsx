@@ -27,9 +27,10 @@ interface HeaderProps {
   activeTabId: number | null;
   onHeightChange?: (height: number) => void;
   onToggleSidebar?: () => void;
+  isSidebarOpen?: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChange, onToggleSidebar }) => {
+export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChange, onToggleSidebar, isSidebarOpen }) => {
   // Total Height = 42px (Tabs) + 36px (Address Bar) = 78px
   const [containerWidth, setContainerWidth] = useState(0);
   const [user, setUser] = useState<{ id: string; username: string } | null>(null);
@@ -243,7 +244,12 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
         />
 
         <button
-          className="flex items-center border-none px-[10px] py-[5px] rounded-xl text-[#5f6368] text-[13px] no-drag cursor-pointer transition-colors duration-150 hover:bg-[#f1f3f4] active:bg-[#e8eaed]"
+          className={`flex items-center border-none ml-2 px-[10px] py-[5px] rounded-xl
+           text-[13px] no-drag cursor-pointer transition-colors duration-150 
+           ${isSidebarOpen 
+             ? 'bg-[#e8f0fe] text-[#1967d2]' 
+             : 'text-[#5f6368] hover:bg-[#f1f3f4] active:bg-[#e8eaed]'
+           }`}
           onClick={onToggleSidebar}
         >
           <img src={imgLogo} className="w-[16px] h-[16px] mr-[6px]" alt="浏览器助手标识" />

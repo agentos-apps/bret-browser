@@ -7,7 +7,6 @@ import { ChatArea } from './ChatArea';
 import { InputArea } from './InputArea';
 import { HistoryPanel, type LocalChatSession } from './HistoryPanel';
 import { ToolTestPanel } from './ToolTestPanel';
-import { ScriptManagerPanel } from './ScriptManagerPanel';
 import { EventBus } from '@/utils/EventBus';
 import { MessageManager } from '@/services/MessageManager';
 import { AgentService, type BackendAgentMessage, type BackendAgentSession } from '@/services/AgentService';
@@ -122,7 +121,6 @@ export const ChatUI: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [toolTestOpen, setToolTestOpen] = useState(false);
-  const [scriptPanelOpen, setScriptPanelOpen] = useState(false);
   const [chatSessions, setChatSessions] = useState<LocalChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [sessionPanelOpen, setSessionPanelOpen] = useState(false);
@@ -134,7 +132,6 @@ export const ChatUI: React.FC = () => {
   const sessionBtnRef = useRef<HTMLButtonElement>(null);
   const toolTestPanelRef = useRef<HTMLDivElement>(null);
   const toolTestBtnRef = useRef<HTMLButtonElement>(null);
-  const scriptPanelRef = useRef<HTMLDivElement>(null);
 
   // 获取浏览器标签页信息
   const { tabs, activeTabId } = useTabs();
@@ -151,8 +148,7 @@ export const ChatUI: React.FC = () => {
       favicon: tab.favicon,
     };
   }, [tabs, activeTabId]);
-  const scriptPanelBtnRef = useRef<HTMLButtonElement>(null);
-  
+
   // 使用 useState 保证在首次渲染时服务已就绪
   const [eventBus] = useState(() => new EventBus());
   const [messageManager] = useState(() => new MessageManager(eventBus));
@@ -185,23 +181,13 @@ export const ChatUI: React.FC = () => {
         setToolTestOpen(false);
       }
 
-      // Script Panel
-      if (
-        scriptPanelOpen &&
-        scriptPanelRef.current &&
-        !scriptPanelRef.current.contains(target) &&
-        scriptPanelBtnRef.current &&
-        !scriptPanelBtnRef.current.contains(target)
-      ) {
-        setScriptPanelOpen(false);
-      }
     };
 
     document.addEventListener('mousedown', handleClickOutside);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [sessionPanelOpen, toolTestOpen, scriptPanelOpen]);
+  }, [sessionPanelOpen, toolTestOpen]);
 
   const getActiveSession = useCallback((): LocalChatSession | null => {
     if (!activeSessionId) return null;
@@ -546,7 +532,6 @@ export const ChatUI: React.FC = () => {
               setToolTestOpen((prev) => {
                 const next = !prev;
                 if (next) {
-                  setScriptPanelOpen(false);
                   setSessionPanelOpen(false);
                 }
                 return next;
@@ -556,28 +541,6 @@ export const ChatUI: React.FC = () => {
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.77 3.77z" />
-            </svg>
-          </button>
-          <button
-            ref={scriptPanelBtnRef}
-            className={`lk-header-btn lk-header-icon-btn ${scriptPanelOpen ? 'is-active' : ''}`}
-            onClick={() => {
-              setScriptPanelOpen((prev) => {
-                const next = !prev;
-                if (next) {
-                  setToolTestOpen(false);
-                  setSessionPanelOpen(false);
-                }
-                return next;
-              });
-            }}
-            title="脚本管理"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 4h16v16H4z" />
-              <path d="M8 8h8" />
-              <path d="M8 12h8" />
-              <path d="M8 16h4" />
             </svg>
           </button>
           <button
@@ -598,7 +561,6 @@ export const ChatUI: React.FC = () => {
                 const next = !prev;
                 if (next) {
                   setToolTestOpen(false);
-                  setScriptPanelOpen(false);
                 }
                 return next;
               });
@@ -673,15 +635,6 @@ export const ChatUI: React.FC = () => {
         {toolTestOpen && (
           <div ref={toolTestPanelRef}>
             <ToolTestPanel />
-          </div>
-        )}
-
-        {scriptPanelOpen && (
-          <div ref={scriptPanelRef}>
-            <ScriptManagerPanel
-              baseUrl={defaultAgentConfig.baseUrl}
-              onClose={() => setScriptPanelOpen(false)}
-            />
           </div>
         )}
       </div>

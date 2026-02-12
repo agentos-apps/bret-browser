@@ -52,6 +52,7 @@ interface Window {
     windowControl: (action: 'minimize' | 'maximize' | 'close') => void
     updateLayout: (metrics: { headerHeight?: number; sidebarWidth?: number; sidebarOpen?: boolean }) => void
     toggleSidebar: () => void
+    focusTopView: () => void
     showOmnibox: (payload: OmniboxOverlayPayload) => void
     hideOmnibox: () => void
     setOverlayInteractive: (interactive: boolean) => void

@@ -4,6 +4,7 @@ import type { OmniboxOverlayPayload, OmniboxSuggestion } from './omniboxTypes';
 
 // Local Assets
 import imgPadlock from '../../assets/images/padlock.svg';
+import imgLogo from '../../assets/images/logo.png';
 
 const MAX_SUGGESTIONS = 6;
 const MAX_HISTORY_ENTRIES = 500;
@@ -12,7 +13,7 @@ const SUGGESTION_ROW_HEIGHT = 48; // Standard chrome-like height
 const SUGGESTION_PANEL_GAP = 6;
 const SUGGESTION_PANEL_PADDING = 8; // Reduced vertical padding
 const SHADOW_MARGIN = 20; // Margin for shadow rendering
-const NEW_TAB_FOCUS_RETRY_DELAYS = [0, 24, 80, 160, 280, 420] as const;
+const NEW_TAB_FOCUS_RETRY_DELAYS = [0, 24, 80, 160, 280, 420, 640] as const;
 const SEARCH_ENGINE_URLS = {
   google: 'https://www.google.com/search?q=',
   bing: 'https://www.bing.com/search?q=',
@@ -38,6 +39,9 @@ const stripHttp = (url: string) => url.replace(/^https?:\/\//i, '');
 
 const isNewTabUrl = (url: string) =>
   /\/new-tab\.html(?:$|[?#])/i.test(url) || /^bret:\/\/newtab(?:$|[/?#])/i.test(url);
+
+const isInternalUrl = (url: string) =>
+  url.startsWith('bret://') || /\/new-tab\.html(?:$|[?#])/i.test(url);
 
 const isLikelyUrl = (value: string) => {
   if (/^https?:\/\//i.test(value) || /^file:\/\//i.test(value) || /^bret:\/\//i.test(value)) return true;
@@ -133,18 +137,15 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
       const input = inputRef.current;
       if (!input) return;
 
-      if (document.activeElement === input) {
-        setIsFocused(true);
-        return;
+      if (document.activeElement !== input) {
+        window.browserAPI?.focusTopView?.();
+        window.focus();
+        input.focus({ preventScroll: true });
+        input.select();
       }
 
-      window.focus();
-      input.focus({ preventScroll: true });
-      input.select();
-
       if (document.activeElement === input) {
         setIsFocused(true);
-        return;
       }
 
       const nextAttempt = attempt + 1;
@@ -174,6 +175,20 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
       clearFocusRetry();
     };
   }, [activeTab?.id, activeTab?.url, clearFocusRetry, requestNewTabFocus]);
+
+  useEffect(() => {
+    const removeNewTabLoad = window.ipcRenderer.on(
+      'tab:new-tab:did-finish-load',
+      (_event, payload: { id?: number }) => {
+        if (!activeTab || !isNewTabUrl(activeTab.url)) return;
+        if (typeof payload?.id === 'number' && payload.id !== activeTab.id) return;
+        requestNewTabFocus();
+      },
+    );
+    return () => {
+      removeNewTabLoad();
+    };
+  }, [activeTab?.id, activeTab?.url, requestNewTabFocus]);
 
   useEffect(() => {
     return () => {
@@ -369,8 +384,8 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   const pushOverlay = useCallback(() => {
     if (!isPanelVisible) {
       console.log('pushOverlay hideOmnibox');
-      // window.browserAPI?.hideOmnibox();
-      // window.browserAPI?.setOverlayBounds(null);
+      window.browserAPI?.hideOmnibox();
+      window.browserAPI?.setOverlayBounds(null);
       return;
     }
     const rect = containerRef.current?.getBoundingClientRect();
@@ -537,7 +552,11 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
       ref={containerRef}
       className="flex-1 h-[28px] bg-[#f0f3f4] rounded-[14px] flex items-center px-[14px] relative group no-drag focus-within:bg-white focus-within:shadow-md transition-all"
     >
-      <img src={imgPadlock} className="w-[8px] h-[10px] mr-[12px] opacity-60" alt="安全连接" />
+      {activeTab && isInternalUrl(activeTab.url) ? (
+        <img src={imgLogo} className="w-[12px] h-[12px] mr-[8px] opacity-80" alt="Bret" />
+      ) : (
+        <img src={imgPadlock} className="w-[8px] h-[10px] mr-[12px] opacity-60" alt="安全连接" />
+      )}
 
       <div className="relative flex-1 h-full">
         {inlineSuggestion?.completion && (

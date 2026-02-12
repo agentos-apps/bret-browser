@@ -1,7 +1,64 @@
 import { ipcRenderer, contextBridge } from 'electron'
 
-// --------- Expose some API to the Renderer process ---------
-contextBridge.exposeInMainWorld('ipcRenderer', {
+const SHELL_VIEW_NAMES = new Set(['host', 'top', 'side', 'overlay'])
+const SHELL_ENTRY_PATHS = new Set(['/', '/index.html'])
+const DEV_SERVER_ORIGIN = resolveDevServerOrigin(process.env.VITE_DEV_SERVER_URL)
+
+function parseCurrentUrl() {
+  try {
+    return new URL(window.location.href)
+  } catch {
+    return null
+  }
+}
+
+function getFileNameFromUrl(url: URL) {
+  const decodedPath = decodeURIComponent(url.pathname || '')
+  const segments = decodedPath.split('/')
+  return (segments[segments.length - 1] || '').toLowerCase()
+}
+
+function resolveDevServerOrigin(rawUrl?: string) {
+  if (!rawUrl) return null
+  try {
+    return new URL(rawUrl).origin.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
+function normalizePathname(pathname: string) {
+  const trimmed = pathname.toLowerCase().replace(/\/+$/, '')
+  return trimmed || '/'
+}
+
+function isShellViewPage(url: URL) {
+  const view = (url.searchParams.get('view') || '').toLowerCase()
+  if (!SHELL_VIEW_NAMES.has(view)) return false
+
+  if (url.protocol === 'file:') {
+    const fileName = getFileNameFromUrl(url)
+    if (fileName !== 'index.html') return false
+
+    const decodedPath = decodeURIComponent(url.pathname || '').toLowerCase()
+    return decodedPath.includes('/dist/index.html') || decodedPath.includes('.asar/dist/index.html')
+  }
+
+  if (url.protocol === 'http:' || url.protocol === 'https:') {
+    if (!DEV_SERVER_ORIGIN) return false
+    if (url.origin.toLowerCase() !== DEV_SERVER_ORIGIN) return false
+    return SHELL_ENTRY_PATHS.has(normalizePathname(url.pathname || '/'))
+  }
+
+  return false
+}
+
+function isToolsPage(url: URL) {
+  if (url.protocol !== 'file:') return false
+  return getFileNameFromUrl(url) === 'bret-tools.html'
+}
+
+const ipcBridge = {
   on(...args: Parameters<typeof ipcRenderer.on>) {
     const [channel, listener] = args
     const subscription = (_event: any, ...args: any[]) => listener(_event, ...args)
@@ -24,17 +81,16 @@ contextBridge.exposeInMainWorld('ipcRenderer', {
     const [channel, ...omit] = args
     return ipcRenderer.invoke(channel, ...omit)
   },
+}
 
-  // You can add more specific APIs here.
-})
-
-contextBridge.exposeInMainWorld('browserAPI', {
+const browserBridge = {
   updateLayout: (metrics: any) => ipcRenderer.send('shell:layout:update', metrics),
   createTab: (url?: string) => ipcRenderer.send('shell:tabs:create', url),
   switchTab: (id: number) => ipcRenderer.send('shell:tabs:switch', { id }),
   closeTab: (id: number) => ipcRenderer.send('shell:tabs:close', { id }),
   windowControl: (action: string) => ipcRenderer.send(`window:${action}`),
   toggleSidebar: () => ipcRenderer.send('shell:sidebar:toggle'),
+  focusTopView: () => ipcRenderer.send('shell:top:focus'),
   showOmnibox: (payload: any) => ipcRenderer.send('shell:overlay:omnibox:show', payload),
   hideOmnibox: () => ipcRenderer.send('shell:overlay:omnibox:hide'),
   setOverlayInteractive: (interactive: boolean) => ipcRenderer.send('shell:overlay:interactive', { interactive }),
@@ -49,16 +105,16 @@ contextBridge.exposeInMainWorld('browserAPI', {
   reload: (id: number) => ipcRenderer.send('shell:reload', { id }),
   goBack: (id: number) => ipcRenderer.send('shell:goBack', { id }),
   goForward: (id: number) => ipcRenderer.send('shell:goForward', { id }),
-})
+}
 
-contextBridge.exposeInMainWorld('agentAPI', {
+const agentBridge = {
   readPage: () => ipcRenderer.invoke('agent:read-page'),
   executeTool: (toolCall: any) => ipcRenderer.invoke('agent:tool', toolCall),
   getClientId: () => ipcRenderer.invoke('agent:client-id'),
   ensureBackendBridge: () => ipcRenderer.invoke('agent:ensure-bridge'),
-})
+}
 
-contextBridge.exposeInMainWorld('authAPI', {
+const authBridge = {
   check: () => ipcRenderer.invoke('auth:check'),
   login: (username: string, password: string) =>
     ipcRenderer.invoke('auth:login', { username, password }),
@@ -71,4 +127,15 @@ contextBridge.exposeInMainWorld('authAPI', {
     ipcRenderer.on('auth:state-changed', subscription)
     return () => ipcRenderer.removeListener('auth:state-changed', subscription)
   },
-})
+}
+
+const currentUrl = parseCurrentUrl()
+
+if (currentUrl && isShellViewPage(currentUrl)) {
+  contextBridge.exposeInMainWorld('ipcRenderer', ipcBridge)
+  contextBridge.exposeInMainWorld('browserAPI', browserBridge)
+  contextBridge.exposeInMainWorld('agentAPI', agentBridge)
+  contextBridge.exposeInMainWorld('authAPI', authBridge)
+} else if (currentUrl && isToolsPage(currentUrl)) {
+  contextBridge.exposeInMainWorld('authAPI', authBridge)
+}
