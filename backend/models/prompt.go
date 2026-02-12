@@ -20,10 +20,11 @@ const (
 
 type Prompt struct {
 	ID          string     `json:"id"`
-	Name        string     `json:"name"`        // 提示词名称
-	Description string     `json:"description"` // 提示词描述
-	Content     string     `json:"content"`     // 提示词内容
-	Type        PromptType `json:"type"`        // 提示词类型: system/custom
+	UserID      string     `json:"user_id,omitempty"` // 仅 custom 类型使用
+	Name        string     `json:"name"`              // 提示词名称
+	Description string     `json:"description"`       // 提示词描述
+	Content     string     `json:"content"`           // 提示词内容
+	Type        PromptType `json:"type"`              // 提示词类型: system/custom
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 }

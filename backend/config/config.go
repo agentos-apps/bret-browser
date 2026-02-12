@@ -3,8 +3,8 @@ package config
 import (
 	"os"
 
-	"litevar/bret-browser/backend/pkg/logger"
 	"github.com/pelletier/go-toml/v2"
+	"litevar/bret-browser/backend/pkg/logger"
 )
 
 type Config struct {
@@ -86,7 +86,7 @@ func Load(path string) (*Config, error) {
 		defConfig := &Config{
 			Server: &ServerConfig{
 				Port: "8080",
-				Host: "0.0.0.0",
+				Host: "127.0.0.1",
 			},
 			Database: &DatabaseConfig{
 				Path: "./data/browserwing.db",

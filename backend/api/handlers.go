@@ -63,6 +63,16 @@ func NewHandler(
 	}
 }
 
+func currentUserID(c *gin.Context) string {
+	if userID, ok := c.Get("user_id"); ok {
+		if v, ok := userID.(string); ok && v != "" {
+			return v
+		}
+	}
+	// 兼容未开启认证的本地开发模式
+	return "local-user"
+}
+
 // ============= 浏览器控制相关 API =============
 
 // StartBrowser 启动浏览器
@@ -342,6 +352,8 @@ func (h *Handler) ClearInPageRecordingState(c *gin.Context) {
 
 // SaveScript 保存脚本
 func (h *Handler) SaveScript(c *gin.Context) {
+	userID := currentUserID(c)
+
 	var req struct {
 		ID                    string                  `json:"id"` // 可选，更新时使用
 		Name                  string                  `json:"name" binding:"required"`
@@ -375,6 +387,7 @@ func (h *Handler) SaveScript(c *gin.Context) {
 
 	script := &models.Script{
 		ID:              id,
+		UserID:          userID,
 		Name:            req.Name,
 		Description:     req.Description,
 		URL:             req.URL,
@@ -401,7 +414,7 @@ func (h *Handler) SaveScript(c *gin.Context) {
 		script.MCPInputSchema = req.MCPInputSchema
 	}
 
-	if err := h.db.SaveScript(script); err != nil {
+	if err := h.db.SaveScriptForUser(userID, script); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.saveScriptFailed"})
 		return
 	}
@@ -417,6 +430,8 @@ func (h *Handler) SaveScript(c *gin.Context) {
 
 // ListScripts 列出所有脚本（支持分页和过滤）
 func (h *Handler) ListScripts(c *gin.Context) {
+	userID := currentUserID(c)
+
 	// 获取分页参数
 	page := 1
 	pageSize := 20
@@ -439,7 +454,7 @@ func (h *Handler) ListScripts(c *gin.Context) {
 	group := c.Query("group")
 	tag := c.Query("tag")
 
-	scripts, err := h.db.ListScripts()
+	scripts, err := h.db.ListScriptsForUser(userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get script list: " + err.Error()})
 		return
@@ -492,8 +507,9 @@ func (h *Handler) ListScripts(c *gin.Context) {
 
 // GetScript 获取单个脚本详情
 func (h *Handler) GetScript(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
-	script, err := h.db.GetScript(id)
+	script, err := h.db.GetScriptForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.scriptNotFound"})
 		return
@@ -504,10 +520,11 @@ func (h *Handler) GetScript(c *gin.Context) {
 
 // UpdateScript 更新脚本
 func (h *Handler) UpdateScript(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
 	// 检查脚本是否存在
-	script, err := h.db.GetScript(id)
+	script, err := h.db.GetScriptForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.scriptNotFound"})
 		return
@@ -569,7 +586,7 @@ func (h *Handler) UpdateScript(c *gin.Context) {
 		script.MCPInputSchema = req.MCPInputSchema
 	}
 
-	if err := h.db.UpdateScript(script); err != nil {
+	if err := h.db.SaveScriptForUser(userID, script); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.updateScriptFailed"})
 		return
 	}
@@ -585,14 +602,15 @@ func (h *Handler) UpdateScript(c *gin.Context) {
 
 // DeleteScript 删除脚本
 func (h *Handler) DeleteScript(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
-	if err := h.db.DeleteScript(id); err != nil {
+	if err := h.db.DeleteScriptForUser(userID, id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.deleteScriptFailed"})
 		return
 	}
 
-	if err := h.db.DeleteToolConfigByScriptID(id); err != nil {
+	if err := h.db.DeleteToolConfigByScriptIDForUser(userID, id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.deleteScriptFailed"})
 		return
 	}
@@ -602,6 +620,7 @@ func (h *Handler) DeleteScript(c *gin.Context) {
 
 // PlayScript 回放脚本
 func (h *Handler) PlayScript(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
 	// 检查浏览器是否运行
@@ -615,7 +634,7 @@ func (h *Handler) PlayScript(c *gin.Context) {
 	}
 
 	// 获取脚本
-	script, err := h.db.GetScript(id)
+	script, err := h.db.GetScriptForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.scriptNotFound"})
 		return
@@ -740,7 +759,8 @@ func (h *Handler) GetPlayResult(c *gin.Context) {
 
 // ListLLMConfigs 列出所有 LLM 配置
 func (h *Handler) ListLLMConfigs(c *gin.Context) {
-	configs, err := h.db.ListLLMConfigs()
+	userID := currentUserID(c)
+	configs, err := h.db.ListLLMConfigsForUser(userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.getLLMConfigsFailed"})
 		return
@@ -751,9 +771,10 @@ func (h *Handler) ListLLMConfigs(c *gin.Context) {
 
 // GetLLMConfig 获取单个 LLM 配置
 func (h *Handler) GetLLMConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
-	config, err := h.db.GetLLMConfig(id)
+	config, err := h.db.GetLLMConfigForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.llmConfigNotFound"})
 		return
@@ -764,6 +785,7 @@ func (h *Handler) GetLLMConfig(c *gin.Context) {
 
 // CreateLLMConfig 创建 LLM 配置
 func (h *Handler) CreateLLMConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	var req models.LLMConfigModel
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "error.invalidParams"})
@@ -780,8 +802,8 @@ func (h *Handler) CreateLLMConfig(c *gin.Context) {
 		req.APIKey = "ollama"
 	}
 
-	// 使用 name 作为 ID
-	req.ID = req.Name
+	req.ID = uuid.New().String()
+	req.UserID = userID
 	req.CreatedAt = time.Now()
 	req.UpdatedAt = time.Now()
 
@@ -805,7 +827,14 @@ func (h *Handler) CreateLLMConfig(c *gin.Context) {
 
 // UpdateLLMConfig 更新 LLM 配置
 func (h *Handler) UpdateLLMConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
+
+	existing, err := h.db.GetLLMConfigForUser(userID, id)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "error.llmConfigNotFound"})
+		return
+	}
 
 	var req models.LLMConfigModel
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -815,6 +844,8 @@ func (h *Handler) UpdateLLMConfig(c *gin.Context) {
 
 	// 确保 ID 一致
 	req.ID = id
+	req.UserID = userID
+	req.CreatedAt = existing.CreatedAt
 	req.UpdatedAt = time.Now()
 
 	// 通过 Manager 更新配置
@@ -837,10 +868,10 @@ func (h *Handler) UpdateLLMConfig(c *gin.Context) {
 
 // DeleteLLMConfig 删除 LLM 配置
 func (h *Handler) DeleteLLMConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
-	// 通过 Manager 删除配置
-	if err := h.llmManager.Delete(id); err != nil {
+	if err := h.db.DeleteLLMConfigForUser(userID, id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.deleteLLMConfigFailed"})
 		return
 	}
@@ -923,7 +954,8 @@ func (h *Handler) TestLLMConfig(c *gin.Context) {
 
 // ListBrowserConfigs 列出所有浏览器配置
 func (h *Handler) ListBrowserConfigs(c *gin.Context) {
-	configs, err := h.db.ListBrowserConfigs()
+	userID := currentUserID(c)
+	configs, err := h.db.ListBrowserConfigsForUser(userID)
 	if err != nil {
 		c.JSON(500, gin.H{"error": err.Error()})
 		return
@@ -932,7 +964,8 @@ func (h *Handler) ListBrowserConfigs(c *gin.Context) {
 	// 如果数据库中没有配置，创建并保存默认配置
 	if len(configs) == 0 {
 		defaultConfig := h.browserManager.GetDefaultBrowserConfig()
-		if err := h.db.SaveBrowserConfig(defaultConfig); err != nil {
+		defaultConfig.UserID = userID
+		if err := h.db.SaveBrowserConfigForUser(userID, defaultConfig); err != nil {
 			logger.Error(c.Request.Context(), "Failed to save default browser config: %v", err)
 			c.JSON(500, gin.H{"error": "Failed to create default configuration"})
 			return
@@ -948,9 +981,10 @@ func (h *Handler) ListBrowserConfigs(c *gin.Context) {
 
 // GetBrowserConfig 获取单个浏览器配置
 func (h *Handler) GetBrowserConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
-	config, err := h.db.GetBrowserConfig(id)
+	config, err := h.db.GetBrowserConfigForUser(userID, id)
 	if err != nil {
 		c.JSON(404, gin.H{"error": "error.configNotFound"})
 		return
@@ -961,6 +995,7 @@ func (h *Handler) GetBrowserConfig(c *gin.Context) {
 
 // CreateBrowserConfig 创建浏览器配置
 func (h *Handler) CreateBrowserConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	var config models.BrowserConfig
 	if err := c.ShouldBindJSON(&config); err != nil {
 		c.JSON(400, gin.H{"error": err.Error()})
@@ -969,8 +1004,9 @@ func (h *Handler) CreateBrowserConfig(c *gin.Context) {
 
 	// 生成ID
 	config.ID = fmt.Sprintf("config_%d", time.Now().Unix())
+	config.UserID = userID
 
-	if err := h.db.SaveBrowserConfig(&config); err != nil {
+	if err := h.db.SaveBrowserConfigForUser(userID, &config); err != nil {
 		c.JSON(500, gin.H{"error": err.Error()})
 		return
 	}
@@ -983,6 +1019,7 @@ func (h *Handler) CreateBrowserConfig(c *gin.Context) {
 
 // UpdateBrowserConfig 更新浏览器配置
 func (h *Handler) UpdateBrowserConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
 	var config models.BrowserConfig
@@ -992,8 +1029,9 @@ func (h *Handler) UpdateBrowserConfig(c *gin.Context) {
 	}
 
 	config.ID = id
+	config.UserID = userID
 
-	if err := h.db.SaveBrowserConfig(&config); err != nil {
+	if err := h.db.SaveBrowserConfigForUser(userID, &config); err != nil {
 		c.JSON(500, gin.H{"error": err.Error()})
 		return
 	}
@@ -1006,9 +1044,10 @@ func (h *Handler) UpdateBrowserConfig(c *gin.Context) {
 
 // DeleteBrowserConfig 删除浏览器配置
 func (h *Handler) DeleteBrowserConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
-	if err := h.db.DeleteBrowserConfig(id); err != nil {
+	if err := h.db.DeleteBrowserConfigForUser(userID, id); err != nil {
 		c.JSON(400, gin.H{"error": err.Error()})
 		return
 	}
@@ -1030,27 +1069,44 @@ func (h *Handler) SetAgentManager(agentManager interface{}) {
 
 // GenerateMCPConfig 使用 LLM 自动生成 MCP 配置
 func (h *Handler) GenerateMCPConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
 	// 获取脚本
-	script, err := h.db.GetScript(id)
+	script, err := h.db.GetScriptForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.scriptNotFound"})
 		return
 	}
 
 	// 获取默认的 LLM 配置
-	llmConfigs, err := h.db.ListLLMConfigs()
+	llmConfigs, err := h.db.ListLLMConfigsForUser(userID)
 	if err != nil || len(llmConfigs) == 0 {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "No LLM configuration available"})
 		return
+	}
+	selected := llmConfigs[0]
+	for _, cfg := range llmConfigs {
+		if cfg.IsDefault && cfg.IsActive {
+			selected = cfg
+			break
+		}
+		if selected == nil || (!selected.IsActive && cfg.IsActive) {
+			selected = cfg
+		}
 	}
 
 	// 构建提示词
 	actionsJSON := fmt.Sprintf("Script Variables: %+v\nActions: %s", script.Variables, script.GetActionsWithoutSemanticInfoJSON())
 
-	// 调用 LLM
-	extractor, err := h.llmManager.GetDefault()
+	// 调用 LLM（按当前用户配置）
+	extractor, err := llm.NewExtractor(&config.LLMConfig{
+		Name:     selected.Name,
+		Provider: selected.Provider,
+		APIKey:   selected.APIKey,
+		Model:    selected.Model,
+		BaseURL:  selected.BaseURL,
+	}, h.db)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get LLM extractor: " + err.Error()})
 		return
@@ -1069,6 +1125,7 @@ func (h *Handler) GenerateMCPConfig(c *gin.Context) {
 
 // ToggleScriptMCPCommand 设置/取消脚本为 MCP 命令
 func (h *Handler) ToggleScriptMCPCommand(c *gin.Context) {
+	userID := currentUserID(c)
 	scriptID := c.Param("id")
 
 	var req struct {
@@ -1084,7 +1141,7 @@ func (h *Handler) ToggleScriptMCPCommand(c *gin.Context) {
 	}
 
 	// 获取脚本
-	script, err := h.db.GetScript(scriptID)
+	script, err := h.db.GetScriptForUser(userID, scriptID)
 	if err != nil {
 		c.JSON(404, gin.H{"error": "error.scriptNotFound"})
 		return
@@ -1098,7 +1155,7 @@ func (h *Handler) ToggleScriptMCPCommand(c *gin.Context) {
 		}
 
 		// 检查命令名是否已被其他脚本使用
-		scripts, err := h.db.ListScripts()
+		scripts, err := h.db.ListScriptsForUser(userID)
 		if err == nil {
 			for _, s := range scripts {
 				if s.ID != scriptID && s.IsMCPCommand && s.MCPCommandName == req.MCPCommandName {
@@ -1115,7 +1172,7 @@ func (h *Handler) ToggleScriptMCPCommand(c *gin.Context) {
 	script.MCPCommandDescription = req.MCPCommandDescription
 	script.MCPInputSchema = req.MCPInputSchema
 
-	if err := h.db.UpdateScript(script); err != nil {
+	if err := h.db.SaveScriptForUser(userID, script); err != nil {
 		c.JSON(500, gin.H{"error": "error.updateScriptFailed"})
 		return
 	}
@@ -1151,7 +1208,8 @@ func (h *Handler) GetMCPStatus(c *gin.Context) {
 
 // ListMCPCommandsAll 列出所有 MCP 命令
 func (h *Handler) ListMCPCommandsAll(c *gin.Context) {
-	scripts, err := h.db.ListScripts()
+	userID := currentUserID(c)
+	scripts, err := h.db.ListScriptsForUser(userID)
 	if err != nil {
 		c.JSON(500, gin.H{"error": "error.getScriptListFailed"})
 		return
@@ -1179,7 +1237,8 @@ func (h *Handler) ListMCPCommandsAll(c *gin.Context) {
 
 // ListMCPCommands 列出所有 MCP 命令
 func (h *Handler) ListMCPCommands(c *gin.Context) {
-	scripts, err := h.db.ListScripts()
+	userID := currentUserID(c)
+	scripts, err := h.db.ListScriptsForUser(userID)
 	if err != nil {
 		c.JSON(500, gin.H{"error": "error.getScriptListFailed"})
 		return
@@ -1206,7 +1265,8 @@ func (h *Handler) ListMCPCommands(c *gin.Context) {
 
 // ListPrompts 列出所有提示词
 func (h *Handler) ListPrompts(c *gin.Context) {
-	prompts, err := h.db.ListPrompts()
+	userID := currentUserID(c)
+	prompts, err := h.db.ListPromptsForUser(userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.getPromptListFailed"})
 		return
@@ -1234,8 +1294,9 @@ func (h *Handler) ListPrompts(c *gin.Context) {
 
 // GetPrompt 获取单个提示词
 func (h *Handler) GetPrompt(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
-	prompt, err := h.db.GetPrompt(id)
+	prompt, err := h.db.GetPromptForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.promptNotFound"})
 		return
@@ -1245,6 +1306,7 @@ func (h *Handler) GetPrompt(c *gin.Context) {
 
 // CreatePrompt 创建提示词
 func (h *Handler) CreatePrompt(c *gin.Context) {
+	userID := currentUserID(c)
 	var req struct {
 		Name        string `json:"name" binding:"required"`
 		Description string `json:"description"`
@@ -1258,6 +1320,7 @@ func (h *Handler) CreatePrompt(c *gin.Context) {
 
 	prompt := &models.Prompt{
 		ID:          uuid.New().String(),
+		UserID:      userID,
 		Name:        req.Name,
 		Description: req.Description,
 		Content:     req.Content,
@@ -1266,7 +1329,7 @@ func (h *Handler) CreatePrompt(c *gin.Context) {
 		UpdatedAt:   time.Now(),
 	}
 
-	if err := h.db.SavePrompt(prompt); err != nil {
+	if err := h.db.SavePromptForUser(userID, prompt); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.savePromptFailed"})
 		return
 	}
@@ -1276,6 +1339,7 @@ func (h *Handler) CreatePrompt(c *gin.Context) {
 
 // UpdatePrompt 更新提示词
 func (h *Handler) UpdatePrompt(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
 	var req struct {
@@ -1290,7 +1354,7 @@ func (h *Handler) UpdatePrompt(c *gin.Context) {
 	}
 
 	// 检查提示词是否存在
-	existingPrompt, err := h.db.GetPrompt(id)
+	existingPrompt, err := h.db.GetPromptForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.promptNotFound"})
 		return
@@ -1302,7 +1366,7 @@ func (h *Handler) UpdatePrompt(c *gin.Context) {
 	existingPrompt.Content = req.Content
 	existingPrompt.UpdatedAt = time.Now()
 
-	if err := h.db.UpdatePrompt(existingPrompt); err != nil {
+	if err := h.db.SavePromptForUser(userID, existingPrompt); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.updatePromptFailed"})
 		return
 	}
@@ -1312,10 +1376,11 @@ func (h *Handler) UpdatePrompt(c *gin.Context) {
 
 // DeletePrompt 删除提示词
 func (h *Handler) DeletePrompt(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
 	// 检查是否是系统提示词
-	prompt, err := h.db.GetPrompt(id)
+	prompt, err := h.db.GetPromptForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.promptNotFound"})
 		return
@@ -1326,7 +1391,7 @@ func (h *Handler) DeletePrompt(c *gin.Context) {
 		return
 	}
 
-	if err := h.db.DeletePrompt(id); err != nil {
+	if err := h.db.DeletePromptForUser(userID, id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.deletePromptFailed"})
 		return
 	}
@@ -1338,6 +1403,7 @@ func (h *Handler) DeletePrompt(c *gin.Context) {
 
 // BatchSetGroup 批量设置脚本分组
 func (h *Handler) BatchSetGroup(c *gin.Context) {
+	userID := currentUserID(c)
 	var req struct {
 		ScriptIDs []string `json:"script_ids" binding:"required"`
 		Group     string   `json:"group" binding:"required"`
@@ -1350,13 +1416,13 @@ func (h *Handler) BatchSetGroup(c *gin.Context) {
 
 	successCount := 0
 	for _, id := range req.ScriptIDs {
-		script, err := h.db.GetScript(id)
+		script, err := h.db.GetScriptForUser(userID, id)
 		if err != nil {
 			continue
 		}
 		script.Group = req.Group
 		script.UpdatedAt = time.Now()
-		if err := h.db.UpdateScript(script); err != nil {
+		if err := h.db.SaveScriptForUser(userID, script); err != nil {
 			continue
 		}
 		successCount++
@@ -1370,6 +1436,7 @@ func (h *Handler) BatchSetGroup(c *gin.Context) {
 
 // BatchAddTags 批量添加标签
 func (h *Handler) BatchAddTags(c *gin.Context) {
+	userID := currentUserID(c)
 	var req struct {
 		ScriptIDs []string `json:"script_ids" binding:"required"`
 		Tags      []string `json:"tags" binding:"required"`
@@ -1382,7 +1449,7 @@ func (h *Handler) BatchAddTags(c *gin.Context) {
 
 	successCount := 0
 	for _, id := range req.ScriptIDs {
-		script, err := h.db.GetScript(id)
+		script, err := h.db.GetScriptForUser(userID, id)
 		if err != nil {
 			continue
 		}
@@ -1403,7 +1470,7 @@ func (h *Handler) BatchAddTags(c *gin.Context) {
 
 		script.Tags = newTags
 		script.UpdatedAt = time.Now()
-		if err := h.db.UpdateScript(script); err != nil {
+		if err := h.db.SaveScriptForUser(userID, script); err != nil {
 			continue
 		}
 		successCount++
@@ -1417,6 +1484,7 @@ func (h *Handler) BatchAddTags(c *gin.Context) {
 
 // BatchDeleteScripts 批量删除脚本
 func (h *Handler) BatchDeleteScripts(c *gin.Context) {
+	userID := currentUserID(c)
 	var req struct {
 		ScriptIDs []string `json:"script_ids" binding:"required"`
 	}
@@ -1428,10 +1496,10 @@ func (h *Handler) BatchDeleteScripts(c *gin.Context) {
 
 	successCount := 0
 	for _, id := range req.ScriptIDs {
-		if err := h.db.DeleteScript(id); err != nil {
+		if err := h.db.DeleteScriptForUser(userID, id); err != nil {
 			continue
 		}
-		if err := h.db.DeleteToolConfigByScriptID(id); err != nil {
+		if err := h.db.DeleteToolConfigByScriptIDForUser(userID, id); err != nil {
 			continue
 		}
 		successCount++
@@ -1660,6 +1728,7 @@ func (h *Handler) syncMCPRegistration(ctx context.Context, script *models.Script
 
 // ListToolConfigs 列出所有工具配置
 func (h *Handler) ListToolConfigs(c *gin.Context) {
+	userID := currentUserID(c)
 	// 获取分页参数
 	page := 1
 	pageSize := 20
@@ -1686,7 +1755,7 @@ func (h *Handler) ListToolConfigs(c *gin.Context) {
 	toolType := c.Query("type") // 可选: preset, script
 
 	// 获取工具配置
-	toolConfigs, err := h.db.ListToolConfigs()
+	toolConfigs, err := h.db.ListToolConfigsForUser(userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -1704,13 +1773,14 @@ func (h *Handler) ListToolConfigs(c *gin.Context) {
 		if _, exists := configMap[meta.ID]; !exists {
 			config := &models.ToolConfig{
 				ID:          meta.ID,
+				UserID:      userID,
 				Name:        meta.Name,
 				Type:        models.ToolTypePreset,
 				Description: meta.Description,
 				Enabled:     true,
 				Parameters:  make(map[string]interface{}),
 			}
-			if err := h.db.SaveToolConfig(config); err == nil {
+			if err := h.db.SaveToolConfigForUser(userID, config); err == nil {
 				toolConfigs = append(toolConfigs, config)
 				configMap[config.ID] = config
 			}
@@ -1718,7 +1788,7 @@ func (h *Handler) ListToolConfigs(c *gin.Context) {
 	}
 
 	// 检查并初始化脚本工具配置
-	scripts, _ := h.db.ListScripts()
+	scripts, _ := h.db.ListScriptsForUser(userID)
 	for _, script := range scripts {
 		if !script.IsMCPCommand || script.MCPCommandName == "" {
 			continue
@@ -1727,6 +1797,7 @@ func (h *Handler) ListToolConfigs(c *gin.Context) {
 		if _, exists := configMap[toolID]; !exists {
 			config := &models.ToolConfig{
 				ID:          toolID,
+				UserID:      userID,
 				Name:        script.MCPCommandName,
 				Type:        models.ToolTypeScript,
 				Description: script.MCPCommandDescription,
@@ -1734,7 +1805,7 @@ func (h *Handler) ListToolConfigs(c *gin.Context) {
 				Parameters:  make(map[string]interface{}),
 				ScriptID:    script.ID,
 			}
-			if err := h.db.SaveToolConfig(config); err == nil {
+			if err := h.db.SaveToolConfigForUser(userID, config); err == nil {
 				toolConfigs = append(toolConfigs, config)
 				configMap[config.ID] = config
 			}
@@ -1826,8 +1897,9 @@ func (h *Handler) ListToolConfigs(c *gin.Context) {
 
 // GetToolConfig 获取单个工具配置
 func (h *Handler) GetToolConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
-	config, err := h.db.GetToolConfig(id)
+	config, err := h.db.GetToolConfigForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Tool config not found"})
 		return
@@ -1837,6 +1909,7 @@ func (h *Handler) GetToolConfig(c *gin.Context) {
 
 // UpdateToolConfig 更新工具配置
 func (h *Handler) UpdateToolConfig(c *gin.Context) {
+	userID := currentUserID(c)
 	id := c.Param("id")
 
 	var req struct {
@@ -1849,7 +1922,7 @@ func (h *Handler) UpdateToolConfig(c *gin.Context) {
 	}
 
 	// 获取现有配置
-	config, err := h.db.GetToolConfig(id)
+	config, err := h.db.GetToolConfigForUser(userID, id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Tool config not found"})
 		return
@@ -1864,7 +1937,7 @@ func (h *Handler) UpdateToolConfig(c *gin.Context) {
 	}
 
 	// 保存
-	if err := h.db.SaveToolConfig(config); err != nil {
+	if err := h.db.SaveToolConfigForUser(userID, config); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -1874,8 +1947,9 @@ func (h *Handler) UpdateToolConfig(c *gin.Context) {
 
 // SyncToolConfigs 同步工具配置（确保数据库中有所有工具的配置）
 func (h *Handler) SyncToolConfigs(c *gin.Context) {
+	userID := currentUserID(c)
 	// 获取现有配置
-	existingConfigs, err := h.db.ListToolConfigs()
+	existingConfigs, err := h.db.ListToolConfigsForUser(userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -1892,20 +1966,21 @@ func (h *Handler) SyncToolConfigs(c *gin.Context) {
 		if _, exists := configMap[meta.ID]; !exists {
 			config := &models.ToolConfig{
 				ID:          meta.ID,
+				UserID:      userID,
 				Name:        meta.Name,
 				Type:        models.ToolTypePreset,
 				Description: meta.Description,
 				Enabled:     true,
 				Parameters:  make(map[string]interface{}),
 			}
-			if err := h.db.SaveToolConfig(config); err != nil {
+			if err := h.db.SaveToolConfigForUser(userID, config); err != nil {
 				logger.Warn(c.Request.Context(), "Failed to sync tool config: %s, error: %v", meta.ID, err)
 			}
 		}
 	}
 
 	// 同步脚本工具
-	scripts, err := h.db.ListScripts()
+	scripts, err := h.db.ListScriptsForUser(userID)
 	if err == nil {
 		for _, script := range scripts {
 			if !script.IsMCPCommand || script.MCPCommandName == "" {
@@ -1916,6 +1991,7 @@ func (h *Handler) SyncToolConfigs(c *gin.Context) {
 			if _, exists := configMap[toolID]; !exists {
 				config := &models.ToolConfig{
 					ID:          toolID,
+					UserID:      userID,
 					Name:        script.MCPCommandName,
 					Type:        models.ToolTypeScript,
 					Description: script.MCPCommandDescription,
@@ -1923,7 +1999,7 @@ func (h *Handler) SyncToolConfigs(c *gin.Context) {
 					Parameters:  make(map[string]interface{}),
 					ScriptID:    script.ID,
 				}
-				if err := h.db.SaveToolConfig(config); err != nil {
+				if err := h.db.SaveToolConfigForUser(userID, config); err != nil {
 					logger.Warn(c.Request.Context(), "Failed to sync script tool config: %s, error: %v", script.ID, err)
 				}
 			}
@@ -2763,6 +2839,8 @@ func (h *Handler) DeleteApiKey(c *gin.Context) {
 
 // ExportScriptsSkill 导出脚本为 Claude Skills 的 SKILL.md 格式
 func (h *Handler) ExportScriptsSkill(c *gin.Context) {
+	userID := currentUserID(c)
+
 	var req struct {
 		ScriptIDs []string `json:"script_ids"`
 	}
@@ -2778,7 +2856,7 @@ func (h *Handler) ExportScriptsSkill(c *gin.Context) {
 
 	if len(req.ScriptIDs) == 0 {
 		// 如果没有指定脚本ID，导出所有脚本
-		scripts, err = h.db.ListScripts()
+		scripts, err = h.db.ListScriptsForUser(userID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "error.listScriptsFailed"})
 			return
@@ -2786,7 +2864,7 @@ func (h *Handler) ExportScriptsSkill(c *gin.Context) {
 	} else {
 		// 导出指定的脚本
 		for _, id := range req.ScriptIDs {
-			script, err := h.db.GetScript(id)
+			script, err := h.db.GetScriptForUser(userID, id)
 			if err != nil {
 				continue // 跳过不存在的脚本
 			}
@@ -2824,6 +2902,7 @@ func (h *Handler) ExportScriptsSkill(c *gin.Context) {
 
 // GetScriptsSummary 获取脚本摘要信息（用于 Claude Skills）
 func (h *Handler) GetScriptsSummary(c *gin.Context) {
+	userID := currentUserID(c)
 	// 获取脚本 ID 列表（可选）
 	idsParam := c.Query("ids")
 	var filterIDs []string
@@ -2832,7 +2911,7 @@ func (h *Handler) GetScriptsSummary(c *gin.Context) {
 	}
 
 	// 获取所有脚本
-	allScripts, err := h.db.ListScripts()
+	allScripts, err := h.db.ListScriptsForUser(userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.listScriptsFailed"})
 		return

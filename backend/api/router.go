@@ -1,20 +1,18 @@
 package api
 
 import (
-	"io"
-	"io/fs"
 	"net/http"
 	"strings"
 	"time"
 
-	"litevar/bret-browser/backend/config"
-	"litevar/bret-browser/backend/storage"
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"litevar/bret-browser/backend/config"
+	"litevar/bret-browser/backend/storage"
 )
 
-func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler *ToolRegistryHandler, chatHandler *ChatHandler, frontendFS fs.FS, embedMode, isDebug bool) *gin.Engine {
+func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler *ToolRegistryHandler, isDebug bool) *gin.Engine {
 	var r *gin.Engine
 	if isDebug {
 		gin.SetMode(gin.DebugMode)
@@ -46,17 +44,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 
 	r.Static("/files/recordings", "./recordings")
 
-	// Electron Bridge 工具注册（无需 JWT）
-	if toolRegistryHandler != nil {
-		r.POST("/api/v1/tools/register", toolRegistryHandler.RegisterTools)
-	}
-
-	// 简化聊天 API（无需 JWT）
-	if chatHandler != nil {
-		r.POST("/api/v1/chat/session", chatHandler.CreateSession)
-		r.POST("/api/v1/chat", chatHandler.Chat)
-	}
-
 	// 认证相关API（不需要认证）
 	auth := r.Group("/api/v1/auth")
 	{
@@ -69,6 +56,11 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 	api := r.Group("/api/v1")
 	api.Use(JWTAuthenticationMiddleware(handler.config, handler.db))
 	{
+		// Electron Bridge 工具注册（JWT）
+		if toolRegistryHandler != nil {
+			api.POST("/tools/register", toolRegistryHandler.RegisterTools)
+		}
+
 		// 提示词相关
 		prompts := api.Group("/prompts")
 		{
@@ -316,94 +308,26 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 		}
 	}
 
-	// 嵌入模式下提供静态文件服务
-	if embedMode && frontendFS != nil {
-		// 静态文件处理
-		r.NoRoute(func(c *gin.Context) {
-			path := strings.TrimPrefix(c.Request.URL.Path, "/")
-			if path == "" {
-				path = "index.html"
-			}
-
-			// 如果是以 mcp 开头的，需要ApiKey认证
-			if strings.HasPrefix(path, "api/v1/mcp/message") {
-				// 验证ApiKey
-				if handler.config.Auth.Enabled {
-					apiKey := c.GetHeader("X-BrowserWing-Key")
-					if apiKey == "" {
-						c.JSON(http.StatusUnauthorized, gin.H{"error": "error.unauthorized"})
-						return
-					}
-					_, err := handler.db.GetApiKeyByKey(apiKey)
-					if err != nil {
-						c.JSON(http.StatusUnauthorized, gin.H{"error": "error.invalidApiKey"})
-						return
-					}
+	r.NoRoute(func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/api/v1/mcp/message") {
+			// 验证ApiKey
+			if handler.config.Auth.Enabled {
+				apiKey := c.GetHeader("X-BrowserWing-Key")
+				if apiKey == "" {
+					c.JSON(http.StatusUnauthorized, gin.H{"error": "error.unauthorized"})
+					return
 				}
-				handler.mcpServer.ServeSteamableHTTP(c.Writer, c.Request)
-				return
-			}
-
-			// 尝试读取文件
-			file, err := frontendFS.Open(path)
-			if err != nil {
-				// 文件不存在，返回 index.html（用于 SPA 路由）
-				file, err = frontendFS.Open("index.html")
+				_, err := handler.db.GetApiKeyByKey(apiKey)
 				if err != nil {
-					c.String(http.StatusNotFound, "404 page not found")
+					c.JSON(http.StatusUnauthorized, gin.H{"error": "error.invalidApiKey"})
 					return
 				}
 			}
-			defer file.Close()
-
-			// 读取文件信息
-			stat, err := file.Stat()
-			if err != nil {
-				c.String(http.StatusInternalServerError, "Internal server error")
-				return
-			}
-
-			// 如果是目录，尝试返回 index.html
-			if stat.IsDir() {
-				file.Close()
-				indexPath := path + "/index.html"
-				if path == "" || path == "." {
-					indexPath = "index.html"
-				}
-				file, err = frontendFS.Open(indexPath)
-				if err != nil {
-					c.String(http.StatusNotFound, "404 page not found")
-					return
-				}
-				defer file.Close()
-				stat, _ = file.Stat()
-			}
-
-			// 使用 http.ServeContent 自动处理 MIME 类型和缓存
-			http.ServeContent(c.Writer, c.Request, stat.Name(), stat.ModTime(), file.(io.ReadSeeker))
-		})
-	} else {
-		r.NoRoute(func(c *gin.Context) {
-			if strings.HasPrefix(c.Request.URL.Path, "/api/v1/mcp/message") {
-				// 验证ApiKey
-				if handler.config.Auth.Enabled {
-					apiKey := c.GetHeader("X-BrowserWing-Key")
-					if apiKey == "" {
-						c.JSON(http.StatusUnauthorized, gin.H{"error": "error.unauthorized"})
-						return
-					}
-					_, err := handler.db.GetApiKeyByKey(apiKey)
-					if err != nil {
-						c.JSON(http.StatusUnauthorized, gin.H{"error": "error.invalidApiKey"})
-						return
-					}
-				}
-				handler.mcpServer.ServeSteamableHTTP(c.Writer, c.Request)
-				return
-			}
-			c.String(http.StatusNotFound, "404 page not found")
-		})
-	}
+			handler.mcpServer.ServeSteamableHTTP(c.Writer, c.Request)
+			return
+		}
+		c.String(http.StatusNotFound, "404 page not found")
+	})
 
 	return r
 }

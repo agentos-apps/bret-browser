@@ -10,6 +10,8 @@ import (
 	"litevar/bret-browser/backend/models"
 )
 
+const sdkDefaultUserID = "local-user"
+
 // AgentClient Agent 客户端
 type AgentClient struct {
 	client *Client
@@ -54,7 +56,7 @@ func (ac *AgentClient) CreateSession(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("agent manager not initialized")
 	}
 
-	session := ac.client.agentManager.CreateSession("")
+	session := ac.client.agentManager.CreateSession(sdkDefaultUserID, "")
 	if session == nil {
 		return "", fmt.Errorf("failed to create session")
 	}
@@ -68,7 +70,7 @@ func (ac *AgentClient) GetSession(ctx context.Context, sessionID string) (*Agent
 		return nil, fmt.Errorf("agent manager not initialized")
 	}
 
-	session, err := ac.client.agentManager.GetSession(sessionID)
+	session, err := ac.client.agentManager.GetSession(sdkDefaultUserID, sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get session: %w", err)
 	}
@@ -108,7 +110,7 @@ func (ac *AgentClient) ListSessions(ctx context.Context) ([]*AgentSession, error
 		return nil, fmt.Errorf("agent manager not initialized")
 	}
 
-	sessions := ac.client.agentManager.ListSessions()
+	sessions := ac.client.agentManager.ListSessions(sdkDefaultUserID)
 
 	// 转换为 SDK 模型
 	result := make([]*AgentSession, 0, len(sessions))
@@ -150,7 +152,7 @@ func (ac *AgentClient) DeleteSession(ctx context.Context, sessionID string) erro
 		return fmt.Errorf("agent manager not initialized")
 	}
 
-	if err := ac.client.agentManager.DeleteSession(sessionID); err != nil {
+	if err := ac.client.agentManager.DeleteSession(sdkDefaultUserID, sessionID); err != nil {
 		return fmt.Errorf("failed to delete session: %w", err)
 	}
 
@@ -170,7 +172,7 @@ func (ac *AgentClient) SendMessage(ctx context.Context, sessionID, message strin
 	// 启动发送消息的 goroutine
 	errChan := make(chan error, 1)
 	go func() {
-		errChan <- ac.client.agentManager.SendMessage(ctx, sessionID, message, streamChan)
+		errChan <- ac.client.agentManager.SendMessage(ctx, sdkDefaultUserID, sessionID, message, streamChan)
 	}()
 
 	// 收集所有消息块
@@ -214,7 +216,7 @@ func (ac *AgentClient) SendMessageStream(ctx context.Context, sessionID, message
 	// 启动发送消息的 goroutine
 	errChan := make(chan error, 1)
 	go func() {
-		errChan <- ac.client.agentManager.SendMessage(ctx, sessionID, message, streamChan)
+		errChan <- ac.client.agentManager.SendMessage(ctx, sdkDefaultUserID, sessionID, message, streamChan)
 	}()
 
 	// 处理流式响应
@@ -270,7 +272,7 @@ func (ac *AgentClient) SendMessageStreamReader(ctx context.Context, sessionID, m
 		// 启动发送消息的 goroutine
 		errChan := make(chan error, 1)
 		go func() {
-			errChan <- ac.client.agentManager.SendMessage(ctx, sessionID, message, streamChan)
+			errChan <- ac.client.agentManager.SendMessage(ctx, sdkDefaultUserID, sessionID, message, streamChan)
 		}()
 
 		// 将流式响应写入 pipe

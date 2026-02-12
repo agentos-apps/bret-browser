@@ -45,6 +45,7 @@ func (m *Manager) LoadFromConfig(cfg *config.Config) error {
 				// 迁移到数据库
 				model := &models.LLMConfigModel{
 					ID:        llmCfg.Name, // 使用 name 作为 ID
+					UserID:    "local-user",
 					Name:      llmCfg.Name,
 					Provider:  llmCfg.Provider,
 					APIKey:    llmCfg.APIKey,
@@ -132,18 +133,25 @@ func (m *Manager) Get(name string) (*Extractor, bool) {
 // GetDefault 获取默认的 Extractor
 func (m *Manager) GetDefault() (*Extractor, error) {
 	m.mu.RLock()
-	defer m.mu.RUnlock()
+	extractors := make(map[string]*Extractor, len(m.extractors))
+	for k, v := range m.extractors {
+		extractors[k] = v
+	}
+	m.mu.RUnlock()
 
-	// 先尝试从内存中找默认配置
-	for name, extractor := range m.extractors {
-		cfg, err := m.db.GetLLMConfig(name)
-		if err == nil && cfg.IsDefault {
-			return extractor, nil
+	configs, err := m.db.ListLLMConfigs()
+	if err == nil {
+		for _, cfg := range configs {
+			if cfg.IsDefault && cfg.IsActive {
+				if extractor, ok := extractors[cfg.Name]; ok {
+					return extractor, nil
+				}
+			}
 		}
 	}
 
 	// 如果没有默认配置,返回第一个可用的
-	for _, extractor := range m.extractors {
+	for _, extractor := range extractors {
 		return extractor, nil
 	}
 
@@ -171,7 +179,13 @@ func (m *Manager) Add(cfg *models.LLMConfigModel) error {
 
 	// 如果设置为默认,清除其他配置的默认状态
 	if cfg.IsDefault {
-		if err := m.db.ClearDefaultLLMConfig(); err != nil {
+		var err error
+		if cfg.UserID != "" {
+			err = m.db.ClearDefaultLLMConfigForUser(cfg.UserID)
+		} else {
+			err = m.db.ClearDefaultLLMConfig()
+		}
+		if err != nil {
 			return err
 		}
 		cfg.IsDefault = true
@@ -192,7 +206,13 @@ func (m *Manager) Add(cfg *models.LLMConfigModel) error {
 func (m *Manager) Update(cfg *models.LLMConfigModel) error {
 	// 如果设置为默认,清除其他配置的默认状态
 	if cfg.IsDefault {
-		if err := m.db.ClearDefaultLLMConfig(); err != nil {
+		var err error
+		if cfg.UserID != "" {
+			err = m.db.ClearDefaultLLMConfigForUser(cfg.UserID)
+		} else {
+			err = m.db.ClearDefaultLLMConfig()
+		}
+		if err != nil {
 			return err
 		}
 		cfg.IsDefault = true
@@ -232,6 +252,8 @@ func (m *Manager) Update(cfg *models.LLMConfigModel) error {
 
 // Delete 删除 LLM 配置
 func (m *Manager) Delete(id string) error {
+	existing, _ := m.db.GetLLMConfig(id)
+
 	// 从数据库删除
 	if err := m.db.DeleteLLMConfig(id); err != nil {
 		return err
@@ -240,7 +262,11 @@ func (m *Manager) Delete(id string) error {
 	// 从内存中删除
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	delete(m.extractors, id)
+	if existing != nil {
+		delete(m.extractors, existing.Name)
+	} else {
+		delete(m.extractors, id)
+	}
 
 	return nil
 }

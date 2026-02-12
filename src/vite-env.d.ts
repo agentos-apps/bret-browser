@@ -123,8 +123,7 @@ interface Window {
       attachments?: string[];
       metadata?: Record<string, unknown>;
     }>
-    getClientId: () => Promise<string | null>
-    ensureBackendBridge: () => Promise<boolean>
+    ensureBackendBridge: (token?: string | null) => Promise<boolean>
   }
   authAPI: {
     check: () => Promise<{

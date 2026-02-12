@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
 	"litevar/bret-browser/backend/models"
 	"litevar/bret-browser/backend/pkg/logger"
-	"github.com/gin-gonic/gin"
 )
 
 // Handler Agent HTTP 处理器
@@ -22,8 +22,20 @@ func NewHandler(manager *AgentManager) *Handler {
 	}
 }
 
+func getRequestUserID(c *gin.Context) string {
+	if userID, ok := c.Get("user_id"); ok {
+		if v, ok := userID.(string); ok && v != "" {
+			return v
+		}
+	}
+	// 兼容未开启认证的本地开发模式
+	return "local-user"
+}
+
 // CreateSession 创建新会话
 func (h *Handler) CreateSession(c *gin.Context) {
+	userID := getRequestUserID(c)
+
 	var req struct {
 		LLMConfigID string `json:"llm_config_id"` // LLM 配置 ID
 	}
@@ -31,7 +43,7 @@ func (h *Handler) CreateSession(c *gin.Context) {
 	// 尝试读取请求体（可选）
 	c.ShouldBindJSON(&req)
 
-	session := h.manager.CreateSession(req.LLMConfigID)
+	session := h.manager.CreateSession(userID, req.LLMConfigID)
 
 	c.JSON(http.StatusOK, gin.H{
 		"session": session,
@@ -40,9 +52,10 @@ func (h *Handler) CreateSession(c *gin.Context) {
 
 // GetSession 获取会话
 func (h *Handler) GetSession(c *gin.Context) {
+	userID := getRequestUserID(c)
 	sessionID := c.Param("id")
 
-	session, err := h.manager.GetSession(sessionID)
+	session, err := h.manager.GetSession(userID, sessionID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
@@ -55,7 +68,8 @@ func (h *Handler) GetSession(c *gin.Context) {
 
 // ListSessions 列出所有会话
 func (h *Handler) ListSessions(c *gin.Context) {
-	sessions := h.manager.ListSessions()
+	userID := getRequestUserID(c)
+	sessions := h.manager.ListSessions(userID)
 
 	c.JSON(http.StatusOK, gin.H{
 		"sessions": sessions,
@@ -65,9 +79,10 @@ func (h *Handler) ListSessions(c *gin.Context) {
 
 // DeleteSession 删除会话
 func (h *Handler) DeleteSession(c *gin.Context) {
+	userID := getRequestUserID(c)
 	sessionID := c.Param("id")
 
-	if err := h.manager.DeleteSession(sessionID); err != nil {
+	if err := h.manager.DeleteSession(userID, sessionID); err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
@@ -79,6 +94,7 @@ func (h *Handler) DeleteSession(c *gin.Context) {
 
 // SendMessage 发送消息 (SSE 流式响应)
 func (h *Handler) SendMessage(c *gin.Context) {
+	userID := getRequestUserID(c)
 	sessionID := c.Param("id")
 
 	var req struct {
@@ -94,7 +110,7 @@ func (h *Handler) SendMessage(c *gin.Context) {
 	// 如果指定了 LLM 配置，临时切换
 	var originalConfig *models.LLMConfigModel
 	if req.LLMConfigID != "" {
-		config, err := h.manager.db.GetLLMConfig(req.LLMConfigID)
+		config, err := h.manager.db.GetLLMConfigForUser(userID, req.LLMConfigID)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "error.configNotFound"})
 			return
@@ -137,7 +153,7 @@ func (h *Handler) SendMessage(c *gin.Context) {
 
 	// 在后台处理消息
 	go func() {
-		if err := h.manager.SendMessage(ctx, sessionID, req.Message, streamChan); err != nil {
+		if err := h.manager.SendMessage(ctx, userID, sessionID, req.Message, streamChan); err != nil {
 			logger.Warn(ctx, "Failed to send message: %v", err)
 		}
 	}()
@@ -170,6 +186,8 @@ func (h *Handler) SendMessage(c *gin.Context) {
 
 // SetLLMConfig 设置 LLM 配置
 func (h *Handler) SetLLMConfig(c *gin.Context) {
+	userID := getRequestUserID(c)
+
 	var req struct {
 		ConfigID string `json:"config_id" binding:"required"`
 	}
@@ -180,7 +198,7 @@ func (h *Handler) SetLLMConfig(c *gin.Context) {
 	}
 
 	// 从数据库获取 LLM 配置
-	config, err := h.manager.db.GetLLMConfig(req.ConfigID)
+	config, err := h.manager.db.GetLLMConfigForUser(userID, req.ConfigID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.configNotFound"})
 		return

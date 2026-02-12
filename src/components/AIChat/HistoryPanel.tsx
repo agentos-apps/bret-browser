@@ -18,7 +18,6 @@ interface HistoryPanelProps {
   onSwitchSession: (sessionId: string) => void;
   onDeleteSession: (sessionId: string) => void;
   onNewChat: () => void;
-  onRestartChat: () => void;
   deletingSessionId: string | null;
 }
 
@@ -61,7 +60,6 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   onSwitchSession,
   onDeleteSession,
   onNewChat,
-  onRestartChat,
   deletingSessionId,
 }) => {
   const grouped = useMemo(() => groupSessions(sessions), [sessions]);
@@ -141,12 +139,6 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
             {grouped.earlier.map(renderSessionItem)}
           </div>
         )}
-      </div>
-      
-      <div className="lk-session-footer">
-        <button className="lk-session-footer-btn" onClick={onRestartChat}>
-          清除当前所有消息
-        </button>
       </div>
     </div>
   );

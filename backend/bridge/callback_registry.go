@@ -8,46 +8,40 @@ type CallbackInfo struct {
 	Token string
 }
 
-// CallbackRegistry stores client_id -> callback info mappings.
+// CallbackRegistry stores a single callback slot.
 type CallbackRegistry struct {
-	mu        sync.RWMutex
-	callbacks map[string]CallbackInfo
+	mu       sync.RWMutex
+	callback CallbackInfo
+	ready    bool
 }
 
 // NewCallbackRegistry creates an empty registry.
 func NewCallbackRegistry() *CallbackRegistry {
-	return &CallbackRegistry{
-		callbacks: make(map[string]CallbackInfo),
-	}
+	return &CallbackRegistry{}
 }
 
-// Register stores the callback info for a client.
-func (r *CallbackRegistry) Register(clientID, url, token string) {
-	if clientID == "" {
-		return
-	}
+// Register stores callback info in the single slot.
+func (r *CallbackRegistry) Register(url, token string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.callbacks[clientID] = CallbackInfo{
+	r.callback = CallbackInfo{
 		URL:   url,
 		Token: token,
 	}
+	r.ready = true
 }
 
-// Get returns callback info for a client.
-func (r *CallbackRegistry) Get(clientID string) (CallbackInfo, bool) {
+// Get returns callback info from the single slot.
+func (r *CallbackRegistry) Get() (CallbackInfo, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	info, ok := r.callbacks[clientID]
-	return info, ok
+	return r.callback, r.ready
 }
 
-// Remove deletes callback info for a client.
-func (r *CallbackRegistry) Remove(clientID string) {
-	if clientID == "" {
-		return
-	}
+// Remove clears callback info.
+func (r *CallbackRegistry) Remove() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.callbacks, clientID)
+	r.callback = CallbackInfo{}
+	r.ready = false
 }

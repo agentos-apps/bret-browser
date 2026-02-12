@@ -15,15 +15,10 @@ export function registerAgentHandlers(context: ManagerContext) {
     return await context.agentExecutor?.executeTool(toolCall)
   })
 
-  // 获取 Agent 客户端 ID
-  ipcMain.handle('agent:client-id', async () => {
-    return context.backendBridge?.getClientId() || null
-  })
-
   // 确保 Agent Bridge 已注册
-  ipcMain.handle('agent:ensure-bridge', async () => {
+  ipcMain.handle('agent:ensure-bridge', async (_, token?: string | null) => {
     if (!context.backendBridge) return false
-    await context.backendBridge.ensureRegistered()
+    await context.backendBridge.ensureRegistered(token)
     return true
   })
 }

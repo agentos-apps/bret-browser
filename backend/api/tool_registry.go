@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	btools "litevar/bret-browser/backend/bridge"
 	"github.com/gin-gonic/gin"
+	btools "litevar/bret-browser/backend/bridge"
 )
 
 // ToolRegistryHandler 处理 Electron 回调注册
@@ -18,7 +18,7 @@ func NewToolRegistryHandler(registry *btools.CallbackRegistry) *ToolRegistryHand
 }
 
 // RegisterTools POST /api/v1/tools/register
-// body: { client_id, callback_url, token }
+// body: { callback_url, token }
 func (h *ToolRegistryHandler) RegisterTools(c *gin.Context) {
 	if h.registry == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "tool registry not initialized"})
@@ -26,7 +26,6 @@ func (h *ToolRegistryHandler) RegisterTools(c *gin.Context) {
 	}
 
 	var req struct {
-		ClientID    string `json:"client_id" binding:"required"`
 		CallbackURL string `json:"callback_url" binding:"required"`
 		Token       string `json:"token"`
 	}
@@ -37,11 +36,11 @@ func (h *ToolRegistryHandler) RegisterTools(c *gin.Context) {
 	}
 
 	req.CallbackURL = strings.TrimSpace(req.CallbackURL)
-	if req.CallbackURL == "" || req.ClientID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "client_id or callback_url missing"})
+	if req.CallbackURL == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "callback_url missing"})
 		return
 	}
 
-	h.registry.Register(req.ClientID, req.CallbackURL, req.Token)
+	h.registry.Register(req.CallbackURL, req.Token)
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }

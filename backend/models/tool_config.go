@@ -13,6 +13,7 @@ const (
 // ToolConfig 工具配置
 type ToolConfig struct {
 	ID          string                 `json:"id"`          // 工具唯一标识
+	UserID      string                 `json:"user_id"`     // 所属用户ID
 	Name        string                 `json:"name"`        // 工具名称
 	Type        ToolType               `json:"type"`        // 工具类型: preset | script
 	Description string                 `json:"description"` // 工具描述

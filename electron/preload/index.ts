@@ -110,8 +110,7 @@ const browserBridge = {
 const agentBridge = {
   readPage: () => ipcRenderer.invoke('agent:read-page'),
   executeTool: (toolCall: any) => ipcRenderer.invoke('agent:tool', toolCall),
-  getClientId: () => ipcRenderer.invoke('agent:client-id'),
-  ensureBackendBridge: () => ipcRenderer.invoke('agent:ensure-bridge'),
+  ensureBackendBridge: (token?: string | null) => ipcRenderer.invoke('agent:ensure-bridge', token),
 }
 
 const authBridge = {

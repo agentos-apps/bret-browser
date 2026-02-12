@@ -5,7 +5,6 @@ import { AgentExecutor } from './AgentExecutor'
 
 type BackendBridgeOptions = {
   backendURL?: string
-  clientId?: string
 }
 
 export class BackendBridge {
@@ -14,27 +13,19 @@ export class BackendBridge {
   private localPort: number | null = null
   private executor: AgentExecutor
   private token = crypto.randomUUID()
-  private clientId: string
-  private queue = Promise.resolve()
+  private queue: Promise<void> = Promise.resolve()
   private isRegistered = false
 
   constructor(executor: AgentExecutor, options?: BackendBridgeOptions) {
     this.executor = executor
     this.backendURL = options?.backendURL || 'http://127.0.0.1:8080'
-    this.clientId = options?.clientId || crypto.randomUUID()
   }
 
-  getClientId(): string {
-    return this.clientId
-  }
-
-  async ensureRegistered(): Promise<void> {
+  async ensureRegistered(authToken?: string | null): Promise<void> {
     if (!this.localServer) {
       await this.startLocalServer()
     }
-    if (!this.isRegistered) {
-      await this.registerWithBackend()
-    }
+    this.isRegistered = await this.registerWithBackend(authToken)
   }
 
   async start(): Promise<void> {
@@ -54,7 +45,7 @@ export class BackendBridge {
 
   private enqueue<T>(fn: () => Promise<T>): Promise<T> {
     const result = this.queue.then(fn)
-    this.queue = result.catch(() => {})
+    this.queue = result.then(() => undefined, () => undefined)
     return result
   }
 
@@ -111,21 +102,25 @@ export class BackendBridge {
     })
   }
 
-  private async registerWithBackend(): Promise<boolean> {
+  private async registerWithBackend(authToken?: string | null): Promise<boolean> {
     if (!this.localPort) {
       throw new Error('local server not started')
     }
 
     const payload = {
-      client_id: this.clientId,
       callback_url: `http://127.0.0.1:${this.localPort}`,
       token: this.token,
     }
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (authToken) {
+        headers.Authorization = `Bearer ${authToken}`
+      }
+
       const response = await fetch(`${this.backendURL}/api/v1/tools/register`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       })
 

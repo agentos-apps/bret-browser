@@ -240,14 +240,9 @@ func (b *BretBrowserTools) callElectron(ctx context.Context, toolName string, ar
 		return nil, fmt.Errorf("回调注册表未初始化")
 	}
 
-	clientID, ok := ClientIDFromContext(ctx)
-	if !ok {
-		return nil, fmt.Errorf("缺少 client_id，无法路由工具调用")
-	}
-
-	callback, ok := b.registry.Get(clientID)
+	callback, ok := b.registry.Get()
 	if !ok || callback.URL == "" {
-		return nil, fmt.Errorf("未找到 client_id=%s 的回调地址", clientID)
+		return nil, fmt.Errorf("未找到可用的回调地址")
 	}
 
 	payload := map[string]interface{}{

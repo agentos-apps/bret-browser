@@ -7,26 +7,26 @@ import (
 	"sort"
 	"time"
 
-	"litevar/bret-browser/backend/models"
 	bolt "go.etcd.io/bbolt"
+	"litevar/bret-browser/backend/models"
 )
 
 var (
-	articlesBucket          = []byte("articles")
-	promptsBucket           = []byte("prompts")
-	cookiesBucket           = []byte("cookies")
-	scriptsBucket           = []byte("scripts")
-	llmConfigsBucket        = []byte("llm_configs")
-	browserConfigsBucket    = []byte("browser_configs")
-	browserInstancesBucket  = []byte("browser_instances")
-	scriptExecutionsBucket  = []byte("script_executions")
-	recordingConfigsBucket  = []byte("recording_configs")
-	agentSessionsBucket     = []byte("agent_sessions")
-	agentMessagesBucket     = []byte("agent_messages")
-	toolConfigsBucket       = []byte("tool_configs")
-	mcpServicesBucket       = []byte("mcp_services")
-	usersBucket             = []byte("users")
-	apiKeysBucket           = []byte("api_keys")
+	articlesBucket         = []byte("articles")
+	promptsBucket          = []byte("prompts")
+	cookiesBucket          = []byte("cookies")
+	scriptsBucket          = []byte("scripts")
+	llmConfigsBucket       = []byte("llm_configs")
+	browserConfigsBucket   = []byte("browser_configs")
+	browserInstancesBucket = []byte("browser_instances")
+	scriptExecutionsBucket = []byte("script_executions")
+	recordingConfigsBucket = []byte("recording_configs")
+	agentSessionsBucket    = []byte("agent_sessions")
+	agentMessagesBucket    = []byte("agent_messages")
+	toolConfigsBucket      = []byte("tool_configs")
+	mcpServicesBucket      = []byte("mcp_services")
+	usersBucket            = []byte("users")
+	apiKeysBucket          = []byte("api_keys")
 )
 
 type BoltDB struct {
@@ -230,6 +230,47 @@ func (b *BoltDB) DeleteScript(id string) error {
 	})
 }
 
+// SaveScriptForUser 按用户保存脚本
+func (b *BoltDB) SaveScriptForUser(userID string, script *models.Script) error {
+	script.UserID = userID
+	return b.SaveScript(script)
+}
+
+// GetScriptForUser 按用户获取脚本
+func (b *BoltDB) GetScriptForUser(userID, id string) (*models.Script, error) {
+	script, err := b.GetScript(id)
+	if err != nil {
+		return nil, err
+	}
+	if script.UserID != userID {
+		return nil, fmt.Errorf("script not found")
+	}
+	return script, nil
+}
+
+// ListScriptsForUser 按用户列出脚本
+func (b *BoltDB) ListScriptsForUser(userID string) ([]*models.Script, error) {
+	scripts, err := b.ListScripts()
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]*models.Script, 0, len(scripts))
+	for _, script := range scripts {
+		if script.UserID == userID {
+			filtered = append(filtered, script)
+		}
+	}
+	return filtered, nil
+}
+
+// DeleteScriptForUser 按用户删除脚本
+func (b *BoltDB) DeleteScriptForUser(userID, id string) error {
+	if _, err := b.GetScriptForUser(userID, id); err != nil {
+		return err
+	}
+	return b.DeleteScript(id)
+}
+
 // ============= LLM 配置相关方法 =============
 
 // SaveLLMConfig 保存 LLM 配置
@@ -358,6 +399,79 @@ func (b *BoltDB) ClearDefaultLLMConfig() error {
 				return err
 			}
 			if err := bucket.Put([]byte(config.ID), data); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// SaveLLMConfigForUser 按用户保存 LLM 配置
+func (b *BoltDB) SaveLLMConfigForUser(userID string, config *models.LLMConfigModel) error {
+	config.UserID = userID
+	return b.SaveLLMConfig(config)
+}
+
+// GetLLMConfigForUser 按用户获取 LLM 配置
+func (b *BoltDB) GetLLMConfigForUser(userID, id string) (*models.LLMConfigModel, error) {
+	cfg, err := b.GetLLMConfig(id)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.UserID != userID {
+		return nil, fmt.Errorf("LLM config not found")
+	}
+	return cfg, nil
+}
+
+// ListLLMConfigsForUser 按用户列出 LLM 配置
+func (b *BoltDB) ListLLMConfigsForUser(userID string) ([]*models.LLMConfigModel, error) {
+	configs, err := b.ListLLMConfigs()
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]*models.LLMConfigModel, 0, len(configs))
+	for _, cfg := range configs {
+		if cfg.UserID == userID {
+			filtered = append(filtered, cfg)
+		}
+	}
+	return filtered, nil
+}
+
+// DeleteLLMConfigForUser 按用户删除 LLM 配置
+func (b *BoltDB) DeleteLLMConfigForUser(userID, id string) error {
+	if _, err := b.GetLLMConfigForUser(userID, id); err != nil {
+		return err
+	}
+	return b.DeleteLLMConfig(id)
+}
+
+// ClearDefaultLLMConfigForUser 清除用户下所有默认 LLM 配置标记
+func (b *BoltDB) ClearDefaultLLMConfigForUser(userID string) error {
+	return b.db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(llmConfigsBucket)
+		var configs []*models.LLMConfigModel
+		err := bucket.ForEach(func(k, v []byte) error {
+			var cfg models.LLMConfigModel
+			if err := cfg.FromJSON(v); err != nil {
+				return err
+			}
+			if cfg.UserID == userID && cfg.IsDefault {
+				cfg.IsDefault = false
+				configs = append(configs, &cfg)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		for _, cfg := range configs {
+			data, err := cfg.ToJSON()
+			if err != nil {
+				return err
+			}
+			if err := bucket.Put([]byte(cfg.ID), data); err != nil {
 				return err
 			}
 		}
@@ -494,6 +608,66 @@ func (db *BoltDB) DeleteBrowserConfig(id string) error {
 	})
 }
 
+// SaveBrowserConfigForUser 按用户保存浏览器配置
+func (db *BoltDB) SaveBrowserConfigForUser(userID string, config *models.BrowserConfig) error {
+	config.UserID = userID
+	return db.SaveBrowserConfig(config)
+}
+
+// GetBrowserConfigForUser 按用户获取浏览器配置
+func (db *BoltDB) GetBrowserConfigForUser(userID, id string) (*models.BrowserConfig, error) {
+	config, err := db.GetBrowserConfig(id)
+	if err != nil {
+		return nil, err
+	}
+	if config.UserID != userID {
+		return nil, fmt.Errorf("browser config not found")
+	}
+	return config, nil
+}
+
+// GetDefaultBrowserConfigForUser 获取用户默认浏览器配置
+func (db *BoltDB) GetDefaultBrowserConfigForUser(userID string) (*models.BrowserConfig, error) {
+	configs, err := db.ListBrowserConfigsForUser(userID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range configs {
+		if configs[i].IsDefault {
+			cfg := configs[i]
+			return &cfg, nil
+		}
+	}
+	return nil, fmt.Errorf("Default browser config not found")
+}
+
+// ListBrowserConfigsForUser 按用户列出浏览器配置
+func (db *BoltDB) ListBrowserConfigsForUser(userID string) ([]models.BrowserConfig, error) {
+	configs, err := db.ListBrowserConfigs()
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]models.BrowserConfig, 0, len(configs))
+	for _, cfg := range configs {
+		if cfg.UserID == userID {
+			filtered = append(filtered, cfg)
+		}
+	}
+	return filtered, nil
+}
+
+// DeleteBrowserConfigForUser 按用户删除浏览器配置
+func (db *BoltDB) DeleteBrowserConfigForUser(userID, id string) error {
+	cfg, err := db.GetBrowserConfigForUser(userID, id)
+	if err != nil {
+		return err
+	}
+	if cfg.IsDefault {
+		return fmt.Errorf("Cannot delete default browser config")
+	}
+	return db.DeleteBrowserConfig(id)
+}
+
 // SavePrompt 保存提示词
 func (b *BoltDB) SavePrompt(prompt *models.Prompt) error {
 	return b.db.Update(func(tx *bolt.Tx) error {
@@ -565,6 +739,56 @@ func (b *BoltDB) DeletePrompt(id string) error {
 		bucket := tx.Bucket(promptsBucket)
 		return bucket.Delete([]byte(id))
 	})
+}
+
+// SavePromptForUser 保存用户自定义提示词（系统提示词保持全局）
+func (b *BoltDB) SavePromptForUser(userID string, prompt *models.Prompt) error {
+	if prompt.Type == models.PromptTypeCustom || prompt.Type == "" {
+		prompt.UserID = userID
+	}
+	return b.SavePrompt(prompt)
+}
+
+// GetPromptForUser 获取用户可访问的提示词
+func (b *BoltDB) GetPromptForUser(userID, id string) (*models.Prompt, error) {
+	prompt, err := b.GetPrompt(id)
+	if err != nil {
+		return nil, err
+	}
+	if prompt.Type == models.PromptTypeSystem {
+		return prompt, nil
+	}
+	if prompt.UserID != userID {
+		return nil, fmt.Errorf("prompt not found")
+	}
+	return prompt, nil
+}
+
+// ListPromptsForUser 列出用户可访问的提示词（含系统提示词）
+func (b *BoltDB) ListPromptsForUser(userID string) ([]*models.Prompt, error) {
+	prompts, err := b.ListPrompts()
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]*models.Prompt, 0, len(prompts))
+	for _, prompt := range prompts {
+		if prompt.Type == models.PromptTypeSystem || prompt.UserID == userID {
+			filtered = append(filtered, prompt)
+		}
+	}
+	return filtered, nil
+}
+
+// DeletePromptForUser 按用户删除提示词（仅 custom）
+func (b *BoltDB) DeletePromptForUser(userID, id string) error {
+	prompt, err := b.GetPromptForUser(userID, id)
+	if err != nil {
+		return err
+	}
+	if prompt.Type == models.PromptTypeSystem {
+		return fmt.Errorf("system prompt cannot be deleted")
+	}
+	return b.DeletePrompt(id)
 }
 
 // ============= 脚本执行记录相关方法 =============
@@ -823,6 +1047,41 @@ func (b *BoltDB) DeleteAgentSession(id string) error {
 	})
 }
 
+// GetAgentSessionForUser 按用户获取 Agent 会话
+func (b *BoltDB) GetAgentSessionForUser(userID, id string) (*models.AgentSession, error) {
+	session, err := b.GetAgentSession(id)
+	if err != nil {
+		return nil, err
+	}
+	if session.UserID != userID {
+		return nil, fmt.Errorf("agent session not found")
+	}
+	return session, nil
+}
+
+// ListAgentSessionsForUser 按用户列出 Agent 会话
+func (b *BoltDB) ListAgentSessionsForUser(userID string) ([]*models.AgentSession, error) {
+	sessions, err := b.ListAgentSessions()
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]*models.AgentSession, 0, len(sessions))
+	for _, session := range sessions {
+		if session.UserID == userID {
+			filtered = append(filtered, session)
+		}
+	}
+	return filtered, nil
+}
+
+// DeleteAgentSessionForUser 按用户删除 Agent 会话
+func (b *BoltDB) DeleteAgentSessionForUser(userID, id string) error {
+	if _, err := b.GetAgentSessionForUser(userID, id); err != nil {
+		return err
+	}
+	return b.DeleteAgentSession(id)
+}
+
 // SaveAgentMessage 保存 Agent 消息
 func (b *BoltDB) SaveAgentMessage(message *models.AgentMessage) error {
 	return b.db.Update(func(tx *bolt.Tx) error {
@@ -878,6 +1137,21 @@ func (b *BoltDB) ListAgentMessages(sessionID string) ([]*models.AgentMessage, er
 	})
 
 	return messages, nil
+}
+
+// ListAgentMessagesForUser 按用户列出会话消息
+func (b *BoltDB) ListAgentMessagesForUser(userID, sessionID string) ([]*models.AgentMessage, error) {
+	messages, err := b.ListAgentMessages(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	filtered := make([]*models.AgentMessage, 0, len(messages))
+	for _, message := range messages {
+		if message.UserID == userID {
+			filtered = append(filtered, message)
+		}
+	}
+	return filtered, nil
 }
 
 // ============= 工具配置相关方法 =============
@@ -970,6 +1244,104 @@ func (b *BoltDB) DeleteToolConfigByScriptID(scriptID string) error {
 			return err
 		}
 		// 删除收集的 key
+		for _, key := range keysToDelete {
+			if err := bucket.Delete(key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// SaveToolConfigForUser 按用户保存工具配置
+func (b *BoltDB) SaveToolConfigForUser(userID string, config *models.ToolConfig) error {
+	config.UserID = userID
+	config.UpdatedAt = time.Now()
+	if config.CreatedAt.IsZero() {
+		config.CreatedAt = time.Now()
+	}
+	key := fmt.Sprintf("%s:%s", userID, config.ID)
+
+	return b.db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(toolConfigsBucket)
+		data, err := json.Marshal(config)
+		if err != nil {
+			return err
+		}
+		return bucket.Put([]byte(key), data)
+	})
+}
+
+// GetToolConfigForUser 按用户获取工具配置
+func (b *BoltDB) GetToolConfigForUser(userID, id string) (*models.ToolConfig, error) {
+	var config models.ToolConfig
+	key := fmt.Sprintf("%s:%s", userID, id)
+	err := b.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(toolConfigsBucket)
+		data := bucket.Get([]byte(key))
+		if data == nil {
+			return fmt.Errorf("tool config not found: %s", id)
+		}
+		return json.Unmarshal(data, &config)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &config, nil
+}
+
+// ListToolConfigsForUser 按用户列出工具配置
+func (b *BoltDB) ListToolConfigsForUser(userID string) ([]*models.ToolConfig, error) {
+	var configs []*models.ToolConfig
+	err := b.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(toolConfigsBucket)
+		return bucket.ForEach(func(k, v []byte) error {
+			var cfg models.ToolConfig
+			if err := json.Unmarshal(v, &cfg); err != nil {
+				return nil
+			}
+			if cfg.UserID == userID {
+				configs = append(configs, &cfg)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(configs, func(i, j int) bool {
+		return configs[i].Name < configs[j].Name
+	})
+	return configs, nil
+}
+
+// DeleteToolConfigForUser 按用户删除工具配置
+func (b *BoltDB) DeleteToolConfigForUser(userID, id string) error {
+	key := fmt.Sprintf("%s:%s", userID, id)
+	return b.db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(toolConfigsBucket)
+		return bucket.Delete([]byte(key))
+	})
+}
+
+// DeleteToolConfigByScriptIDForUser 按用户删除脚本关联工具配置
+func (b *BoltDB) DeleteToolConfigByScriptIDForUser(userID, scriptID string) error {
+	return b.db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(toolConfigsBucket)
+		var keysToDelete [][]byte
+		err := bucket.ForEach(func(k, v []byte) error {
+			var config models.ToolConfig
+			if err := json.Unmarshal(v, &config); err != nil {
+				return err
+			}
+			if config.UserID == userID && config.ScriptID == scriptID {
+				keysToDelete = append(keysToDelete, append([]byte(nil), k...))
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
 		for _, key := range keysToDelete {
 			if err := bucket.Delete(key); err != nil {
 				return err
@@ -1345,7 +1717,7 @@ func (b *BoltDB) DeleteApiKey(id string) error {
 func (b *BoltDB) SaveBrowserInstance(instance *models.BrowserInstance) error {
 	return b.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(browserInstancesBucket)
-		
+
 		// 如果设置为默认实例，需要先取消其他实例的默认状态
 		if instance.IsDefault {
 			cursor := bucket.Cursor()
@@ -1362,7 +1734,7 @@ func (b *BoltDB) SaveBrowserInstance(instance *models.BrowserInstance) error {
 				}
 			}
 		}
-		
+
 		data, err := json.Marshal(instance)
 		if err != nil {
 			return err
@@ -1405,7 +1777,7 @@ func (b *BoltDB) ListBrowserInstances() ([]models.BrowserInstance, error) {
 	if err != nil {
 		return nil, err
 	}
-	
+
 	// 按创建时间排序（默认实例排在前面）
 	sort.Slice(instances, func(i, j int) bool {
 		if instances[i].IsDefault != instances[j].IsDefault {
@@ -1413,7 +1785,7 @@ func (b *BoltDB) ListBrowserInstances() ([]models.BrowserInstance, error) {
 		}
 		return instances[i].CreatedAt.Before(instances[j].CreatedAt)
 	})
-	
+
 	return instances, nil
 }
 
@@ -1447,13 +1819,13 @@ func (b *BoltDB) GetDefaultBrowserInstance() (*models.BrowserInstance, error) {
 func (b *BoltDB) UpdateBrowserInstance(id string, instance *models.BrowserInstance) error {
 	return b.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(browserInstancesBucket)
-		
+
 		// 检查实例是否存在
 		data := bucket.Get([]byte(id))
 		if data == nil {
 			return fmt.Errorf("browser instance not found")
 		}
-		
+
 		// 如果设置为默认实例，需要先取消其他实例的默认状态
 		if instance.IsDefault {
 			cursor := bucket.Cursor()
@@ -1470,7 +1842,7 @@ func (b *BoltDB) UpdateBrowserInstance(id string, instance *models.BrowserInstan
 				}
 			}
 		}
-		
+
 		instance.UpdatedAt = time.Now()
 		newData, err := json.Marshal(instance)
 		if err != nil {
@@ -1484,7 +1856,7 @@ func (b *BoltDB) UpdateBrowserInstance(id string, instance *models.BrowserInstan
 func (b *BoltDB) DeleteBrowserInstance(id string) error {
 	return b.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(browserInstancesBucket)
-		
+
 		// 检查是否为默认实例
 		data := bucket.Get([]byte(id))
 		if data != nil {
@@ -1495,7 +1867,7 @@ func (b *BoltDB) DeleteBrowserInstance(id string) error {
 				}
 			}
 		}
-		
+
 		return bucket.Delete([]byte(id))
 	})
 }

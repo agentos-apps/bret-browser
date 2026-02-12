@@ -36,7 +36,6 @@ export type BackendAgentMessage = {
 
 export type BackendAgentSession = {
   id: string;
-  client_id?: string;
   llm_config_id?: string;
   messages?: BackendAgentMessage[];
   created_at?: string | number;
@@ -47,7 +46,6 @@ export class AgentService {
   private currentAgent: AgentConfig;
   private toolCallSeq = 0;
   private sessionId: string | null = null;
-  private clientId: string | null = null;
   private toolCallMap = new Map<string, { id: string; sequence: number }>();
   private toolStatusMap = new Map<string, string>();
 
@@ -80,33 +78,19 @@ export class AgentService {
   private async ensureBackendBridge(): Promise<void> {
     const ensure = window.agentAPI.ensureBackendBridge;
     if (!ensure) return;
-    await ensure();
-  }
-
-  private async ensureClientId(): Promise<string> {
-    if (this.clientId) {
-      await this.ensureBackendBridge();
-      return this.clientId;
-    }
-    const id = await window.agentAPI.getClientId?.();
-    if (!id) {
-      throw new Error('无法获取 client_id');
-    }
-    this.clientId = id;
-    await this.ensureBackendBridge();
-    return id;
+    const token = await this.getAuthToken();
+    await ensure(token);
   }
 
   /**
    * 启动新会话并返回会话 ID
    */
   async startNewSession(): Promise<string | null> {
-    const clientId = await this.ensureClientId();
-    const response = await fetch(`${this.baseUrl}/api/v1/chat/session`, {
+    await this.ensureBackendBridge();
+    const response = await fetch(`${this.baseUrl}/api/v1/agent/sessions`, {
       method: 'POST',
       headers: await this.buildHeaders(true),
       body: JSON.stringify({
-        client_id: clientId,
         llm_config_id: this.currentAgent.llmConfigId,
       }),
     });
@@ -126,6 +110,7 @@ export class AgentService {
    * 通过会话接口创建会话（用于会话列表管理）
    */
   async createAgentSession(): Promise<BackendAgentSession | null> {
+    await this.ensureBackendBridge();
     const response = await fetch(`${this.baseUrl}/api/v1/agent/sessions`, {
       method: 'POST',
       headers: await this.buildHeaders(true),
@@ -242,19 +227,20 @@ export class AgentService {
     this.toolCallMap.clear();
     this.toolStatusMap.clear();
 
-    const clientId = await this.ensureClientId();
+    await this.ensureBackendBridge();
     if (!this.sessionId) {
       await this.startNewSession();
+    }
+    if (!this.sessionId) {
+      throw new Error('会话创建失败');
     }
 
     const message = options?.context ? `${options.context}\n\n${content}` : content;
 
-    const response = await fetch(`${this.baseUrl}/api/v1/chat`, {
+    const response = await fetch(`${this.baseUrl}/api/v1/agent/sessions/${encodeURIComponent(this.sessionId)}/messages`, {
       method: 'POST',
       headers: await this.buildHeaders(true),
       body: JSON.stringify({
-        client_id: clientId,
-        session_id: this.sessionId,
         llm_config_id: this.currentAgent.llmConfigId,
         message,
       }),
@@ -265,11 +251,6 @@ export class AgentService {
       const error = new Error(`发送消息失败: ${response.status} ${message}`);
       callbacks?.onError?.(error);
       throw error;
-    }
-
-    const headerSessionId = response.headers.get('x-session-id');
-    if (headerSessionId) {
-      this.sessionId = headerSessionId;
     }
 
     const reader = response.body.getReader();
@@ -436,7 +417,6 @@ export class AgentService {
    */
   destroy(): void {
     this.sessionId = null;
-    this.clientId = null;
     this.toolCallMap.clear();
     this.toolStatusMap.clear();
   }

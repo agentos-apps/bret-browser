@@ -8,6 +8,7 @@ import (
 // LLMConfigModel LLM配置数据库模型
 type LLMConfigModel struct {
 	ID        string    `json:"id"`
+	UserID    string    `json:"user_id"`
 	Name      string    `json:"name"`       // LLM 名称标识
 	Provider  string    `json:"provider"`   // openai, anthropic, custom 等
 	APIKey    string    `json:"api_key"`    // API密钥

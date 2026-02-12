@@ -117,6 +117,10 @@ const deriveSessionTitle = (currentTitle: string, messages: Message[]): string =
   return trimmed.length > 18 ? `${trimmed.slice(0, 18)}...` : trimmed;
 };
 
+const shouldRecordSession = (messages: Message[]): boolean => (
+  messages.some((message) => message.role === 'user' && Boolean(message.content?.trim()))
+);
+
 export const ChatUI: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -189,11 +193,6 @@ export const ChatUI: React.FC = () => {
     };
   }, [sessionPanelOpen, toolTestOpen]);
 
-  const getActiveSession = useCallback((): LocalChatSession | null => {
-    if (!activeSessionId) return null;
-    return chatSessions.find((session) => session.id === activeSessionId) || null;
-  }, [chatSessions, activeSessionId]);
-  
   const upsertToolCall = useCallback((messageId: string, toolCall: ToolCall): void => {
     const message = messageManager.getMessage(messageId);
     if (!message) return;
@@ -233,9 +232,7 @@ export const ChatUI: React.FC = () => {
     const createdSessionId = created?.id || await agentService.startNewSession().catch(() => null);
     if (!createdSessionId) return null;
 
-    const nextSession = createEmptySession(createdSessionId);
-    setChatSessions((prev) => [nextSession, ...prev]);
-    return nextSession;
+    return createEmptySession(createdSessionId);
   }, [agentService]);
 
   useEffect(() => {
@@ -243,17 +240,11 @@ export const ChatUI: React.FC = () => {
     const initSessions = async () => {
       try {
         const remoteSessions = await agentService.listAgentSessions();
-        let initialSessions = remoteSessions
+        const initialSessions = remoteSessions
           .map(createSessionFromBackend)
           .filter((item): item is LocalChatSession => Boolean(item))
+          .filter((item) => shouldRecordSession(item.messages))
           .sort((a, b) => b.updatedAt - a.updatedAt);
-
-        if (!initialSessions.length) {
-          const created = await createAndActivateSession();
-          if (created) {
-            initialSessions = [created];
-          }
-        }
 
         if (disposed) return;
 
@@ -287,7 +278,7 @@ export const ChatUI: React.FC = () => {
     return () => {
       disposed = true;
     };
-  }, [agentService, createAndActivateSession, messageManager]);
+  }, [agentService, messageManager]);
 
   useEffect(() => {
     if (!sessionsLoaded || !activeSessionId) return;
@@ -295,17 +286,23 @@ export const ChatUI: React.FC = () => {
     if (signature === lastMessageSignatureRef.current) return;
     lastMessageSignatureRef.current = signature;
     setChatSessions((prev) => {
-      const next = prev.map((session) => {
-        if (session.id !== activeSessionId) return session;
-        const nextTitle = deriveSessionTitle(session.title, messages);
-        return {
-          ...session,
-          title: nextTitle,
-          messages: [...messages],
-          updatedAt: Date.now(),
-        };
-      });
-      return next.sort((a, b) => b.updatedAt - a.updatedAt);
+      const exists = prev.find((session) => session.id === activeSessionId);
+      if (!shouldRecordSession(messages)) {
+        if (!exists) return prev;
+        return prev.filter((session) => session.id !== activeSessionId);
+      }
+
+      const base = exists || createEmptySession(activeSessionId);
+      const nextTitle = deriveSessionTitle(base.title, messages);
+      const nextSession: LocalChatSession = {
+        ...base,
+        title: nextTitle,
+        messages: [...messages],
+        updatedAt: Date.now(),
+      };
+
+      const rest = prev.filter((session) => session.id !== activeSessionId);
+      return [nextSession, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
     });
   }, [messages, activeSessionId, sessionsLoaded]);
 
@@ -319,15 +316,14 @@ export const ChatUI: React.FC = () => {
   }, [agentService, messageManager]);
 
   const handleNewChat = useCallback(async () => {
-    const newSession = await createAndActivateSession();
-    if (!newSession) return;
-    await activateSession(newSession);
+    setActiveSessionId(null);
+    messageManager.clear();
+    setMessages([]);
+    lastMessageSignatureRef.current = 'empty';
+    setIsLoading(false);
+    await agentService.clearSession();
     setSessionPanelOpen(false);
-  }, [activateSession, createAndActivateSession]);
-
-  const handleRestartChat = useCallback(async () => {
-    await handleNewChat();
-  }, [handleNewChat]);
+  }, [agentService, messageManager]);
 
   const handleSwitchSession = useCallback(async (sessionId: string) => {
     const target = chatSessions.find((session) => session.id === sessionId);
@@ -370,12 +366,6 @@ export const ChatUI: React.FC = () => {
         return;
       }
 
-      const created = await createAndActivateSession();
-      if (created) {
-        await activateSession(created);
-        return;
-      }
-
       setActiveSessionId(null);
       messageManager.clear();
       setMessages([]);
@@ -393,8 +383,6 @@ export const ChatUI: React.FC = () => {
     activeSessionId,
     agentService,
     handleSwitchSession,
-    createAndActivateSession,
-    activateSession,
     messageManager,
   ]);
 
@@ -413,12 +401,10 @@ export const ChatUI: React.FC = () => {
     
     if (!content.trim()) return;
 
-    let activeSession = getActiveSession();
-    if (!activeSession) {
+    if (!activeSessionId) {
       const created = await createAndActivateSession();
       if (!created) return;
       await activateSession(created);
-      activeSession = created;
     }
 
     // 添加用户消息
@@ -494,7 +480,7 @@ export const ChatUI: React.FC = () => {
       setMessages(messageManager.getMessages());
       setIsLoading(false); // 在 catch 中处理同步错误
     }
-  }, [messageManager, agentService, upsertToolCall, activateSession, createAndActivateSession, getActiveSession]);
+  }, [messageManager, agentService, upsertToolCall, activateSession, createAndActivateSession, activeSessionId]);
 
   // 监听消息发送事件
   useEffect(() => {
@@ -587,7 +573,6 @@ export const ChatUI: React.FC = () => {
                 onSwitchSession={handleSwitchSession}
                 onDeleteSession={handleDeleteSession}
                 onNewChat={handleNewChat}
-                onRestartChat={handleRestartChat}
                 deletingSessionId={deletingSessionId}
               />
             </div>

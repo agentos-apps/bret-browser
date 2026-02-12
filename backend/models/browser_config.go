@@ -5,6 +5,7 @@ import "time"
 // BrowserConfig 浏览器配置
 type BrowserConfig struct {
 	ID          string `json:"id"`
+	UserID      string `json:"user_id"`
 	Name        string `json:"name"`        // 配置名称
 	Description string `json:"description"` // 配置描述
 	IsDefault   bool   `json:"is_default"`  // 是否为默认配置

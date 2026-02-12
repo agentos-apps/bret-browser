@@ -89,7 +89,7 @@ type ToolCall struct {
 // ChatSession 聊天会话
 type ChatSession struct {
 	ID          string        `json:"id"`
-	ClientID    string        `json:"client_id,omitempty"`
+	UserID      string        `json:"user_id"`
 	LLMConfigID string        `json:"llm_config_id"` // 会话使用的LLM配置ID
 	Messages    []ChatMessage `json:"messages"`
 	CreatedAt   time.Time     `json:"created_at"`
@@ -746,7 +746,7 @@ func (am *AgentManager) ReloadLLM() error {
 }
 
 // ensureAgentInstances 确保会话的 Agent 实例已创建（按需创建）
-func (am *AgentManager) ensureAgentInstances(sessionID, llmConfigID string) (*AgentInstances, error) {
+func (am *AgentManager) ensureAgentInstances(sessionID, userID, llmConfigID string) (*AgentInstances, error) {
 	// 先检查是否已存在
 	am.mu.RLock()
 	agentInstances, ok := am.agents[sessionID]
@@ -763,7 +763,7 @@ func (am *AgentManager) ensureAgentInstances(sessionID, llmConfigID string) (*Ag
 	var llmClient interfaces.LLM
 	if llmConfigID != "" {
 		// 使用会话指定的 LLM 配置
-		config, err := am.db.GetLLMConfig(llmConfigID)
+		config, err := am.db.GetLLMConfigForUser(userID, llmConfigID)
 		if err != nil {
 			logger.Warn(am.ctx, "Failed to get LLM config %s: %v, using default", llmConfigID, err)
 			// 如果配置不存在，使用当前的默认配置
@@ -825,7 +825,7 @@ func (am *AgentManager) loadSessionsFromDB() error {
 
 	for _, dbSession := range dbSessions {
 		// 加载会话的消息
-		dbMessages, err := am.db.ListAgentMessages(dbSession.ID)
+		dbMessages, err := am.db.ListAgentMessagesForUser(dbSession.UserID, dbSession.ID)
 		if err != nil {
 			logger.Warn(am.ctx, "Failed to load messages for session %s: %v", dbSession.ID, err)
 			continue
@@ -871,7 +871,7 @@ func (am *AgentManager) loadSessionsFromDB() error {
 		// 创建会话对象
 		session := &ChatSession{
 			ID:          dbSession.ID,
-			ClientID:    dbSession.ClientID,
+			UserID:      dbSession.UserID,
 			LLMConfigID: dbSession.LLMConfigID, // 从数据库加载 LLM 配置 ID
 			Messages:    messages,
 			CreatedAt:   dbSession.CreatedAt,
@@ -972,18 +972,13 @@ func (am *AgentManager) createAgentInstances(llmClient interfaces.LLM) (*AgentIn
 }
 
 // CreateSession 创建新会话
-func (am *AgentManager) CreateSession(llmConfigID string) *ChatSession {
-	return am.CreateSessionWithClient(llmConfigID, "")
-}
-
-// CreateSessionWithClient 创建新会话并绑定 client_id
-func (am *AgentManager) CreateSessionWithClient(llmConfigID, clientID string) *ChatSession {
+func (am *AgentManager) CreateSession(userID, llmConfigID string) *ChatSession {
 	am.mu.Lock()
 	defer am.mu.Unlock()
 
 	session := &ChatSession{
 		ID:          uuid.New().String(),
-		ClientID:    clientID,
+		UserID:      userID,
 		LLMConfigID: llmConfigID,
 		Messages:    []ChatMessage{},
 		CreatedAt:   time.Now(),
@@ -995,7 +990,7 @@ func (am *AgentManager) CreateSessionWithClient(llmConfigID, clientID string) *C
 	// 保存到数据库
 	dbSession := &models.AgentSession{
 		ID:          session.ID,
-		ClientID:    session.ClientID,
+		UserID:      session.UserID,
 		LLMConfigID: llmConfigID,
 		CreatedAt:   session.CreatedAt,
 		UpdatedAt:   session.UpdatedAt,
@@ -1012,7 +1007,7 @@ func (am *AgentManager) CreateSessionWithClient(llmConfigID, clientID string) *C
 }
 
 // GetSession 获取会话
-func (am *AgentManager) GetSession(sessionID string) (*ChatSession, error) {
+func (am *AgentManager) GetSession(userID, sessionID string) (*ChatSession, error) {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
 
@@ -1020,39 +1015,11 @@ func (am *AgentManager) GetSession(sessionID string) (*ChatSession, error) {
 	if !ok {
 		return nil, fmt.Errorf("Session not found: %s", sessionID)
 	}
+	if session.UserID != userID {
+		return nil, fmt.Errorf("Session not found: %s", sessionID)
+	}
 
 	return session, nil
-}
-
-// UpdateSessionClientID 更新会话绑定的 client_id
-func (am *AgentManager) UpdateSessionClientID(sessionID, clientID string) {
-	if clientID == "" {
-		return
-	}
-	am.mu.Lock()
-	session, ok := am.sessions[sessionID]
-	if !ok {
-		am.mu.Unlock()
-		return
-	}
-	if session.ClientID == clientID {
-		am.mu.Unlock()
-		return
-	}
-	session.ClientID = clientID
-	session.UpdatedAt = time.Now()
-	am.mu.Unlock()
-
-	dbSession := &models.AgentSession{
-		ID:          session.ID,
-		ClientID:    session.ClientID,
-		LLMConfigID: session.LLMConfigID,
-		CreatedAt:   session.CreatedAt,
-		UpdatedAt:   session.UpdatedAt,
-	}
-	if err := am.db.SaveAgentSession(dbSession); err != nil {
-		logger.Warn(am.ctx, "Failed to update session client_id: %v", err)
-	}
 }
 
 const (
@@ -1291,7 +1258,7 @@ Response format (JSON only, no explanation, no markdown):
 }
 
 // SendMessage 发送消息 (流式)
-func (am *AgentManager) SendMessage(ctx context.Context, sessionID, userMessage string, streamChan chan<- StreamChunk) error {
+func (am *AgentManager) SendMessage(ctx context.Context, userID, sessionID, userMessage string, streamChan chan<- StreamChunk) error {
 	defer close(streamChan)
 
 	// 检查 LLM 是否已配置
@@ -1304,22 +1271,13 @@ func (am *AgentManager) SendMessage(ctx context.Context, sessionID, userMessage 
 	}
 
 	// 获取会话
-	session, err := am.GetSession(sessionID)
+	session, err := am.GetSession(userID, sessionID)
 	if err != nil {
 		streamChan <- StreamChunk{
 			Type:  "error",
 			Error: err.Error(),
 		}
 		return err
-	}
-
-	// 绑定 client_id（优先使用会话绑定，其次使用上下文传入）
-	clientID := session.ClientID
-	if clientID == "" {
-		if ctxClientID, ok := btools.ClientIDFromContext(ctx); ok {
-			clientID = ctxClientID
-			am.UpdateSessionClientID(sessionID, ctxClientID)
-		}
 	}
 
 	// 添加用户消息
@@ -1338,6 +1296,7 @@ func (am *AgentManager) SendMessage(ctx context.Context, sessionID, userMessage 
 	// 保存用户消息到数据库
 	dbUserMsg := &models.AgentMessage{
 		ID:        userMsg.ID,
+		UserID:    userID,
 		SessionID: sessionID,
 		Role:      userMsg.Role,
 		Content:   userMsg.Content,
@@ -1348,7 +1307,7 @@ func (am *AgentManager) SendMessage(ctx context.Context, sessionID, userMessage 
 	}
 
 	// 确保 Agent 实例已创建（按需创建）
-	agentInstances, err := am.ensureAgentInstances(sessionID, session.LLMConfigID)
+	agentInstances, err := am.ensureAgentInstances(sessionID, userID, session.LLMConfigID)
 	if err != nil {
 		streamChan <- StreamChunk{
 			Type:  "error",
@@ -1427,9 +1386,6 @@ func (am *AgentManager) SendMessage(ctx context.Context, sessionID, userMessage 
 
 			// 创建多租户上下文
 			directCtx := multitenancy.WithOrgID(ctx, "browserwing")
-			if clientID != "" {
-				directCtx = btools.WithClientID(directCtx, clientID)
-			}
 			directCtx = context.WithValue(directCtx, memory.ConversationIDKey, sessionID)
 
 			// 使用 SimpleAgent 的流式运行
@@ -1480,6 +1436,7 @@ func (am *AgentManager) SendMessage(ctx context.Context, sessionID, userMessage 
 
 		dbAssistantMsg := &models.AgentMessage{
 			ID:        assistantMsg.ID,
+			UserID:    userID,
 			SessionID: sessionID,
 			Role:      assistantMsg.Role,
 			Content:   assistantMsg.Content,
@@ -1522,9 +1479,6 @@ needTools:
 
 	// 创建多租户上下文
 	agentCtx := multitenancy.WithOrgID(ctx, "browserwing")
-	if clientID != "" {
-		agentCtx = btools.WithClientID(agentCtx, clientID)
-	}
 	agentCtx = context.WithValue(agentCtx, memory.ConversationIDKey, sessionID)
 
 	// 使用 Agent 流式处理消息
@@ -1732,6 +1686,7 @@ processingComplete:
 	}
 	dbAssistantMsg := &models.AgentMessage{
 		ID:        assistantMsg.ID,
+		UserID:    userID,
 		SessionID: sessionID,
 		Role:      assistantMsg.Role,
 		Content:   assistantMsg.Content,
@@ -1745,6 +1700,7 @@ processingComplete:
 	// 更新会话时间戳
 	dbSession := &models.AgentSession{
 		ID:          sessionID,
+		UserID:      session.UserID,
 		LLMConfigID: session.LLMConfigID, // ✅ 保留 LLMConfigID
 		CreatedAt:   session.CreatedAt,
 		UpdatedAt:   session.UpdatedAt,
@@ -1763,24 +1719,27 @@ processingComplete:
 }
 
 // ListSessions 列出所有会话
-func (am *AgentManager) ListSessions() []*ChatSession {
+func (am *AgentManager) ListSessions(userID string) []*ChatSession {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
 
 	sessions := make([]*ChatSession, 0, len(am.sessions))
 	for _, session := range am.sessions {
-		sessions = append(sessions, session)
+		if session.UserID == userID {
+			sessions = append(sessions, session)
+		}
 	}
 
 	return sessions
 }
 
 // DeleteSession 删除会话
-func (am *AgentManager) DeleteSession(sessionID string) error {
+func (am *AgentManager) DeleteSession(userID, sessionID string) error {
 	am.mu.Lock()
 	defer am.mu.Unlock()
 
-	if _, ok := am.sessions[sessionID]; !ok {
+	session, ok := am.sessions[sessionID]
+	if !ok || session.UserID != userID {
 		return fmt.Errorf("Session not found: %s", sessionID)
 	}
 
@@ -1788,7 +1747,7 @@ func (am *AgentManager) DeleteSession(sessionID string) error {
 	delete(am.agents, sessionID)
 
 	// 从数据库删除
-	if err := am.db.DeleteAgentSession(sessionID); err != nil {
+	if err := am.db.DeleteAgentSessionForUser(userID, sessionID); err != nil {
 		logger.Warn(am.ctx, "Failed to delete session from database: %v", err)
 	}
 

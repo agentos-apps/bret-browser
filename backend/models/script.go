@@ -140,6 +140,7 @@ type ActionEvidence struct {
 // Script 自动化脚本
 type Script struct {
 	ID          string         `json:"id"`
+	UserID      string         `json:"user_id"`
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	URL         string         `json:"url"`     // 起始URL
@@ -198,6 +199,7 @@ func (s *Script) Copy() *Script {
 
 	return &Script{
 		ID:                    s.ID,
+		UserID:                s.UserID,
 		Name:                  s.Name,
 		Description:           s.Description,
 		URL:                   s.URL,

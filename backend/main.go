@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -33,7 +34,7 @@ var (
 func main() {
 	// 命令行参数
 	port := flag.String("port", "", "Server port (default: 8080)")
-	host := flag.String("host", "", "Server host (default: 0.0.0.0)")
+	host := flag.String("host", "", "Server host (default: 127.0.0.1)")
 	configPath := flag.String("config", "config.toml", "Path to config file (default: config.toml)")
 	version := flag.Bool("version", false, "Show version information")
 	flag.Parse()
@@ -155,16 +156,28 @@ func main() {
 	agentHandler := agent.NewHandler(agentManager)
 
 	toolRegistryHandler := api.NewToolRegistryHandler(callbackRegistry)
-	chatHandler := api.NewChatHandler(agentManager)
-	// Backend 作为纯 API 服务，不需要前端文件系统
-	router := api.SetupRouter(handler, agentHandler, toolRegistryHandler, chatHandler, nil, false, cfg.Debug)
+	router := api.SetupRouter(handler, agentHandler, toolRegistryHandler, cfg.Debug)
 
 	addr := fmt.Sprintf("%s:%s", cfg.Server.Host, cfg.Server.Port)
+	if !isLoopbackHost(cfg.Server.Host) {
+		log.Printf("⚠️ 安全警告：当前监听地址为 %s（非回环地址），这与单机模式假设不一致", cfg.Server.Host)
+	}
 	log.Printf("🚀 server started at http://%s", addr)
 
 	if err := router.Run(addr); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
+}
+
+func isLoopbackHost(host string) bool {
+	if host == "" || host == "localhost" {
+		return true
+	}
+	if host == "127.0.0.1" || host == "::1" || host == "[::1]" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // initDefaultUser 初始化默认用户
