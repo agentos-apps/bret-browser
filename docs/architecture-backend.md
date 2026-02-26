@@ -40,7 +40,6 @@ graph TB
         subgraph "浏览器管理"
             BrowserMgr[BrowserManager<br/>浏览器管理器]
             BrowserInstance[BrowserInstance<br/>浏览器实例]
-            Executor[Executor<br/>浏览器操作执行器]
         end
         
         subgraph "LLM 管理"
@@ -65,7 +64,7 @@ graph TB
         subgraph "数据模型"
             User[User<br/>用户]
             AgentSession[AgentSession<br/>Agent 会话]
-            BrowserConfig[BrowserConfig<br/>浏览器配置]
+            BrowserInstanceModel[BrowserInstance<br/>浏览器实例]
             LLMConfigModel[LLMConfig<br/>LLM 配置]
             MCPServiceModel[MCPService<br/>MCP 服务]
             Script[Script<br/>脚本]
@@ -118,9 +117,8 @@ graph TB
     MCPServer -->|Stdio/SSE| MCPExternal
     
     %% 浏览器管理
-    BrowserMgr -->|创建/销毁| BrowserInstance
-    BrowserInstance -->|使用| Executor
-    Executor -->|CDP 协议| ChromeProcess[Chrome/Chromium<br/>浏览器进程]
+    BrowserMgr -->|创建/切换实例状态| BrowserInstance
+    BrowserMgr -->|委托 Electron 工具调用| BretBrowserTools
     
     %% LLM 管理
     LLMMgr -->|加载配置| LLMConfig
@@ -135,7 +133,7 @@ graph TB
     
     BoltDB -->|存储| User
     BoltDB -->|存储| AgentSession
-    BoltDB -->|存储| BrowserConfig
+    BoltDB -->|存储| BrowserInstanceModel
     BoltDB -->|存储| LLMConfigModel
     BoltDB -->|存储| MCPServiceModel
     BoltDB -->|存储| Script
@@ -239,20 +237,14 @@ graph TB
 #### 2. **浏览器管理**
 
 ##### BrowserManager (浏览器管理器)
-- 管理多个浏览器实例
-- 浏览器配置管理
-- 实例生命周期控制
+- Electron 单引擎门面，统一对外暴露 `/api/v1/browser/*`
+- 管理实例状态（兼容语义），不再启动外部 Chrome 进程
+- 生命周期控制（启动、停止、状态、录制、回放）
 
 ##### BrowserInstance (浏览器实例)
-- 封装单个浏览器进程
-- 管理浏览器上下文和页面
-- 提供统一的操作接口
-
-##### Executor (浏览器操作执行器)
-- 通过 CDP (Chrome DevTools Protocol) 控制浏览器
-- 执行 DOM 操作
-- 提取页面内容
-- 截图和录制
+- 兼容层数据模型，类型固定为 `electron`
+- 用于实例切换与状态展示（默认实例 + 标签页语义）
+- 不再承载 `local/remote` 外部浏览器配置
 
 #### 3. **LLM 管理**
 
@@ -303,7 +295,7 @@ graph TB
 
 - **User**: 用户账号和认证信息
 - **AgentSession**: Agent 会话和历史消息
-- **BrowserConfig**: 浏览器实例配置
+- **BrowserInstance**: 浏览器实例元数据（Electron 兼容语义）
 - **LLMConfig**: LLM 服务配置
 - **MCPService**: MCP 服务配置
 - **Script**: 可复用的脚本库
@@ -368,17 +360,22 @@ LLM 返回 MCP Tool Call
   → Backend 继续 LLM 对话
 ```
 
-### 5. 管理浏览器实例
+### 5. 启动浏览器与实例切换
 
 ```
-用户创建浏览器实例
-  → POST /api/v1/browsers
-  → Handler.CreateBrowser()
-  → BrowserManager.Create()
-  → 启动 Chrome/Chromium 进程
-  → 通过 CDP 连接
-  → 存储配置到 BoltDB
-  → 返回实例 ID
+前端触发浏览器启动/录制
+  → POST /api/v1/browser/start
+  → Handler.StartBrowser()
+  → BrowserManager.Start()
+  → ElectronEngine.Start()
+  → ensureCallbackReady（确认 Electron 已注册工具回调）
+  → 返回运行状态
+
+用户切换实例（兼容接口）
+  → POST /api/v1/browser/instances/:id/switch
+  → Handler.SwitchBrowserInstance()
+  → BrowserManager.SwitchInstance()
+  → 更新当前实例 ID（Electron 语义）
 ```
 
 ### 6. 管理 LLM 配置
@@ -449,9 +446,15 @@ LLM 返回 MCP Tool Call
 - `GET /api/v1/tools/schema` - 获取工具 Schema
 
 ### 浏览器管理
-- `POST /api/v1/browsers` - 创建浏览器实例
-- `GET /api/v1/browsers` - 列出浏览器实例
-- `DELETE /api/v1/browsers/:id` - 删除浏览器实例
+- `POST /api/v1/browser/start` - 启动浏览器（Electron）
+- `POST /api/v1/browser/stop` - 停止浏览器
+- `GET /api/v1/browser/status` - 浏览器状态
+- `POST /api/v1/browser/open` - 打开页面
+- `POST /api/v1/browser/record/start` - 开始录制
+- `POST /api/v1/browser/record/stop` - 停止录制
+- `GET /api/v1/browser/record/status` - 录制状态
+- `POST /api/v1/browser/instances` - 创建实例（Electron 兼容）
+- `POST /api/v1/browser/instances/:id/switch` - 切换实例
 
 ### LLM 管理
 - `POST /api/v1/llm/configs` - 创建 LLM 配置
@@ -486,7 +489,7 @@ LLM 返回 MCP Tool Call
 1. **插件化工具**: 新工具可以轻松注册到 AgentManager
 2. **多 LLM 支持**: 统一接口支持不同 LLM 服务商
 3. **MCP 生态**: 可以连接任意 MCP 服务
-4. **水平扩展**: 无状态设计，支持多实例部署
+4. **单机优先**: 以本机 Electron 回调链路为核心，实例管理用于兼容而非外部浏览器扩展
 
 ---
 

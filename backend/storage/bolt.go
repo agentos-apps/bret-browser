@@ -17,7 +17,6 @@ var (
 	cookiesBucket          = []byte("cookies")
 	scriptsBucket          = []byte("scripts")
 	llmConfigsBucket       = []byte("llm_configs")
-	browserConfigsBucket   = []byte("browser_configs")
 	browserInstancesBucket = []byte("browser_instances")
 	scriptExecutionsBucket = []byte("script_executions")
 	recordingConfigsBucket = []byte("recording_configs")
@@ -59,10 +58,6 @@ func NewBoltDB(dbPath string) (*BoltDB, error) {
 			return err
 		}
 		_, err = tx.CreateBucketIfNotExists(llmConfigsBucket)
-		if err != nil {
-			return err
-		}
-		_, err = tx.CreateBucketIfNotExists(browserConfigsBucket)
 		if err != nil {
 			return err
 		}
@@ -538,195 +533,6 @@ func (b *BoltDB) ClearDefaultLLMConfigForUser(userID string) error {
 		}
 		return nil
 	})
-}
-
-// ============= 浏览器配置管理 =============
-
-// SaveBrowserConfig 保存浏览器配置
-func (db *BoltDB) SaveBrowserConfig(config *models.BrowserConfig) error {
-	return db.db.Update(func(tx *bolt.Tx) error {
-		b, err := tx.CreateBucketIfNotExists(browserConfigsBucket)
-		if err != nil {
-			return err
-		}
-
-		// 如果设置为默认配置,先取消其他配置的默认状态
-		if config.IsDefault {
-			cursor := b.Cursor()
-			for k, v := cursor.First(); k != nil; k, v = cursor.Next() {
-				var existingConfig models.BrowserConfig
-				if err := json.Unmarshal(v, &existingConfig); err != nil {
-					continue
-				}
-				if existingConfig.ID != config.ID && existingConfig.IsDefault {
-					existingConfig.IsDefault = false
-					data, _ := json.Marshal(existingConfig)
-					b.Put([]byte(existingConfig.ID), data)
-				}
-			}
-		}
-
-		config.UpdatedAt = time.Now()
-		if config.CreatedAt.IsZero() {
-			config.CreatedAt = time.Now()
-		}
-
-		data, err := json.Marshal(config)
-		if err != nil {
-			return err
-		}
-
-		return b.Put([]byte(config.ID), data)
-	})
-}
-
-// GetBrowserConfig 获取浏览器配置
-func (db *BoltDB) GetBrowserConfig(id string) (*models.BrowserConfig, error) {
-	var config models.BrowserConfig
-	err := db.db.View(func(tx *bolt.Tx) error {
-		b := tx.Bucket(browserConfigsBucket)
-		if b == nil {
-			return fmt.Errorf("browser config bucket not found")
-		}
-
-		data := b.Get([]byte(id))
-		if data == nil {
-			return fmt.Errorf("browser config not found")
-		}
-
-		return json.Unmarshal(data, &config)
-	})
-
-	return &config, err
-}
-
-// GetDefaultBrowserConfig 获取默认浏览器配置
-func (db *BoltDB) GetDefaultBrowserConfig() (*models.BrowserConfig, error) {
-	var config *models.BrowserConfig
-	err := db.db.View(func(tx *bolt.Tx) error {
-		b := tx.Bucket(browserConfigsBucket)
-		if b == nil {
-			return fmt.Errorf("browser config bucket not found")
-		}
-
-		cursor := b.Cursor()
-		for k, v := cursor.First(); k != nil; k, v = cursor.Next() {
-			var c models.BrowserConfig
-			if err := json.Unmarshal(v, &c); err != nil {
-				continue
-			}
-			if c.IsDefault {
-				config = &c
-				return nil
-			}
-		}
-		return fmt.Errorf("Default browser config not found")
-	})
-
-	return config, err
-}
-
-// ListBrowserConfigs 列出所有浏览器配置
-func (db *BoltDB) ListBrowserConfigs() ([]models.BrowserConfig, error) {
-	var configs []models.BrowserConfig
-	err := db.db.View(func(tx *bolt.Tx) error {
-		b := tx.Bucket(browserConfigsBucket)
-		if b == nil {
-			return nil
-		}
-
-		return b.ForEach(func(k, v []byte) error {
-			var config models.BrowserConfig
-			if err := json.Unmarshal(v, &config); err != nil {
-				return err
-			}
-			configs = append(configs, config)
-			return nil
-		})
-	})
-
-	return configs, err
-}
-
-// DeleteBrowserConfig 删除浏览器配置
-func (db *BoltDB) DeleteBrowserConfig(id string) error {
-	return db.db.Update(func(tx *bolt.Tx) error {
-		b := tx.Bucket(browserConfigsBucket)
-		if b == nil {
-			return fmt.Errorf("browser config bucket not found")
-		}
-
-		// 检查是否是默认配置
-		data := b.Get([]byte(id))
-		if data != nil {
-			var config models.BrowserConfig
-			if err := json.Unmarshal(data, &config); err == nil && config.IsDefault {
-				return fmt.Errorf("Cannot delete default browser config")
-			}
-		}
-
-		return b.Delete([]byte(id))
-	})
-}
-
-// SaveBrowserConfigForUser 按用户保存浏览器配置
-func (db *BoltDB) SaveBrowserConfigForUser(userID string, config *models.BrowserConfig) error {
-	config.UserID = userID
-	return db.SaveBrowserConfig(config)
-}
-
-// GetBrowserConfigForUser 按用户获取浏览器配置
-func (db *BoltDB) GetBrowserConfigForUser(userID, id string) (*models.BrowserConfig, error) {
-	config, err := db.GetBrowserConfig(id)
-	if err != nil {
-		return nil, err
-	}
-	if config.UserID != userID {
-		return nil, fmt.Errorf("browser config not found")
-	}
-	return config, nil
-}
-
-// GetDefaultBrowserConfigForUser 获取用户默认浏览器配置
-func (db *BoltDB) GetDefaultBrowserConfigForUser(userID string) (*models.BrowserConfig, error) {
-	configs, err := db.ListBrowserConfigsForUser(userID)
-	if err != nil {
-		return nil, err
-	}
-	for i := range configs {
-		if configs[i].IsDefault {
-			cfg := configs[i]
-			return &cfg, nil
-		}
-	}
-	return nil, fmt.Errorf("Default browser config not found")
-}
-
-// ListBrowserConfigsForUser 按用户列出浏览器配置
-func (db *BoltDB) ListBrowserConfigsForUser(userID string) ([]models.BrowserConfig, error) {
-	configs, err := db.ListBrowserConfigs()
-	if err != nil {
-		return nil, err
-	}
-	filtered := make([]models.BrowserConfig, 0, len(configs))
-	for _, cfg := range configs {
-		if cfg.UserID == userID {
-			filtered = append(filtered, cfg)
-		}
-	}
-	return filtered, nil
-}
-
-// DeleteBrowserConfigForUser 按用户删除浏览器配置
-func (db *BoltDB) DeleteBrowserConfigForUser(userID, id string) error {
-	cfg, err := db.GetBrowserConfigForUser(userID, id)
-	if err != nil {
-		return err
-	}
-	if cfg.IsDefault {
-		return fmt.Errorf("Cannot delete default browser config")
-	}
-	return db.DeleteBrowserConfig(id)
 }
 
 // SavePrompt 保存提示词
@@ -1774,8 +1580,16 @@ func (b *BoltDB) DeleteApiKey(id string) error {
 
 // ==================== 浏览器实例管理 ====================
 
+func normalizeBrowserInstance(instance *models.BrowserInstance) {
+	if instance == nil {
+		return
+	}
+	instance.Type = "electron"
+}
+
 // SaveBrowserInstance 保存浏览器实例
 func (b *BoltDB) SaveBrowserInstance(instance *models.BrowserInstance) error {
+	normalizeBrowserInstance(instance)
 	return b.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(browserInstancesBucket)
 
@@ -1789,6 +1603,7 @@ func (b *BoltDB) SaveBrowserInstance(instance *models.BrowserInstance) error {
 				}
 				if existingInstance.ID != instance.ID && existingInstance.IsDefault {
 					existingInstance.IsDefault = false
+					normalizeBrowserInstance(&existingInstance)
 					existingInstance.UpdatedAt = time.Now()
 					data, _ := json.Marshal(existingInstance)
 					bucket.Put([]byte(existingInstance.ID), data)
@@ -1818,6 +1633,7 @@ func (b *BoltDB) GetBrowserInstance(id string) (*models.BrowserInstance, error) 
 	if err != nil {
 		return nil, err
 	}
+	normalizeBrowserInstance(&instance)
 	return &instance, nil
 }
 
@@ -1831,6 +1647,7 @@ func (b *BoltDB) ListBrowserInstances() ([]models.BrowserInstance, error) {
 			if err := json.Unmarshal(v, &instance); err != nil {
 				return err
 			}
+			normalizeBrowserInstance(&instance)
 			instances = append(instances, instance)
 			return nil
 		})
@@ -1860,6 +1677,7 @@ func (b *BoltDB) GetDefaultBrowserInstance() (*models.BrowserInstance, error) {
 			if err := json.Unmarshal(v, &inst); err != nil {
 				return err
 			}
+			normalizeBrowserInstance(&inst)
 			if inst.IsDefault {
 				instance = &inst
 				return nil
@@ -1878,6 +1696,7 @@ func (b *BoltDB) GetDefaultBrowserInstance() (*models.BrowserInstance, error) {
 
 // UpdateBrowserInstance 更新浏览器实例
 func (b *BoltDB) UpdateBrowserInstance(id string, instance *models.BrowserInstance) error {
+	normalizeBrowserInstance(instance)
 	return b.db.Update(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket(browserInstancesBucket)
 
@@ -1897,6 +1716,7 @@ func (b *BoltDB) UpdateBrowserInstance(id string, instance *models.BrowserInstan
 				}
 				if existingInstance.ID != id && existingInstance.IsDefault {
 					existingInstance.IsDefault = false
+					normalizeBrowserInstance(&existingInstance)
 					existingInstance.UpdatedAt = time.Now()
 					updatedData, _ := json.Marshal(existingInstance)
 					bucket.Put([]byte(existingInstance.ID), updatedData)
@@ -1923,6 +1743,7 @@ func (b *BoltDB) DeleteBrowserInstance(id string) error {
 		if data != nil {
 			var instance models.BrowserInstance
 			if err := json.Unmarshal(data, &instance); err == nil {
+				normalizeBrowserInstance(&instance)
 				if instance.IsDefault {
 					return fmt.Errorf("cannot delete default browser instance")
 				}

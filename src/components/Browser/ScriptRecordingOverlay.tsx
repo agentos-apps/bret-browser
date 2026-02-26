@@ -211,12 +211,23 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
     }
   }, [hasOmniboxOverlay, onDialogVisibleChange, userMenu]);
 
+  const clearRecordingState = useCallback(
+    async ({ silent = false }: { silent?: boolean } = {}) => {
+      try {
+        await requestApi<{ success?: boolean }>('/browser/record/clear-state', { method: 'POST' });
+      } catch (error) {
+        if (!silent) throw error;
+      }
+    },
+    [requestApi],
+  );
+
   const openSaveDialog = useCallback(
     (status: RecordingStatusResponse) => {
       const actions = Array.isArray(status.actions) ? status.actions : [];
       const downloadedFiles = Array.isArray(status.downloaded_files) ? status.downloaded_files : [];
       if (actions.length === 0) {
-        window.alert('录制已结束，但未检测到可保存的步骤。');
+        void clearRecordingState({ silent: true });
         return;
       }
 
@@ -232,7 +243,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
       onDialogVisibleChange?.(true);
       ensureRecordingOverlayVisible();
     },
-    [ensureRecordingOverlayVisible, onDialogVisibleChange],
+    [clearRecordingState, ensureRecordingOverlayVisible, onDialogVisibleChange],
   );
 
   const startPollingRecordingStatus = useCallback(() => {
@@ -286,8 +297,13 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
 
       const recordingStatus = await requestApi<RecordingStatusResponse>('/browser/record/status', { method: 'GET' });
       if (recordingStatus?.in_page_stopped) {
-        openSaveDialog(recordingStatus);
-        return;
+        const stoppedActions = Array.isArray(recordingStatus.actions) ? recordingStatus.actions : [];
+        if (stoppedActions.length === 0) {
+          await clearRecordingState();
+        } else {
+          openSaveDialog(recordingStatus);
+          return;
+        }
       }
       if (recordingStatus?.is_recording) {
         startPollingRecordingStatus();
@@ -302,13 +318,20 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
       });
 
       startPollingRecordingStatus();
-      window.alert('已开始录制。请在当前网页执行操作，并在页面浮窗点击“结束录制”。');
     } catch (error: any) {
       window.alert(error?.message || '启动录制失败，请稍后重试。');
     } finally {
       setScriptRecordLoading(false);
     }
-  }, [closeSidebarIfOpen, getActiveTabUrl, openSaveDialog, requestApi, scriptRecordLoading, startPollingRecordingStatus]);
+  }, [
+    clearRecordingState,
+    closeSidebarIfOpen,
+    getActiveTabUrl,
+    openSaveDialog,
+    requestApi,
+    scriptRecordLoading,
+    startPollingRecordingStatus,
+  ]);
 
   const handleDiscardRecording = useCallback(async () => {
     if (!recordingDraft) return;

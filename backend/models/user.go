@@ -47,9 +47,3 @@ type UpdatePasswordRequest struct {
 	OldPassword string `json:"old_password" binding:"required"`
 	NewPassword string `json:"new_password" binding:"required"`
 }
-
-// CreateApiKeyRequest 创建API密钥请求
-type CreateApiKeyRequest struct {
-	Name        string `json:"name" binding:"required"`
-	Description string `json:"description"`
-}

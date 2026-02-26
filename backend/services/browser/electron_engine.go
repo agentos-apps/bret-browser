@@ -97,9 +97,6 @@ func (e *ElectronEngine) Start(ctx context.Context) error {
 
 	e.manager.isRunning = true
 	e.manager.startTime = time.Now()
-	e.manager.browser = nil
-	e.manager.launcher = nil
-	e.manager.activePage = nil
 
 	// Electron 当前按单实例语义运行；保留 default 实例，保证旧接口兼容。
 	runtime := &BrowserInstanceRuntime{
@@ -134,9 +131,6 @@ func (e *ElectronEngine) Stop() error {
 	e.manager.isRunning = false
 	e.manager.startTime = time.Time{}
 	e.manager.currentInstanceID = ""
-	e.manager.activePage = nil
-	e.manager.browser = nil
-	e.manager.launcher = nil
 
 	for id, runtime := range e.manager.instances {
 		if runtime != nil && runtime.instance != nil {
@@ -528,6 +522,7 @@ func (e *ElectronEngine) StartInstance(ctx context.Context, instanceID string) e
 		if err != nil {
 			return fmt.Errorf("实例不存在: %w", err)
 		}
+		dbInstance.Type = "electron"
 		instance = dbInstance
 	} else {
 		instance = &models.BrowserInstance{ID: instanceID, Name: instanceID, Type: "electron"}

@@ -61,16 +61,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 			api.POST("/tools/register", toolRegistryHandler.RegisterTools)
 		}
 
-		// 提示词相关
-		prompts := api.Group("/prompts")
-		{
-			prompts.GET("", handler.ListPrompts)
-			prompts.GET("/:id", handler.GetPrompt)
-			prompts.POST("", handler.CreatePrompt)
-			prompts.PUT("/:id", handler.UpdatePrompt)
-			prompts.DELETE("/:id", handler.DeletePrompt)
-		}
-
 		// 浏览器相关
 		browserAPI := api.Group("/browser")
 		{
@@ -101,16 +91,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 
 		// Cookie 管理
 		api.GET("/cookies/:id", handler.GetCookies)
-
-		// 浏览器配置管理
-		browserConfigs := api.Group("/browser-configs")
-		{
-			browserConfigs.GET("", handler.ListBrowserConfigs)
-			browserConfigs.GET("/:id", handler.GetBrowserConfig)
-			browserConfigs.POST("", handler.CreateBrowserConfig)
-			browserConfigs.PUT("/:id", handler.UpdateBrowserConfig)
-			browserConfigs.DELETE("/:id", handler.DeleteBrowserConfig)
-		}
 
 		// 脚本相关
 		scripts := api.Group("/scripts")
@@ -213,68 +193,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 			users.POST("", handler.CreateUser)                 // 创建用户
 			users.PUT("/:id/password", handler.UpdatePassword) // 更新密码
 			users.DELETE("/:id", handler.DeleteUser)           // 删除用户
-		}
-
-		// ApiKey管理
-		apiKeys := api.Group("/api-keys")
-		{
-			apiKeys.GET("", handler.ListApiKeys)         // 列出所有API密钥
-			apiKeys.GET("/:id", handler.GetApiKey)       // 获取API密钥
-			apiKeys.POST("", handler.CreateApiKey)       // 创建API密钥
-			apiKeys.DELETE("/:id", handler.DeleteApiKey) // 删除API密钥
-		}
-
-		// Executor HTTP API（使用 JWT 或 ApiKey 认证，支持外部调用）
-		executorAPI := r.Group("/api/v1/executor")
-		executorAPI.Use(JWTOrApiKeyAuthenticationMiddleware(handler.config, handler.db))
-		{
-			// 帮助和命令列表
-			executorAPI.GET("/help", handler.ExecutorHelp)                // 获取所有可用命令和使用说明
-			executorAPI.GET("/export/skill", handler.ExportExecutorSkill) // 导出 SKILL.md 文件
-
-			// 页面导航和操作
-			executorAPI.POST("/navigate", handler.ExecutorNavigate)               // 导航到 URL
-			executorAPI.POST("/click", handler.ExecutorClick)                     // 点击元素
-			executorAPI.POST("/type", handler.ExecutorType)                       // 输入文本
-			executorAPI.POST("/select", handler.ExecutorSelect)                   // 选择下拉框
-			executorAPI.POST("/hover", handler.ExecutorHover)                     // 鼠标悬停
-			executorAPI.POST("/wait", handler.ExecutorWaitFor)                    // 等待元素
-			executorAPI.POST("/scroll-to-bottom", handler.ExecutorScrollToBottom) // 滚动到底部
-			executorAPI.POST("/go-back", handler.ExecutorGoBack)                  // 后退
-			executorAPI.POST("/go-forward", handler.ExecutorGoForward)            // 前进
-			executorAPI.POST("/reload", handler.ExecutorReload)                   // 刷新页面
-			executorAPI.POST("/press-key", handler.ExecutorPressKey)              // 按键
-			executorAPI.POST("/resize", handler.ExecutorResize)                   // 调整窗口大小
-
-			// 数据提取和获取
-			executorAPI.POST("/get-text", handler.ExecutorGetText)           // 获取元素文本
-			executorAPI.POST("/get-value", handler.ExecutorGetValue)         // 获取元素值
-			executorAPI.POST("/extract", handler.ExecutorExtract)            // 提取数据
-			executorAPI.GET("/page-info", handler.ExecutorGetPageInfo)       // 获取页面信息
-			executorAPI.GET("/page-content", handler.ExecutorGetPageContent) // 获取页面内容
-			executorAPI.GET("/page-text", handler.ExecutorGetPageText)       // 获取页面文本
-
-			// 可访问性快照和元素查找
-			executorAPI.GET("/snapshot", handler.ExecutorGetAccessibilitySnapshot)       // 获取可访问性快照
-			executorAPI.GET("/clickable-elements", handler.ExecutorGetClickableElements) // 获取可点击元素
-			executorAPI.GET("/input-elements", handler.ExecutorGetInputElements)         // 获取输入元素
-
-			// 高级功能
-			executorAPI.POST("/screenshot", handler.ExecutorScreenshot) // 截图
-			executorAPI.POST("/evaluate", handler.ExecutorEvaluate)     // 执行 JavaScript
-			executorAPI.POST("/batch", handler.ExecutorBatch)           // 批量执行操作
-
-			// 标签页管理和表单填写
-			executorAPI.POST("/tabs", handler.ExecutorTabs)          // 标签页管理（list, new, switch, close）
-			executorAPI.POST("/fill-form", handler.ExecutorFillForm) // 批量填写表单
-
-			// 调试和监控
-			executorAPI.GET("/console-messages", handler.ExecutorConsoleMessages) // 获取控制台消息
-			executorAPI.GET("/network-requests", handler.ExecutorNetworkRequests) // 获取网络请求
-			executorAPI.POST("/handle-dialog", handler.ExecutorHandleDialog)      // 处理JavaScript对话框
-			executorAPI.POST("/file-upload", handler.ExecutorFileUpload)          // 文件上传
-			executorAPI.POST("/drag", handler.ExecutorDrag)                       // 拖拽元素
-			executorAPI.POST("/close-page", handler.ExecutorClosePage)            // 关闭当前页面
 		}
 
 		// Agent 聊天相关

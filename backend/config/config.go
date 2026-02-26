@@ -39,49 +39,24 @@ type LLMConfig struct {
 }
 
 type BrowserConfig struct {
-	BinPath                    string `json:"bin_path" toml:"bin_path"`
-	UserDataDir                string `json:"user_data_dir" toml:"user_data_dir"`
-	ControlURL                 string `json:"control_url,omitempty" toml:"control_url,omitempty"` // 远程 Chrome DevTools URL，例如：ws://192.168.1.100:9222 或 http://192.168.1.100:9222
-	ElectronToolTimeoutMS      int    `json:"electron_tool_timeout_ms,omitempty" toml:"electron_tool_timeout_ms,omitempty"`
-	ElectronRetry              int    `json:"electron_retry,omitempty" toml:"electron_retry,omitempty"`
-	LocatorRetryMax            int    `json:"locator_retry_max,omitempty" toml:"locator_retry_max,omitempty"`
-	LocatorSnapshotRetry       int    `json:"locator_snapshot_retry,omitempty" toml:"locator_snapshot_retry,omitempty"`
-	LocatorEnableXPathFallback *bool  `json:"locator_enable_xpath_fallback,omitempty" toml:"locator_enable_xpath_fallback,omitempty"`
+	ElectronToolTimeoutMS      int   `json:"electron_tool_timeout_ms,omitempty" toml:"electron_tool_timeout_ms,omitempty"`
+	ElectronRetry              int   `json:"electron_retry,omitempty" toml:"electron_retry,omitempty"`
+	LocatorRetryMax            int   `json:"locator_retry_max,omitempty" toml:"locator_retry_max,omitempty"`
+	LocatorSnapshotRetry       int   `json:"locator_snapshot_retry,omitempty" toml:"locator_snapshot_retry,omitempty"`
+	LocatorEnableXPathFallback *bool `json:"locator_enable_xpath_fallback,omitempty" toml:"locator_enable_xpath_fallback,omitempty"`
 }
 
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		browserCfg := &BrowserConfig{}
-		// 根据系统设置默认的 binpath
-		chromeBinPath := ""
-		if envPath := os.Getenv("CHROME_BIN_PATH"); envPath != "" {
-			chromeBinPath = envPath
-		} else {
-			// 常见的 Chrome/Chromium 安装路径
-			commonPaths := []string{
-				"/usr/bin/google-chrome",
-				"/usr/bin/chromium-browser",
-				"/usr/bin/chromium",
-				"/usr/bin/google-chrome-stable",
-				"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-				"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-				"C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-			}
-			for _, p := range commonPaths {
-				if _, err := os.Stat(p); err == nil {
-					chromeBinPath = p
-					break
-				}
-			}
-		}
-		browserCfg.BinPath = chromeBinPath
-		browserCfg.UserDataDir = "./chrome_user_data"
-		browserCfg.ElectronToolTimeoutMS = 30000
-		browserCfg.ElectronRetry = 1
-		browserCfg.LocatorRetryMax = 2
-		browserCfg.LocatorSnapshotRetry = 1
+		readErr := err
 		enableXPathFallback := true
+		browserCfg := &BrowserConfig{
+			ElectronToolTimeoutMS: 30000,
+			ElectronRetry:         1,
+			LocatorRetryMax:       2,
+			LocatorSnapshotRetry:  1,
+		}
 		browserCfg.LocatorEnableXPathFallback = &enableXPathFallback
 		// 如果本地不存在 data 和 log 目录，则创建
 		_, err := os.Stat("./data")
@@ -115,7 +90,7 @@ func Load(path string) (*Config, error) {
 			},
 		}
 		// 如果错误是文件不存在，则将defConfig写到本地的path位置
-		if os.IsNotExist(err) {
+		if os.IsNotExist(readErr) {
 			cfgData, err := toml.Marshal(defConfig)
 			if err == nil {
 				os.WriteFile(path, cfgData, 0o644)

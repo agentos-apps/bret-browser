@@ -11,7 +11,6 @@ import (
 	"time"
 
 	btools "litevar/bret-browser/backend/bridge"
-	"litevar/bret-browser/backend/executor"
 	browsermcp "litevar/bret-browser/backend/mcp"
 	"litevar/bret-browser/backend/models"
 	"litevar/bret-browser/backend/pkg/logger"
@@ -366,6 +365,9 @@ type AgentManager struct {
 // NewAgentManager 创建 Agent 管理器
 
 func NewAgentManager(db *storage.BoltDB, mcpServer browsermcp.IMCPServer, callbackRegistry *btools.CallbackRegistry) (*AgentManager, error) {
+	if callbackRegistry == nil {
+		return nil, fmt.Errorf("callback registry is required")
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -420,16 +422,7 @@ func (am *AgentManager) initMCPTools() error {
 	if am.mcpServer == nil {
 		return fmt.Errorf("MCP server is not initialized")
 	}
-	if am.callbackRegistry == nil {
-		// 初始化 Executor 工具配置（作为预设工具）
-		if err := am.initExecutorToolConfigs(); err != nil {
-			logger.Warn(am.ctx, "Failed to initialize executor tool configs: %v", err)
-		}
-		// 初始化 Executor 工具到 MCP
-		if err := am.initExecutorTools(); err != nil {
-			logger.Warn(am.ctx, "Failed to initialize executor tools: %v", err)
-		}
-	}
+
 	// 获取所有工具配置
 	toolConfigs, err := am.db.ListToolConfigs()
 
@@ -455,11 +448,7 @@ func (am *AgentManager) initMCPTools() error {
 		return fmt.Errorf("failed to list scripts: %w", err)
 	}
 
-	// 获取 BretBrowserTools 实例 (如果已初始化)
-	var bridgeTools *btools.BretBrowserTools
-	if am.callbackRegistry != nil {
-		bridgeTools = btools.NewBretBrowserTools(am.callbackRegistry)
-	}
+	bridgeTools := btools.NewBretBrowserTools(am.callbackRegistry)
 
 	count := 0
 	for _, script := range scripts {
@@ -473,21 +462,12 @@ func (am *AgentManager) initMCPTools() error {
 		}
 
 		var tool interfaces.Tool
-		if bridgeTools != nil {
-			tool = &BridgeScriptTool{
-				name:        script.MCPCommandName,
-				description: script.MCPCommandDescription,
-				inputSchema: script.MCPInputSchema,
-				script:      script,
-				bridge:      bridgeTools,
-			}
-		} else {
-			tool = &MCPTool{
-				name:        script.MCPCommandName,
-				description: script.MCPCommandDescription,
-				inputSchema: script.MCPInputSchema,
-				mcpServer:   am.mcpServer,
-			}
+		tool = &BridgeScriptTool{
+			name:        script.MCPCommandName,
+			description: script.MCPCommandDescription,
+			inputSchema: script.MCPInputSchema,
+			script:      script,
+			bridge:      bridgeTools,
 		}
 
 		// 包装工具以添加 instructions 参数和捕获执行结果
@@ -504,7 +484,7 @@ func (am *AgentManager) initMCPTools() error {
 // initBretBrowserTools 初始化 Electron 回调工具
 func (am *AgentManager) initBretBrowserTools() error {
 	if am.callbackRegistry == nil {
-		return nil
+		return fmt.Errorf("callback registry is required")
 	}
 
 	bridgeTools := btools.NewBretBrowserTools(am.callbackRegistry)
@@ -514,122 +494,6 @@ func (am *AgentManager) initBretBrowserTools() error {
 // initPresetTools 初始化预设工具
 func (am *AgentManager) initPresetTools() error {
 	return localtools.InitPresetTools(am.ctx, am.toolReg, am.db)
-}
-
-// initExecutorTools 初始化 Executor 工具
-// initExecutorToolConfigs 初始化 Executor 工具配置（作为预设工具）
-func (am *AgentManager) initExecutorToolConfigs() error {
-	// 获取 Executor 工具元数据
-	executorTools := executor.GetExecutorToolsMetadata()
-
-	count := 0
-	for _, meta := range executorTools {
-		// 检查是否已存在配置
-		existingConfig, err := am.db.GetToolConfig(meta.Name)
-		if err == nil && existingConfig != nil {
-			// 配置已存在，跳过
-			continue
-		}
-
-		// 创建新的工具配置
-		config := &models.ToolConfig{
-			ID:          meta.Name,
-			Name:        meta.Name,
-			Type:        models.ToolTypePreset, // 标记为预设工具
-			Description: meta.Description,
-			Enabled:     true, // 默认启用
-			Parameters:  make(map[string]interface{}),
-		}
-
-		// 添加分类信息到参数中
-		if meta.Category != "" {
-			config.Parameters["category"] = meta.Category
-		}
-
-		// 保存到数据库
-		if err := am.db.SaveToolConfig(config); err != nil {
-			logger.Warn(am.ctx, "Failed to save executor tool config %s: %v", meta.Name, err)
-			continue
-		}
-
-		count++
-	}
-
-	return nil
-}
-
-func (am *AgentManager) initExecutorTools() error {
-	// 获取 Executor 工具元数据
-	executorTools := executor.GetExecutorToolsMetadata()
-
-	// 获取所有工具配置
-	toolConfigs, err := am.db.ListToolConfigs()
-	if err != nil {
-		logger.Warn(am.ctx, "Failed to list tool configs for executor tools: %v", err)
-		toolConfigs = []*models.ToolConfig{}
-	}
-
-	// 构建配置映射
-	configMap := make(map[string]*models.ToolConfig)
-	for _, cfg := range toolConfigs {
-		if cfg.Type == models.ToolTypePreset {
-			configMap[cfg.ID] = cfg
-		}
-	}
-
-	count := 0
-	for _, meta := range executorTools {
-		// 检查工具是否被启用
-		if config, ok := configMap[meta.Name]; ok && !config.Enabled {
-			continue
-		}
-
-		// 为每个 Executor 工具创建 MCPTool 包装器
-		tool := &MCPTool{
-			name:        meta.Name,
-			description: meta.Description,
-			inputSchema: buildInputSchemaFromMetadata(meta),
-			mcpServer:   am.mcpServer,
-		}
-
-		// 包装工具以添加 instructions 参数和捕获执行结果
-		wrappedTool := localtools.WrapTool(tool)
-
-		// 注册到工具注册表
-		am.toolReg.Register(wrappedTool)
-		count++
-	}
-
-	return nil
-}
-
-// buildInputSchemaFromMetadata 从工具元数据构建输入 schema
-func buildInputSchemaFromMetadata(meta executor.ToolMetadata) map[string]interface{} {
-	properties := make(map[string]interface{})
-	required := []string{}
-
-	for _, param := range meta.Parameters {
-		prop := map[string]interface{}{
-			"type":        param.Type,
-			"description": param.Description,
-		}
-		properties[param.Name] = prop
-
-		if param.Required {
-			required = append(required, param.Name)
-		}
-	}
-
-	schema := map[string]interface{}{
-		"type":       "object",
-		"properties": properties,
-	}
-
-	if len(required) > 0 {
-		schema["required"] = required
-	}
-
-	return schema
 }
 
 // startMCPWatcher 启动 MCP 命令监听器
