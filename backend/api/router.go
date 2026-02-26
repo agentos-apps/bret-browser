@@ -155,9 +155,8 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 		// MCP 服务相关（管理接口）
 		mcp := api.Group("/mcp")
 		{
-			mcp.GET("/status", handler.GetMCPStatus)             // 获取 MCP 服务状态
-			mcp.GET("/commands", handler.ListMCPCommands)        // 列出所有 MCP 命令
-			mcp.GET("/commands_all", handler.ListMCPCommandsAll) // 列出所有 MCP 命令
+			mcp.GET("/status", handler.GetMCPStatus)      // 获取 MCP 服务状态
+			mcp.GET("/commands", handler.ListMCPCommands) // 列出所有 MCP 命令
 		}
 
 		// MCP SSE端点（使用ApiKey认证，供外部MCP客户端调用）
@@ -257,7 +256,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 
 			// 可访问性快照和元素查找
 			executorAPI.GET("/snapshot", handler.ExecutorGetAccessibilitySnapshot)       // 获取可访问性快照
-			executorAPI.GET("/semantic-tree", handler.ExecutorGetAccessibilitySnapshot)  // 兼容旧路由
 			executorAPI.GET("/clickable-elements", handler.ExecutorGetClickableElements) // 获取可点击元素
 			executorAPI.GET("/input-elements", handler.ExecutorGetInputElements)         // 获取输入元素
 

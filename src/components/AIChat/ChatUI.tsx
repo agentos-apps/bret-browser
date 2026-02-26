@@ -503,6 +503,8 @@ export const ChatUI: React.FC = () => {
     setExecutingToolsCount(count);
   }, [messages]);
 
+  console.log('messages', messages);
+
   return (
     <div className="lk-chatkit-root">
       {/* Header */}

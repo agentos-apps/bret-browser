@@ -15,6 +15,7 @@ export class BackendBridge {
   private token = crypto.randomUUID()
   private queue: Promise<void> = Promise.resolve()
   private isRegistered = false
+  private authToken: string | null = null
 
   constructor(executor: AgentExecutor, options?: BackendBridgeOptions) {
     this.executor = executor
@@ -24,6 +25,9 @@ export class BackendBridge {
   async ensureRegistered(authToken?: string | null): Promise<void> {
     if (!this.localServer) {
       await this.startLocalServer()
+    }
+    if (authToken != null) {
+      this.authToken = authToken
     }
     this.isRegistered = await this.registerWithBackend(authToken)
   }
@@ -35,12 +39,30 @@ export class BackendBridge {
 
   async stop(): Promise<void> {
     this.isRegistered = false
+    await this.stopRecordingOnBackend()
     if (!this.localServer) return
     const server = this.localServer
     this.localServer = null
+    this.authToken = null
     await new Promise<void>((resolve) => {
       server.close(() => resolve())
     })
+  }
+
+  private async stopRecordingOnBackend(): Promise<void> {
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+      if (this.authToken) {
+        headers.Authorization = `Bearer ${this.authToken}`
+      }
+      await fetch(`${this.backendURL}/api/v1/browser/record/stop`, {
+        method: 'POST',
+        headers,
+        signal: AbortSignal.timeout(3000),
+      })
+    } catch {
+      // 关闭时后端可能已不可达，忽略错误
+    }
   }
 
   private enqueue<T>(fn: () => Promise<T>): Promise<T> {

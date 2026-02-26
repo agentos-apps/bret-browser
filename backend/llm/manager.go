@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"litevar/bret-browser/backend/config"
 	"litevar/bret-browser/backend/models"
@@ -18,6 +19,8 @@ type Manager struct {
 	mu         sync.RWMutex
 }
 
+const systemLLMConfigID = "system-default-llm"
+
 // NewManager 创建 LLM 管理器
 func NewManager(db *storage.BoltDB) *Manager {
 	return &Manager{
@@ -28,35 +31,54 @@ func NewManager(db *storage.BoltDB) *Manager {
 
 // LoadFromConfig 从配置文件加载 LLM 配置
 func (m *Manager) LoadFromConfig(cfg *config.Config) error {
-	// 如果配置文件中有 LLM 配置,迁移到数据库
-	if len(cfg.LLMs) > 0 {
-		for _, llmCfg := range cfg.LLMs {
-			// 检查数据库中是否已存在
-			configs, _ := m.db.ListLLMConfigs()
-			exists := false
-			for _, dbCfg := range configs {
-				if dbCfg.Name == llmCfg.Name {
-					exists = true
-					break
-				}
-			}
+	// 配置文件中的 llm 仅用于系统内置 LLM（最多一个）
+	if cfg != nil && cfg.LLM != nil && cfg.LLM.Provider != "" && cfg.LLM.Model != "" {
+		systemName := cfg.LLM.Name
+		if systemName == "" {
+			systemName = "system-default"
+		}
 
-			if !exists {
-				// 迁移到数据库
-				model := &models.LLMConfigModel{
-					ID:        llmCfg.Name, // 使用 name 作为 ID
-					UserID:    "local-user",
-					Name:      llmCfg.Name,
-					Provider:  llmCfg.Provider,
-					APIKey:    llmCfg.APIKey,
-					Model:     llmCfg.Model,
-					BaseURL:   llmCfg.BaseURL,
-					IsDefault: llmCfg.Name == "default",
-					IsActive:  true,
+		existing, err := m.db.GetLLMConfig(systemLLMConfigID)
+		if err == nil && existing != nil {
+			existing.UserID = models.SystemLLMUserID
+			existing.Name = systemName
+			existing.Provider = cfg.LLM.Provider
+			existing.APIKey = cfg.LLM.APIKey
+			existing.Model = cfg.LLM.Model
+			existing.BaseURL = cfg.LLM.BaseURL
+			existing.IsDefault = true
+			existing.IsActive = true
+			existing.UpdatedAt = time.Now()
+			if err := m.db.UpdateLLMConfig(existing); err != nil {
+				return fmt.Errorf("failed to update system LLM config: %w", err)
+			}
+		} else {
+			model := &models.LLMConfigModel{
+				ID:        systemLLMConfigID,
+				UserID:    models.SystemLLMUserID,
+				Name:      systemName,
+				Provider:  cfg.LLM.Provider,
+				APIKey:    cfg.LLM.APIKey,
+				Model:     cfg.LLM.Model,
+				BaseURL:   cfg.LLM.BaseURL,
+				IsDefault: true,
+				IsActive:  true,
+				CreatedAt: time.Now(),
+				UpdatedAt: time.Now(),
+			}
+			if err := m.db.SaveLLMConfig(model); err != nil {
+				return fmt.Errorf("failed to create system LLM config: %w", err)
+			}
+		}
+
+		// 清理多余的系统 LLM，保证系统配置始终只有一条
+		systemConfigs, listErr := m.db.ListLLMConfigsForUser(models.SystemLLMUserID)
+		if listErr == nil {
+			for _, item := range systemConfigs {
+				if item.ID == systemLLMConfigID {
+					continue
 				}
-				if err := m.db.SaveLLMConfig(model); err != nil {
-					return fmt.Errorf("failed to migrate LLM config %s: %w", llmCfg.Name, err)
-				}
+				_ = m.db.DeleteLLMConfig(item.ID)
 			}
 		}
 	}
@@ -139,14 +161,10 @@ func (m *Manager) GetDefault() (*Extractor, error) {
 	}
 	m.mu.RUnlock()
 
-	configs, err := m.db.ListLLMConfigs()
-	if err == nil {
-		for _, cfg := range configs {
-			if cfg.IsDefault && cfg.IsActive {
-				if extractor, ok := extractors[cfg.Name]; ok {
-					return extractor, nil
-				}
-			}
+	systemCfg, err := m.db.GetSystemLLMConfig()
+	if err == nil && systemCfg != nil && systemCfg.IsActive {
+		if extractor, ok := extractors[systemCfg.Name]; ok {
+			return extractor, nil
 		}
 	}
 
@@ -204,6 +222,8 @@ func (m *Manager) Add(cfg *models.LLMConfigModel) error {
 
 // Update 更新 LLM 配置
 func (m *Manager) Update(cfg *models.LLMConfigModel) error {
+	existing, _ := m.db.GetLLMConfig(cfg.ID)
+
 	// 如果设置为默认,清除其他配置的默认状态
 	if cfg.IsDefault {
 		var err error
@@ -228,6 +248,9 @@ func (m *Manager) Update(cfg *models.LLMConfigModel) error {
 
 	// 删除旧的 extractor
 	delete(m.extractors, cfg.Name)
+	if existing != nil && existing.Name != cfg.Name {
+		delete(m.extractors, existing.Name)
+	}
 
 	// 如果启用,重新加载
 	if cfg.IsActive {

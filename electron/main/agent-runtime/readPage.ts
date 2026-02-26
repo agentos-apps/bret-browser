@@ -482,7 +482,7 @@ async function buildAccessibilityElements(
         // ignore
       }
 
-      const hidden = Boolean(getAxProperty(node, 'hidden')) || node.ignored === true
+      const hidden = Boolean(getAxProperty(node, 'hidden')) || Boolean(node.ignored)
       const disabled = Boolean(getAxProperty(node, 'disabled'))
       const visible = !hidden && bbox.width > 1 && bbox.height > 1
       const enabled = !disabled

@@ -15,9 +15,17 @@ type CallbackRegistry struct {
 	ready    bool
 }
 
+var defaultCallbackRegistry = NewCallbackRegistry()
+
 // NewCallbackRegistry creates an empty registry.
 func NewCallbackRegistry() *CallbackRegistry {
 	return &CallbackRegistry{}
+}
+
+// DefaultCallbackRegistry 返回全局共享回调注册表。
+// 用于让后端不同模块（Agent、BrowserEngine、ToolRegistryHandler）共享同一回调槽。
+func DefaultCallbackRegistry() *CallbackRegistry {
+	return defaultCallbackRegistry
 }
 
 // Register stores callback info in the single slot.

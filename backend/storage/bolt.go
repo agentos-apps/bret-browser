@@ -439,6 +439,67 @@ func (b *BoltDB) ListLLMConfigsForUser(userID string) ([]*models.LLMConfigModel,
 	return filtered, nil
 }
 
+// GetDefaultLLMConfigForUser 获取用户默认且启用的 LLM 配置
+func (b *BoltDB) GetDefaultLLMConfigForUser(userID string) (*models.LLMConfigModel, error) {
+	configs, err := b.ListLLMConfigsForUser(userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, cfg := range configs {
+		if cfg.IsDefault && cfg.IsActive {
+			return cfg, nil
+		}
+	}
+	return nil, fmt.Errorf("default LLM config not found")
+}
+
+// GetSystemLLMConfig 获取系统内置 LLM 配置（默认优先）
+func (b *BoltDB) GetSystemLLMConfig() (*models.LLMConfigModel, error) {
+	configs, err := b.ListLLMConfigsForUser(models.SystemLLMUserID)
+	if err != nil {
+		return nil, err
+	}
+
+	var firstActive *models.LLMConfigModel
+	for _, cfg := range configs {
+		if !cfg.IsActive {
+			continue
+		}
+		if firstActive == nil {
+			firstActive = cfg
+		}
+		if cfg.IsDefault {
+			return cfg, nil
+		}
+	}
+
+	if firstActive != nil {
+		return firstActive, nil
+	}
+	return nil, fmt.Errorf("system LLM config not found")
+}
+
+// GetEffectiveLLMConfigForUser 获取用户实际生效的 LLM（用户默认优先，否则系统）
+func (b *BoltDB) GetEffectiveLLMConfigForUser(userID string) (*models.LLMConfigModel, error) {
+	userDefault, err := b.GetDefaultLLMConfigForUser(userID)
+	if err == nil && userDefault != nil {
+		return userDefault, nil
+	}
+	return b.GetSystemLLMConfig()
+}
+
+// GetLLMConfigForUserOrSystem 按用户或系统获取 LLM 配置
+func (b *BoltDB) GetLLMConfigForUserOrSystem(userID, id string) (*models.LLMConfigModel, error) {
+	cfg, err := b.GetLLMConfig(id)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.UserID == userID || cfg.UserID == models.SystemLLMUserID {
+		return cfg, nil
+	}
+	return nil, fmt.Errorf("LLM config not found")
+}
+
 // DeleteLLMConfigForUser 按用户删除 LLM 配置
 func (b *BoltDB) DeleteLLMConfigForUser(userID, id string) error {
 	if _, err := b.GetLLMConfigForUser(userID, id); err != nil {

@@ -10,7 +10,7 @@ if (window.__browserwingRecorder__) {
 	window.__extractType__ = 'text'; // 数据抓取类型: 'text', 'html', 'attribute'
 	window.__menuTrigger__ = null; // 菜单触发方式: 'button' 或 'contextmenu'
 	window.__aiExtractMode__ = false; // AI提取模式标志
-	window.__aiFormFillMode__ = false; // AI填充表单模式标志
+	window.__aiFormFillMode__ = false; // AI填充表单模式标
 	window.__recorderUI__ = null; // 录制器 UI 元素
 	window.__highlightElement__ = null; // 高亮元素
 	window.__highlightLabel__ = null; // 高亮标签元素
@@ -31,48 +31,44 @@ if (window.__browserwingRecorder__) {
 		// 创建主容器
 		var panel = document.createElement('div');
 		panel.id = '__browserwing_recorder_panel__';
-	panel.style.cssText = 'position:fixed;top:20px;right:20px;z-index:999999;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","SF Pro Display",Helvetica,Arial,sans-serif;width:360px;background:linear-gradient(135deg, #ffffff 0%, #fafbfc 100%);border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04);border:1px solid rgba(0,0,0,0.06);overflow:hidden;backdrop-filter:blur(10px);';	// 创建头部区域（可拖动）
-	var header = document.createElement('div');
-	header.style.cssText = 'padding:18px 20px 16px;background:transparent;cursor:move;user-select:none;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(0,0,0,0.05);';		var headerLeft = document.createElement('div');
+		panel.style.cssText = 'position:fixed;top:24px;right:24px;z-index:2147483647;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;width:340px;background:#ffffff;border-radius:12px;box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);border:1px solid #e5e7eb;overflow:hidden;backdrop-filter:blur(10px);';	
+		// 创建头部区域（可拖动）
+		var header = document.createElement('div');
+		header.style.cssText = 'padding:14px 18px;background:#f9fafb;cursor:move;user-select:none;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #f3f4f6;';		var headerLeft = document.createElement('div');
 		headerLeft.style.cssText = 'display:flex;align-items:center;gap:10px;';
 		
-	var statusDot = document.createElement('div');
-	statusDot.id = '__browserwing_status_dot__';
-	statusDot.style.cssText = 'width:10px;height:10px;border-radius:50%;background:#ef4444;animation:pulse 2s cubic-bezier(0.4,0,0.6,1) infinite;box-shadow:0 0 8px rgba(239,68,68,0.4);';		var statusText = document.createElement('div');
+		var statusDot = document.createElement('div');
+		statusDot.id = '__browserwing_status_dot__';
+		statusDot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#ef4444;animation:pulse 2s cubic-bezier(0.4,0,0.6,1) infinite;box-shadow:0 0 6px rgba(239,68,68,0.3);';		var statusText = document.createElement('div');
 		statusText.id = '__browserwing_status_text__';
-		statusText.style.cssText = 'color:#0f172a;font-size:15px;font-weight:600;letter-spacing:-0.01em;';
+		statusText.style.cssText = 'color:#1f2937;font-size:14px;font-weight:600;';
 		statusText.textContent = '{{RECORDING_STATUS}}';
-		
 		headerLeft.appendChild(statusDot);
 		headerLeft.appendChild(statusText);
 		
 		var actionCount = document.createElement('div');
 		actionCount.id = '__browserwing_action_count__';
-		actionCount.style.cssText = 'color:#64748b;font-size:13px;font-weight:600;letter-spacing:-0.01em;background:rgba(100,116,139,0.08);padding:4px 10px;border-radius:8px;';
-			header.appendChild(actionCount);
+		actionCount.style.cssText = 'color:#6b7280;font-size:12px;font-weight:600;background:#f3f4f6;padding:3px 8px;border-radius:6px;';
+		header.appendChild(actionCount);
 			
 		// 创建按钮区域
 		var buttonArea = document.createElement('div');
-		buttonArea.style.cssText = 'padding:16px 20px;display:flex;gap:10px;border-bottom:1px solid rgba(0,0,0,0.05);background:transparent;';
+		buttonArea.style.cssText = 'padding:16px;display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid #f3f4f6;background:#ffffff;';
 		
 		var extractBtn = document.createElement('button');
 		extractBtn.id = '__browserwing_extract_btn__';
-		extractBtn.style.cssText = 'flex:1;padding:8px 14px;background:white;color:#334155;border:1.5px solid rgba(0,0,0,0.12);border-radius:10px;cursor:pointer;font-size:13px;font-weight:600;letter-spacing:-0.01em;transition:all 0.25s cubic-bezier(0.4,0,0.2,1);box-shadow:0 1px 3px rgba(0,0,0,0.04);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+		extractBtn.style.cssText = 'flex:1;min-width:90px;padding:7px 12px;background:#ffffff;color:#374151;border:1px solid #e5e7eb;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.2s ease;white-space:nowrap;';
 		extractBtn.textContent = '{{DATA_EXTRACT}}';
 		extractBtn.onmouseover = function() {
 			if (!window.__extractMode__) {
-				this.style.background = '#f8fafc';
-				this.style.borderColor = 'rgba(0,0,0,0.18)';
-				this.style.transform = 'translateY(-1px)';
-				this.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)';
+				this.style.background = '#f9fafb';
+				this.style.borderColor = '#d1d5db';
 			}
 		};
 		extractBtn.onmouseout = function() {
 			if (!window.__extractMode__) {
-				this.style.background = 'white';
-				this.style.borderColor = 'rgba(0,0,0,0.12)';
-				this.style.transform = 'translateY(0)';
-				this.style.boxShadow = '0 1px 3px rgba(0,0,0,0.04)';
+				this.style.background = '#ffffff';
+				this.style.borderColor = '#e5e7eb';
 			}
 		};
 		extractBtn.onclick = function(e) {
@@ -96,17 +92,15 @@ if (window.__browserwingRecorder__) {
 		
 		var aiExtractBtn = document.createElement('button');
 		aiExtractBtn.id = '__browserwing_ai_extract_btn__';
-		aiExtractBtn.style.cssText = 'flex:1;padding:8px 14px;background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);color:white;border:1.5px solid rgba(0,0,0,0.1);border-radius:10px;cursor:pointer;font-size:13px;font-weight:600;letter-spacing:-0.01em;transition:all 0.25s cubic-bezier(0.4,0,0.2,1);box-shadow:0 2px 8px rgba(15,23,42,0.2), 0 1px 3px rgba(0,0,0,0.1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+		aiExtractBtn.style.cssText = 'flex:1;min-width:90px;padding:7px 12px;background:#111827;color:#ffffff;border:1px solid #111827;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.2s ease;white-space:nowrap;';
 		aiExtractBtn.textContent = '{{AI_EXTRACT}}';
 		aiExtractBtn.onmouseover = function() {
-			this.style.background = 'linear-gradient(135deg,#0f172a 0%,#020617 100%)';
+			this.style.opacity = '0.9';
 			this.style.transform = 'translateY(-1px)';
-			this.style.boxShadow = '0 4px 12px rgba(15,23,42,0.3), 0 2px 4px rgba(0,0,0,0.15)';
 		};
 		aiExtractBtn.onmouseout = function() {
-			this.style.background = 'linear-gradient(135deg,#1e293b 0%,#0f172a 100%)';
+			this.style.opacity = '1';
 			this.style.transform = 'translateY(0)';
-			this.style.boxShadow = '0 2px 8px rgba(15,23,42,0.2), 0 1px 3px rgba(0,0,0,0.1)';
 		};
 		aiExtractBtn.onclick = function() {
 			if (!panel.__isDragging) {
@@ -116,17 +110,15 @@ if (window.__browserwingRecorder__) {
 		
 		var aiFormFillBtn = document.createElement('button');
 		aiFormFillBtn.id = '__browserwing_ai_formfill_btn__';
-		aiFormFillBtn.style.cssText = 'flex:1;padding:8px 14px;background:linear-gradient(135deg,#64748b 0%,#475569 100%);color:white;border:1.5px solid rgba(0,0,0,0.1);border-radius:10px;cursor:pointer;font-size:13px;font-weight:600;letter-spacing:-0.01em;transition:all 0.25s cubic-bezier(0.4,0,0.2,1);box-shadow:0 2px 8px rgba(71,85,105,0.2), 0 1px 3px rgba(0,0,0,0.1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+		aiFormFillBtn.style.cssText = 'flex:1;min-width:90px;padding:7px 12px;background:#4b5563;color:#ffffff;border:1px solid #4b5563;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.2s ease;white-space:nowrap;';
 		aiFormFillBtn.textContent = '{{AI_FORMFILL}}';
 		aiFormFillBtn.onmouseover = function() {
-			this.style.background = 'linear-gradient(135deg,#475569 0%,#334155 100%)';
+			this.style.opacity = '0.9';
 			this.style.transform = 'translateY(-1px)';
-			this.style.boxShadow = '0 4px 12px rgba(71,85,105,0.3), 0 2px 4px rgba(0,0,0,0.15)';
 		};
 		aiFormFillBtn.onmouseout = function() {
-			this.style.background = 'linear-gradient(135deg,#64748b 0%,#475569 100%)';
+			this.style.opacity = '1';
 			this.style.transform = 'translateY(0)';
-			this.style.boxShadow = '0 2px 8px rgba(71,85,105,0.2), 0 1px 3px rgba(0,0,0,0.1)';
 		};
 		aiFormFillBtn.onclick = function() {
 			if (!panel.__isDragging) {
@@ -136,7 +128,8 @@ if (window.__browserwingRecorder__) {
 		
 		buttonArea.appendChild(extractBtn);
 		buttonArea.appendChild(aiExtractBtn);
-		buttonArea.appendChild(aiFormFillBtn);		// 创建动作列表区域
+		buttonArea.appendChild(aiFormFillBtn);
+		// 创建动作列表区域
 
 		var actionList = document.createElement('div');
 		actionList.id = '__browserwing_action_list__';
@@ -204,16 +197,27 @@ if (window.__browserwingRecorder__) {
 		stopRecordingArea.id = '__browserwing_stop_recording_area__';
 		stopRecordingArea.style.cssText = 'padding:16px 20px 20px;background:transparent;border-top:1px solid rgba(0,0,0,0.05);';
 		
-	var stopRecordingBtn = document.createElement('button');
-	stopRecordingBtn.id = '__browserwing_stop_recording_btn__';
-	stopRecordingBtn.style.cssText = 'width:100%;padding:14px 20px;background:linear-gradient(135deg,#ef4444 0%,#dc2626 100%);color:white;border:none;border-radius:12px;cursor:pointer;font-size:14px;font-weight:600;letter-spacing:-0.01em;transition:all 0.25s cubic-bezier(0.4,0,0.2,1);box-shadow:0 4px 12px rgba(239,68,68,0.25), 0 2px 4px rgba(0,0,0,0.1);';
-	stopRecordingBtn.textContent = '{{STOP_RECORDING}}';
-	stopRecordingBtn.onmouseover = function() {
-		this.style.background = 'linear-gradient(135deg,#dc2626 0%,#b91c1c 100%)'; this.style.transform = 'translateY(-2px)'; this.style.boxShadow = '0 6px 20px rgba(239,68,68,0.35), 0 4px 8px rgba(0,0,0,0.15)';
-	};
-	stopRecordingBtn.onmouseout = function() {
-		this.style.background = 'linear-gradient(135deg,#ef4444 0%,#dc2626 100%)'; this.style.transform = 'translateY(0)'; this.style.boxShadow = '0 4px 12px rgba(239,68,68,0.25), 0 2px 4px rgba(0,0,0,0.1)';
-	};
+		var stopRecordingBtn = document.createElement('button');
+		
+		stopRecordingBtn.id = '__browserwing_stop_recording_btn__';
+		
+		stopRecordingBtn.style.cssText = 'width:100%;padding:12px 20px;background:#ef4444;color:white;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;transition:all 0.2s ease;box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.2);';
+		
+		stopRecordingBtn.textContent = '{{STOP_RECORDING}}';
+		
+		stopRecordingBtn.onmouseover = function() {
+		
+			this.style.background = '#dc2626'; this.style.transform = 'translateY(-1px)'; this.style.boxShadow = '0 10px 15px -3px rgba(239, 68, 68, 0.3)';
+		
+		};
+		
+		stopRecordingBtn.onmouseout = function() {
+		
+			this.style.background = '#ef4444'; this.style.transform = 'translateY(0)'; this.style.boxShadow = '0 4px 6px -1px rgba(239, 68, 68, 0.2)';
+		
+		};
+		
+	
 	stopRecordingBtn.onclick = async function() {
 		// 使用轮询方式通知后端停止录制,而不是直接调用API
 		window.__stopRecordingRequest__ = {
@@ -232,7 +236,7 @@ if (window.__browserwingRecorder__) {
 		// 创建抓取类型选择菜单
 		var menu = document.createElement('div');
 		menu.id = '__browserwing_extract_menu__';
-		menu.style.cssText = 'display:none;position:fixed;background:white;border:1px solid rgba(0,0,0,0.08);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.04);z-index:1000000;padding:6px;min-width:180px;backdrop-filter:blur(10px);';
+		menu.style.cssText = 'display:none;position:fixed;background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);z-index:2147483647;padding:4px;min-width:180px;backdrop-filter:blur(10px);';
 		
 		var menuItems = [
 			{type: 'text', label: '{{EXTRACT_TEXT}}'},
@@ -243,10 +247,10 @@ if (window.__browserwingRecorder__) {
 		for (var i = 0; i < menuItems.length; i++) {
 			var item = document.createElement('div');
 			item.setAttribute('data-type', menuItems[i].type);
-			item.style.cssText = 'padding:10px 14px;cursor:pointer;font-size:13px;font-weight:600;border-radius:8px;color:#334155;letter-spacing:-0.01em;transition:all 0.2s cubic-bezier(0.4,0,0.2,1);';
+			item.style.cssText = 'padding:8px 12px;cursor:pointer;font-size:13px;font-weight:500;border-radius:6px;color:#374151;transition:all 0.15s ease;';
 			item.textContent = menuItems[i].label;
-			item.onmouseover = function() { this.style.background = '#f1f5f9'; this.style.color = '#0f172a'; };
-			item.onmouseout = function() { this.style.background = 'transparent'; this.style.color = '#334155'; };
+			item.onmouseover = function() { this.style.background = '#f3f4f6'; this.style.color = '#111827'; };
+			item.onmouseout = function() { this.style.background = 'transparent'; this.style.color = '#374151'; };
 			
 			// 统一的菜单项点击处理
 			item.onclick = function() {
@@ -322,14 +326,14 @@ if (window.__browserwingRecorder__) {
 		
 		var highlight = document.createElement('div');
 		highlight.id = '__browserwing_highlight__';
-		highlight.style.cssText = 'position:absolute;pointer-events:none;z-index:999998;border:2px solid #374151;border-radius:4px;box-shadow:0 0 0 2px rgba(55,65,81,0.1);transition:all 0.15s cubic-bezier(0.4,0,0.2,1);display:none;';
+		highlight.style.cssText = 'position:absolute;pointer-events:none;z-index:2147483646;border:2px solid #3b82f6;border-radius:4px;box-shadow:0 0 0 2px rgba(59,130,246,0.1);transition:all 0.1s ease;display:none;';
 		document.body.appendChild(highlight);
 		window.__highlightElement__ = highlight;
 		
 		// 创建信息标签
 		var infoLabel = document.createElement('div');
 		infoLabel.id = '__browserwing_highlight_label__';
-		infoLabel.style.cssText = 'position:absolute;pointer-events:none;z-index:999999;background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);color:white;padding:6px 12px;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,0.3);display:none;max-width:500px;line-height:1.4;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.1);';
+		infoLabel.style.cssText = 'position:absolute;pointer-events:none;z-index:2147483647;background:#111827;color:white;padding:5px 10px;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:600;box-shadow:0 10px 15px -3px rgba(0, 0, 0, 0.3);display:none;max-width:500px;line-height:1.4;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.1);';
 		document.body.appendChild(infoLabel);
 		window.__highlightLabel__ = infoLabel;
 	};
@@ -343,18 +347,21 @@ if (window.__browserwingRecorder__) {
 		var label = window.__highlightLabel__;
 		
 		highlight.style.display = 'block';
-		highlight.style.left = (rect.left + window.scrollX - 3) + 'px';
-		highlight.style.top = (rect.top + window.scrollY - 3) + 'px';
-		highlight.style.width = (rect.width + 6) + 'px';
-		highlight.style.height = (rect.height + 6) + 'px';
+		highlight.style.left = (rect.left + window.scrollX - 2) + 'px';
+		highlight.style.top = (rect.top + window.scrollY - 2) + 'px';
+		highlight.style.width = (rect.width + 4) + 'px';
+		highlight.style.height = (rect.height + 4) + 'px';
 		
 		// 抓取模式下使用不同颜色
 		if (window.__extractMode__) {
-			highlight.style.borderColor = '#82dee4ff';
-			highlight.style.boxShadow = '0 0 0 2px rgba(119, 192, 252, 0.39)';
+			highlight.style.borderColor = '#0ea5e9';
+			highlight.style.boxShadow = '0 0 0 2px rgba(14, 165, 233, 0.2)';
+		} else if (window.__aiExtractMode__ || window.__aiFormFillMode__) {
+			highlight.style.borderColor = '#8b5cf6';
+			highlight.style.boxShadow = '0 0 0 2px rgba(139, 92, 246, 0.2)';
 		} else {
-			highlight.style.borderColor = '#82dee4ff';
-			highlight.style.boxShadow = '0 0 0 2px rgba(119, 192, 252, 0.39)';
+			highlight.style.borderColor = '#3b82f6';
+			highlight.style.boxShadow = '0 0 0 2px rgba(59, 130, 246, 0.2)';
 		}
 		
 		// 更新信息标签
@@ -422,20 +429,20 @@ if (window.__browserwingRecorder__) {
 		
 		var loadingOverlay = document.createElement('div');
 		loadingOverlay.id = '__browserwing_loading_overlay__';
-		loadingOverlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,0.9);z-index:9999999;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);';
+		loadingOverlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,0.85);z-index:2147483647;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);';
 		
 		var loadingBox = document.createElement('div');
-		loadingBox.style.cssText = 'background:white;padding:32px 48px;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.12);text-align:center;max-width:400px;border:1px solid #e5e7eb;';
+		loadingBox.style.cssText = 'background:#ffffff;padding:28px 40px;border-radius:12px;box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);text-align:center;max-width:360px;border:1px solid #e5e7eb;';
 		
 		var spinner = document.createElement('div');
-		spinner.style.cssText = 'width:48px;height:48px;border:3px solid #f3f4f6;border-top-color:#1f2937;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 20px;';
+		spinner.style.cssText = 'width:32px;height:32px;border:3px solid #f3f4f6;border-top-color:#111827;border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto 16px;';
 		
 		var loadingText = document.createElement('div');
-		loadingText.style.cssText = 'color:#1f2937;font-size:16px;font-weight:600;margin-bottom:8px;';
+		loadingText.style.cssText = 'color:#111827;font-size:15px;font-weight:600;margin-bottom:6px;';
 		loadingText.textContent = message || '{{AI_GENERATING}}';
 		
 		var loadingTip = document.createElement('div');
-		loadingTip.style.cssText = 'color:#6b7280;font-size:13px;';
+		loadingTip.style.cssText = 'color:#6b7280;font-size:12px;';
 		loadingTip.textContent = '{{PLEASE_WAIT}}';
 		
 		loadingBox.appendChild(spinner);
@@ -494,24 +501,24 @@ if (window.__browserwingRecorder__) {
 		
 		var item = document.createElement('div');
 		item.setAttribute('data-action-index', index);
-		item.style.cssText = 'padding:12px 14px;margin:6px 0;background:white;border:1px solid rgba(0,0,0,0.08);border-radius:10px;font-size:12px;transition:all 0.25s cubic-bezier(0.4,0,0.2,1);box-shadow:0 1px 2px rgba(0,0,0,0.04);position:relative;';
+		item.style.cssText = 'padding:10px 14px;margin:8px 0;background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;font-size:12px;transition:all 0.2s ease;box-shadow:0 1px 2px rgba(0,0,0,0.05);position:relative;';
 		item.onmouseover = function() {
-			this.style.background = '#f9fafb';
 			this.style.borderColor = '#d1d5db';
+			this.style.boxShadow = '0 2px 4px rgba(0,0,0,0.05)';
 		};
 		item.onmouseout = function() {
-			this.style.background = 'white';
 			this.style.borderColor = '#e5e7eb';
+			this.style.boxShadow = '0 1px 2px rgba(0,0,0,0.05)';
 		};
 		
 		var header = document.createElement('div');
-		header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;';
+		header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;';
 		
 		var leftSection = document.createElement('div');
 		leftSection.style.cssText = 'display:flex;align-items:center;gap:8px;flex:1;';
 		
 		var typeLabel = document.createElement('span');
-		typeLabel.style.cssText = 'font-weight:700;color:#0f172a;font-size:13px;letter-spacing:-0.01em;';
+		typeLabel.style.cssText = 'font-weight:600;color:#111827;font-size:13px;';
 		
 		var typeText = action.type;
 		if (action.type.startsWith('extract_')) {
@@ -526,7 +533,7 @@ if (window.__browserwingRecorder__) {
 		typeLabel.textContent = '#' + (index + 1) + ' ' + typeText.charAt(0).toUpperCase() + typeText.slice(1);
 		
 		var indexLabel = document.createElement('span');
-		indexLabel.style.cssText = 'font-size:11px;color:#94a3b8;font-weight:600;letter-spacing:-0.01em;';
+		indexLabel.style.cssText = 'font-size:11px;color:#9ca3af;font-weight:500;';
 		indexLabel.textContent = new Date(action.timestamp).toLocaleTimeString();
 		
 		leftSection.appendChild(typeLabel);
@@ -534,21 +541,21 @@ if (window.__browserwingRecorder__) {
 		
 		// 操作按钮区域
 		var actionButtons = document.createElement('div');
-		actionButtons.style.cssText = 'display:flex;align-items:center;gap:6px;';
+		actionButtons.style.cssText = 'display:flex;align-items:center;gap:4px;';
 		
 		// 如果是 execute_js 类型，添加预览按钮
 		if (action.type === 'execute_js' && action.js_code) {
 			var previewBtn = document.createElement('button');
 			previewBtn.setAttribute('data-action-index', index);
-			previewBtn.style.cssText = 'padding:5px;background:rgb(51 51 52);color:white;border:none;border-radius:6px;cursor:pointer;transition:all 0.2s;width:23px;height:23px;display:flex;align-items:center;justify-content:center;';
-			previewBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+			previewBtn.style.cssText = 'padding:4px;background:#f3f4f6;color:#4b5563;border:1px solid #e5e7eb;border-radius:4px;cursor:pointer;transition:all 0.2s;width:24px;height:24px;display:flex;align-items:center;justify-content:center;';
+			previewBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
 			previewBtn.onmouseover = function() {
-				this.style.background = 'rgb(51 51 52)';
-				this.style.transform = 'scale(1.08)';
+				this.style.background = '#e5e7eb';
+				this.style.color = '#111827';
 			};
 			previewBtn.onmouseout = function() {
-				this.style.background = 'rgb(51 51 52)';
-				this.style.transform = 'scale(1)';
+				this.style.background = '#f3f4f6';
+				this.style.color = '#4b5563';
 			};
 			previewBtn.onclick = function(e) {
 				e.stopPropagation();
@@ -562,15 +569,17 @@ if (window.__browserwingRecorder__) {
 		// 添加删除按钮
 		var deleteBtn = document.createElement('button');
 		deleteBtn.setAttribute('data-action-index', index);
-		deleteBtn.style.cssText = 'padding:5px;background:#6b7280;color:white;border:none;border-radius:6px;cursor:pointer;transition:all 0.2s;width:23px;height:23px;display:flex;align-items:center;justify-content:center;';
-		deleteBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"></path></svg>';
+		deleteBtn.style.cssText = 'padding:4px;background:#f3f4f6;color:#9ca3af;border:1px solid #e5e7eb;border-radius:4px;cursor:pointer;transition:all 0.2s;width:24px;height:24px;display:flex;align-items:center;justify-content:center;';
+		deleteBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"></path></svg>';
 		deleteBtn.onmouseover = function() {
-			this.style.background = '#4b5563';
-			this.style.transform = 'scale(1.08)';
+			this.style.background = '#fee2e2';
+			this.style.color = '#ef4444';
+			this.style.borderColor = '#fecaca';
 		};
 		deleteBtn.onmouseout = function() {
-			this.style.background = '#6b7280';
-			this.style.transform = 'scale(1)';
+			this.style.background = '#f3f4f6';
+			this.style.color = '#9ca3af';
+			this.style.borderColor = '#e5e7eb';
 		};
 		deleteBtn.onclick = function(e) {
 			e.stopPropagation();
@@ -583,7 +592,7 @@ if (window.__browserwingRecorder__) {
 		header.appendChild(actionButtons);
 		
 		var details = document.createElement('div');
-		details.style.cssText = 'color:#64748b;font-size:11px;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;';
+		details.style.cssText = 'color:#6b7280;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;font-family:ui-monospace,SFMono-Regular,monospace;';
 		
 		var detailText = '';
 		
@@ -757,22 +766,22 @@ if (window.__browserwingRecorder__) {
 		// 创建遮罩层
 		var overlay = document.createElement('div');
 		overlay.id = '__browserwing_preview_dialog__';
-		overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:10000000;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);';
+		overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:2147483647;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);';
 		
 		// 创建对话框
 		var dialog = document.createElement('div');
-		dialog.style.cssText = 'background:white;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,0.3);max-width:800px;width:90%;max-height:80vh;display:flex;flex-direction:column;overflow:hidden;';
+		dialog.style.cssText = 'background:#ffffff;border-radius:12px;box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);max-width:760px;width:90%;max-height:85vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid #e5e7eb;';
 		
 		// 对话框头部
 		var dialogHeader = document.createElement('div');
-		dialogHeader.style.cssText = 'padding:20px 24px;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;';
+		dialogHeader.style.cssText = 'padding:16px 24px;border-bottom:1px solid #f3f4f6;display:flex;align-items:center;justify-content:space-between;background:#f9fafb;';
 		
 		var dialogTitle = document.createElement('div');
-		dialogTitle.style.cssText = 'font-size:18px;font-weight:700;color:#0f172a;';
+		dialogTitle.style.cssText = 'font-size:16px;font-weight:600;color:#111827;';
 		dialogTitle.textContent = '{{PREVIEW_TITLE}}';
 		
 		var closeBtn = document.createElement('button');
-		closeBtn.style.cssText = 'background:none;border:none;font-size:24px;color:#6b7280;cursor:pointer;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:6px;transition:all 0.2s;';
+		closeBtn.style.cssText = 'background:none;border:none;font-size:22px;color:#9ca3af;cursor:pointer;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:6px;transition:all 0.2s;';
 		closeBtn.textContent = '×';
 		closeBtn.onmouseover = function() {
 			this.style.background = '#f3f4f6';
@@ -780,7 +789,7 @@ if (window.__browserwingRecorder__) {
 		};
 		closeBtn.onmouseout = function() {
 			this.style.background = 'none';
-			this.style.color = '#6b7280';
+			this.style.color = '#9ca3af';
 		};
 		closeBtn.onclick = function() {
 			overlay.remove();
@@ -791,19 +800,19 @@ if (window.__browserwingRecorder__) {
 		
 		// 对话框内容
 		var dialogContent = document.createElement('div');
-		dialogContent.style.cssText = 'padding:24px;overflow-y:auto;flex:1;';
+		dialogContent.style.cssText = 'padding:24px;overflow-y:auto;flex:1;background:#ffffff;';
 		
 		// 变量名显示
 		if (action.variable_name) {
 			var varName = document.createElement('div');
-			varName.style.cssText = 'margin-bottom:16px;padding:12px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;';
-			varName.innerHTML = '<strong style="color:#475569;">{{VARIABLE_NAME}}:</strong> <code style="color:#1e293b;font-weight:600;">' + escapeHtml(action.variable_name) + '</code>';
+			varName.style.cssText = 'margin-bottom:16px;padding:12px 16px;background:#f9fafb;border-radius:8px;border:1px solid #e5e7eb;';
+			varName.innerHTML = '<strong style="color:#6b7280;font-size:12px;margin-right:8px;">{{VARIABLE_NAME}}:</strong> <code style="color:#111827;font-weight:600;font-family:ui-monospace,SFMono-Regular,monospace;">' + escapeHtml(action.variable_name) + '</code>';
 			dialogContent.appendChild(varName);
 		}
 		
 		// 结果标题
 		var resultTitle = document.createElement('div');
-		resultTitle.style.cssText = 'font-size:14px;font-weight:600;color:#475569;margin-bottom:12px;';
+		resultTitle.style.cssText = 'font-size:13px;font-weight:600;color:#6b7280;margin-bottom:10px;text-transform:uppercase;letter-spacing:0.02em;';
 		resultTitle.textContent = '{{EXECUTION_RESULT}}:';
 		dialogContent.appendChild(resultTitle);
 		
@@ -903,7 +912,7 @@ if (window.__browserwingRecorder__) {
 			
 			// JSON 显示区域
 			var jsonDisplay = document.createElement('pre');
-			jsonDisplay.style.cssText = 'background:#1e293b;color:#e2e8f0;padding:16px;padding-top:40px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.6;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;margin:0;box-shadow:inset 0 2px 4px rgba(0,0,0,0.2);';
+			jsonDisplay.style.cssText = 'background:#111827;color:#e5e7eb;padding:16px;padding-top:40px;border-radius:10px;overflow-x:auto;font-size:13px;line-height:1.6;font-family:ui-monospace,SFMono-Regular,monospace;margin:0;box-shadow:inset 0 2px 4px rgba(0,0,0,0.1);';
 			jsonDisplay.textContent = jsonStr;
 			
 			jsonContainer.appendChild(copyBtn);
@@ -912,7 +921,7 @@ if (window.__browserwingRecorder__) {
 			
 			// 数据统计信息
 			var stats = document.createElement('div');
-			stats.style.cssText = 'margin-top:16px;padding:12px;background:#ecfdf5;border-radius:8px;border:1px solid #a7f3d0;color:#065f46;font-size:13px;';
+			stats.style.cssText = 'margin-top:16px;padding:12px 16px;background:#f0fdf4;border-radius:8px;border:1px solid #dcfce7;color:#166534;font-size:12px;font-weight:500;';
 			
 			var dataType = Array.isArray(result) ? 'Array' : typeof result;
 			var dataSize = '';
@@ -922,7 +931,7 @@ if (window.__browserwingRecorder__) {
 				dataSize = Object.keys(result).length + ' {{PROPERTIES}}';
 			}
 			
-			stats.innerHTML = '<strong>{{DATA_TYPE}}:</strong> ' + dataType + (dataSize ? ' (' + dataSize + ')' : '');
+			stats.innerHTML = '<span style="color:#86efac;margin-right:8px;">●</span><strong>{{DATA_TYPE}}:</strong> ' + dataType + (dataSize ? ' (' + dataSize + ')' : '');
 			dialogContent.appendChild(stats);
 		}
 		
@@ -962,14 +971,14 @@ if (window.__browserwingRecorder__) {
 			}
 			
 			ui.extractBtn.textContent = modeLabel;
-			ui.extractBtn.style.background = '#1f2937';
-			ui.extractBtn.style.color = 'white';
-			ui.extractBtn.style.borderColor = '#1f2937';
+			ui.extractBtn.style.background = '#111827';
+			ui.extractBtn.style.color = '#ffffff';
+			ui.extractBtn.style.borderColor = '#111827';
 			ui.extractBtn.onmouseover = function() {
-				this.style.background = '#111827';
+				this.style.opacity = '0.9';
 			};
 			ui.extractBtn.onmouseout = function() {
-				this.style.background = '#1f2937';
+				this.style.opacity = '1';
 			};
 			document.body.style.cursor = 'crosshair';
 			
@@ -987,20 +996,16 @@ if (window.__browserwingRecorder__) {
 		} else {
 			// 关闭抓取模式
 			ui.extractBtn.textContent = '{{DATA_EXTRACT}}';
-			ui.extractBtn.style.background = 'white';
+			ui.extractBtn.style.background = '#ffffff';
 			ui.extractBtn.style.color = '#374151';
-			ui.extractBtn.style.borderColor = '#d1d5db';
+			ui.extractBtn.style.borderColor = '#e5e7eb';
 			ui.extractBtn.onmouseover = function() {
-				this.style.background = '#f8fafc';
-				this.style.borderColor = 'rgba(0,0,0,0.18)';
-				this.style.transform = 'translateY(-1px)';
-				this.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)';
+				this.style.background = '#f9fafb';
+				this.style.borderColor = '#d1d5db';
 			};
 			ui.extractBtn.onmouseout = function() {
-				this.style.background = 'white';
-				this.style.borderColor = 'rgba(0,0,0,0.12)';
-				this.style.transform = 'translateY(0)';
-				this.style.boxShadow = '0 1px 3px rgba(0,0,0,0.04)';
+				this.style.background = '#ffffff';
+				this.style.borderColor = '#e5e7eb';
 			};
 			ui.menu.style.display = 'none';
 			document.body.style.cursor = 'default';
@@ -1025,12 +1030,12 @@ if (window.__browserwingRecorder__) {
 			
 			// 开启 AI 填充表单模式
 			ui.aiFormFillBtn.textContent = '{{EXIT_AI_FORMFILL}}';
-			ui.aiFormFillBtn.style.background = '#047857';
+			ui.aiFormFillBtn.style.background = '#059669';
 			ui.aiFormFillBtn.onmouseover = function() {
-				this.style.background = '#065f46';
+				this.style.opacity = '0.9';
 			};
 			ui.aiFormFillBtn.onmouseout = function() {
-				this.style.background = '#047857';
+				this.style.opacity = '1';
 			};
 			document.body.style.cursor = 'crosshair';
 			showCurrentAction('{{AI_FORMFILL_MODE_ENABLED}}');
@@ -1038,15 +1043,13 @@ if (window.__browserwingRecorder__) {
 		} else {
 			// 关闭 AI 填充表单模式
 			ui.aiFormFillBtn.textContent = '{{AI_FORMFILL}}';
-			ui.aiFormFillBtn.style.background = '#059669';
-			ui.aiFormFillBtn.style.borderColor = '#059669';
+			ui.aiFormFillBtn.style.background = '#4b5563';
+			ui.aiFormFillBtn.style.borderColor = '#4b5563';
 			ui.aiFormFillBtn.onmouseover = function() {
-				this.style.background = '#047857';
-				this.style.borderColor = '#047857';
+				this.style.opacity = '0.9';
 			};
 			ui.aiFormFillBtn.onmouseout = function() {
-				this.style.background = '#059669';
-				this.style.borderColor = '#059669';
+				this.style.opacity = '1';
 			};
 			document.body.style.cursor = 'default';
 			window.__selectedElement__ = null;
@@ -1073,10 +1076,10 @@ if (window.__browserwingRecorder__) {
 			ui.aiExtractBtn.textContent = '{{EXIT_AI_EXTRACT}}';
 			ui.aiExtractBtn.style.background = '#111827';
 			ui.aiExtractBtn.onmouseover = function() {
-				this.style.background = '#030712';
+				this.style.opacity = '0.9';
 			};
 			ui.aiExtractBtn.onmouseout = function() {
-				this.style.background = '#111827';
+				this.style.opacity = '1';
 			};
 			document.body.style.cursor = 'crosshair';
 			showCurrentAction('{{AI_EXTRACT_MODE_ENABLED}}');
@@ -1084,15 +1087,13 @@ if (window.__browserwingRecorder__) {
 		} else {
 			// 关闭 AI 提取模式
 			ui.aiExtractBtn.textContent = '{{AI_EXTRACT}}';
-			ui.aiExtractBtn.style.background = '#1f2937';
-			ui.aiExtractBtn.style.borderColor = '#1f2937';
+			ui.aiExtractBtn.style.background = '#111827';
+			ui.aiExtractBtn.style.borderColor = '#111827';
 			ui.aiExtractBtn.onmouseover = function() {
-				this.style.background = '#111827';
-				this.style.borderColor = '#111827';
+				this.style.opacity = '0.9';
 			};
 			ui.aiExtractBtn.onmouseout = function() {
-				this.style.background = '#1f2937';
-				this.style.borderColor = '#1f2937';
+				this.style.opacity = '1';
 			};
 			document.body.style.cursor = 'default';
 			window.__selectedElement__ = null;

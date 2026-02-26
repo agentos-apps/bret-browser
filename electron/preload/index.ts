@@ -58,6 +58,11 @@ function isToolsPage(url: URL) {
   return getFileNameFromUrl(url) === 'bret-tools.html'
 }
 
+function isSettingsPage(url: URL) {
+  if (url.protocol !== 'file:') return false
+  return getFileNameFromUrl(url) === 'bret-settings.html'
+}
+
 const ipcBridge = {
   on(...args: Parameters<typeof ipcRenderer.on>) {
     const [channel, listener] = args
@@ -135,6 +140,6 @@ if (currentUrl && isShellViewPage(currentUrl)) {
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
   contextBridge.exposeInMainWorld('authAPI', authBridge)
-} else if (currentUrl && isToolsPage(currentUrl)) {
+} else if (currentUrl && (isToolsPage(currentUrl) || isSettingsPage(currentUrl))) {
   contextBridge.exposeInMainWorld('authAPI', authBridge)
 }

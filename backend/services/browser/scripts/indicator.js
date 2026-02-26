@@ -28,44 +28,44 @@
         const border = document.createElement('div');
         border.id = 'browserwing-ai-border';
         border.className = '__browserwing-protected__';
-        border.style.cssText = 'position: absolute !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; border: 8px solid #4FC3F7 !important; box-shadow: 0 0 15px #4FC3F7 !important, 0 0 30px rgba(79, 195, 247, 0.6) !important, inset 0 0 30px rgba(79, 195, 247, 0.4) !important; pointer-events: none !important; transition: opacity 0.1s ease !important;';
+        border.style.cssText = 'position: absolute !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; border: 6px solid #3b82f6 !important; box-shadow: inset 0 0 20px rgba(59, 130, 246, 0.3) !important; pointer-events: none !important; transition: opacity 0.1s ease !important;';
         
         // 添加控制面板 - 放在右边
         const panel = document.createElement('div');
         panel.id = 'browserwing-ai-panel';
         panel.className = '__browserwing-protected__';
-        panel.style.cssText = 'position: absolute !important; top: 20px !important; right: 20px !important; width: 320px !important; max-width: 320px !important; min-width: 280px !important; background: linear-gradient(135deg, #ffffff 0%, #fafbfc 100%) !important; border-radius: 16px !important; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12) !important, 0 2px 8px rgba(0, 0, 0, 0.08) !important; border: 1px solid rgba(0, 0, 0, 0.08) !important; overflow: hidden !important; pointer-events: auto !important; backdrop-filter: blur(10px) !important; animation: browserwing-ai-slide-in 0.5s ease-out !important; opacity: 1 !important; visibility: visible !important; cursor: default !important; box-sizing: border-box !important;';
+        panel.style.cssText = 'position: absolute !important; top: 24px !important; right: 24px !important; width: 320px !important; max-width: 320px !important; min-width: 280px !important; background: #ffffff !important; border-radius: 12px !important; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05) !important; border: 1px solid #e5e7eb !important; overflow: hidden !important; pointer-events: auto !important; backdrop-filter: blur(10px) !important; animation: browserwing-ai-slide-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) !important; opacity: 1 !important; visibility: visible !important; cursor: default !important; box-sizing: border-box !important;';
         
         // 头部区域（可拖动）
         const header = document.createElement('div');
         header.className = '__browserwing-protected__';
-        header.style.cssText = 'padding: 20px 24px 16px !important; background: transparent !important; display: flex !important; align-items: center !important; justify-content: center !important; border-bottom: 1px solid rgba(0, 0, 0, 0.05) !important; gap: 10px !important; opacity: 1 !important; visibility: visible !important; cursor: move !important; user-select: none !important;';
+        header.style.cssText = 'padding: 14px 20px !important; background: #f9fafb !important; display: flex !important; align-items: center !important; justify-content: center !important; border-bottom: 1px solid #f3f4f6 !important; gap: 10px !important; opacity: 1 !important; visibility: visible !important; cursor: move !important; user-select: none !important;';
         
         // 标题
         const title = document.createElement('div');
         title.className = '__browserwing-protected__';
-        title.style.cssText = 'color: #0f172a !important; font-size: 15px !important; font-weight: 600 !important; letter-spacing: -0.01em !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "SF Pro Display", Helvetica, Arial, sans-serif !important; opacity: 1 !important; visibility: visible !important;';
+        title.style.cssText = 'color: #1f2937 !important; font-size: 14px !important; font-weight: 600 !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important; opacity: 1 !important; visibility: visible !important;';
         title.textContent = titleText;
         
         header.appendChild(title);
         
-        // 脚本信息区域 - 淡红色背景
+        // 脚本信息区域
         const infoArea = document.createElement('div');
         infoArea.className = '__browserwing-protected__';
-        infoArea.style.cssText = 'padding: 16px 24px !important; background: rgba(239, 68, 68, 0.03) !important; border-bottom: 1px solid rgba(0, 0, 0, 0.05) !important; opacity: 1 !important; visibility: visible !important;';
+        infoArea.style.cssText = 'padding: 12px 20px !important; background: #ffffff !important; border-bottom: 1px solid #f3f4f6 !important; opacity: 1 !important; visibility: visible !important;';
         
         const scriptInfo = document.createElement('div');
         scriptInfo.className = '__browserwing-protected__';
-        scriptInfo.style.cssText = 'display: flex !important; align-items: center !important; gap: 8px !important; color: #64748b !important; font-size: 13px !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "SF Pro Display", Helvetica, Arial, sans-serif !important; opacity: 1 !important; visibility: visible !important;';
+        scriptInfo.style.cssText = 'display: flex !important; align-items: center !important; gap: 8px !important; color: #4b5563 !important; font-size: 12px !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important; opacity: 1 !important; visibility: visible !important;';
         
         const scriptLabel = document.createElement('span');
         scriptLabel.className = '__browserwing-protected__';
-        scriptLabel.style.cssText = 'color: #94a3b8 !important; opacity: 1 !important; visibility: visible !important;';
+        scriptLabel.style.cssText = 'color: #9ca3af !important; opacity: 1 !important; visibility: visible !important;';
         scriptLabel.textContent = scriptLabelText;
         
         const scriptNameSpan = document.createElement('span');
         scriptNameSpan.className = '__browserwing-protected__';
-        scriptNameSpan.style.cssText = 'color: #475569 !important; font-weight: 500 !important; opacity: 1 !important; visibility: visible !important;';
+        scriptNameSpan.style.cssText = 'color: #374151 !important; font-weight: 600 !important; opacity: 1 !important; visibility: visible !important;';
         scriptNameSpan.textContent = scriptName || 'Untitled';
         
         scriptInfo.appendChild(scriptLabel);
@@ -75,18 +75,18 @@
         // 步骤列表显示区域
         const statusArea = document.createElement('div');
         statusArea.className = '__browserwing-protected__';
-        statusArea.style.cssText = 'padding: 16px 24px 24px !important; background: transparent !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box !important; width: 100% !important; max-width: 100% !important; overflow: hidden !important;';
+        statusArea.style.cssText = 'padding: 12px 16px 16px !important; background: transparent !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box !important; width: 100% !important; max-width: 100% !important; overflow: hidden !important;';
         
         // 步骤列表容器 - 支持滚动
         const stepsContainer = document.createElement('div');
         stepsContainer.id = 'browserwing-ai-steps-container';
         stepsContainer.className = '__browserwing-protected__';
-        stepsContainer.style.cssText = 'width: 100% !important; max-width: 100% !important; max-height: 400px !important; overflow-y: auto !important; overflow-x: hidden !important; border-radius: 12px !important; background: #f8fafc !important; border: 1px solid #e2e8f0 !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box !important;';
+        stepsContainer.style.cssText = 'width: 100% !important; max-width: 100% !important; max-height: 320px !important; overflow-y: auto !important; overflow-x: hidden !important; border-radius: 8px !important; background: #f9fafb !important; border: 1px solid #e5e7eb !important; opacity: 1 !important; visibility: visible !important; box-sizing: border-box !important;';
         
         // 初始提示
         const initialHint = document.createElement('div');
         initialHint.className = '__browserwing-protected__';
-        initialHint.style.cssText = 'padding: 20px !important; text-align: center !important; color: #94a3b8 !important; font-size: 13px !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "SF Pro Display", Helvetica, Arial, sans-serif !important;';
+        initialHint.style.cssText = 'padding: 24px !important; text-align: center !important; color: #9ca3af !important; font-size: 13px !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;';
         initialHint.textContent = readyText;
         
         stepsContainer.appendChild(initialHint);

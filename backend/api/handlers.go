@@ -105,11 +105,16 @@ func (h *Handler) StopBrowser(c *gin.Context) {
 	if err != nil {
 		logger.Error(c.Request.Context(), "Failed to get current page cookies: %v", err)
 	} else {
+		normalizedCookies, normalizeErr := normalizeNetworkCookies(cookies)
+		if normalizeErr != nil {
+			logger.Error(c.Request.Context(), "Failed to normalize browser cookies: %v", normalizeErr)
+		}
+
 		// 保存到数据库，使用固定 ID "browser"
 		cookieStore := &models.CookieStore{
 			ID:       "browser",
 			Platform: "browser",
-			Cookies:  cookies.([]*proto.NetworkCookie),
+			Cookies:  normalizedCookies,
 		}
 
 		if err := h.db.SaveCookies(cookieStore); err != nil {
@@ -177,11 +182,17 @@ func (h *Handler) SaveBrowserCookies(c *gin.Context) {
 		return
 	}
 
+	normalizedCookies, err := normalizeNetworkCookies(cookies)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.getCookiesFailed"})
+		return
+	}
+
 	// 保存到数据库，使用固定 ID "browser"
 	cookieStore := &models.CookieStore{
 		ID:       "browser",
 		Platform: "browser",
-		Cookies:  cookies.([]*proto.NetworkCookie),
+		Cookies:  normalizedCookies,
 	}
 
 	if err := h.db.SaveCookies(cookieStore); err != nil {
@@ -193,6 +204,79 @@ func (h *Handler) SaveBrowserCookies(c *gin.Context) {
 		"message": "success.cookiesSaved",
 		"count":   len(cookieStore.Cookies),
 	})
+}
+
+func normalizeNetworkCookies(raw interface{}) ([]*proto.NetworkCookie, error) {
+	if raw == nil {
+		return []*proto.NetworkCookie{}, nil
+	}
+
+	switch value := raw.(type) {
+	case []*proto.NetworkCookie:
+		return value, nil
+	case []proto.NetworkCookie:
+		out := make([]*proto.NetworkCookie, 0, len(value))
+		for i := range value {
+			c := value[i]
+			out = append(out, &c)
+		}
+		return out, nil
+	case []map[string]interface{}:
+		return convertCookieMaps(value), nil
+	case []interface{}:
+		maps := make([]map[string]interface{}, 0, len(value))
+		for _, item := range value {
+			m, ok := item.(map[string]interface{})
+			if ok {
+				maps = append(maps, m)
+			}
+		}
+		return convertCookieMaps(maps), nil
+	default:
+		return nil, fmt.Errorf("unsupported cookie payload type: %T", raw)
+	}
+}
+
+func convertCookieMaps(cookieMaps []map[string]interface{}) []*proto.NetworkCookie {
+	cookies := make([]*proto.NetworkCookie, 0, len(cookieMaps))
+
+	for _, cookieMap := range cookieMaps {
+		cookie := &proto.NetworkCookie{}
+
+		if name, ok := cookieMap["name"].(string); ok {
+			cookie.Name = name
+		}
+		if value, ok := cookieMap["value"].(string); ok {
+			cookie.Value = value
+		}
+		if domain, ok := cookieMap["domain"].(string); ok {
+			cookie.Domain = domain
+		}
+		if path, ok := cookieMap["path"].(string); ok {
+			cookie.Path = path
+		}
+		if cookie.Path == "" {
+			cookie.Path = "/"
+		}
+		if secure, ok := cookieMap["secure"].(bool); ok {
+			cookie.Secure = secure
+		}
+		if httpOnly, ok := cookieMap["httpOnly"].(bool); ok {
+			cookie.HTTPOnly = httpOnly
+		}
+		if sameSite, ok := cookieMap["sameSite"].(string); ok {
+			cookie.SameSite = proto.NetworkCookieSameSite(sameSite)
+		}
+		if expires, ok := cookieMap["expires"].(float64); ok {
+			cookie.Expires = proto.TimeSinceEpoch(expires)
+		}
+
+		if cookie.Name != "" && cookie.Value != "" {
+			cookies = append(cookies, cookie)
+		}
+	}
+
+	return cookies
 }
 
 // ImportBrowserCookies 导入Cookie
@@ -871,9 +955,24 @@ func (h *Handler) DeleteLLMConfig(c *gin.Context) {
 	userID := currentUserID(c)
 	id := c.Param("id")
 
-	if err := h.db.DeleteLLMConfigForUser(userID, id); err != nil {
+	existing, err := h.db.GetLLMConfigForUser(userID, id)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "error.llmConfigNotFound"})
+		return
+	}
+
+	if err := h.llmManager.Delete(existing.ID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.deleteLLMConfigFailed"})
 		return
+	}
+
+	// 删除后尝试热加载，保证运行时默认配置与数据库一致
+	if h.agentManager != nil {
+		if am, ok := h.agentManager.(interface{ ReloadLLM() error }); ok {
+			if err := am.ReloadLLM(); err != nil {
+				logger.Warn(c.Request.Context(), "Agent failed to reload LLM after delete: %v", err)
+			}
+		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "success.llmConfigDeleted"})
@@ -1079,21 +1178,11 @@ func (h *Handler) GenerateMCPConfig(c *gin.Context) {
 		return
 	}
 
-	// 获取默认的 LLM 配置
-	llmConfigs, err := h.db.ListLLMConfigsForUser(userID)
-	if err != nil || len(llmConfigs) == 0 {
+	// 获取用户有效 LLM（用户默认优先，否则系统）
+	selected, err := h.db.GetEffectiveLLMConfigForUser(userID)
+	if err != nil || selected == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "No LLM configuration available"})
 		return
-	}
-	selected := llmConfigs[0]
-	for _, cfg := range llmConfigs {
-		if cfg.IsDefault && cfg.IsActive {
-			selected = cfg
-			break
-		}
-		if selected == nil || (!selected.IsActive && cfg.IsActive) {
-			selected = cfg
-		}
 	}
 
 	// 构建提示词
@@ -1204,35 +1293,6 @@ func (h *Handler) GetMCPStatus(c *gin.Context) {
 
 	status := h.mcpServer.GetStatus()
 	c.JSON(200, status)
-}
-
-// ListMCPCommandsAll 列出所有 MCP 命令
-func (h *Handler) ListMCPCommandsAll(c *gin.Context) {
-	userID := currentUserID(c)
-	scripts, err := h.db.ListScriptsForUser(userID)
-	if err != nil {
-		c.JSON(500, gin.H{"error": "error.getScriptListFailed"})
-		return
-	}
-
-	commands := []map[string]interface{}{}
-	for _, script := range scripts {
-		if script.IsMCPCommand {
-			commands = append(commands, map[string]interface{}{
-				"id":          script.ID,
-				"name":        script.Name,
-				"command":     script.MCPCommandName,
-				"description": script.MCPCommandDescription,
-				"schema":      script.MCPInputSchema,
-				"created_at":  script.CreatedAt,
-			})
-		}
-	}
-
-	c.JSON(200, gin.H{
-		"commands": commands,
-		"count":    len(commands),
-	})
 }
 
 // ListMCPCommands 列出所有 MCP 命令

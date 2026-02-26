@@ -4,9 +4,16 @@ import type { UserMenuPayload } from './omniboxTypes';
 interface UserMenuOverlayProps {
   payload: UserMenuPayload | null;
   onClose: () => void;
+  onScriptRecordEntry?: () => void;
+  scriptRecordLoading?: boolean;
 }
 
-export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({ payload, onClose }) => {
+export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
+  payload,
+  onClose,
+  onScriptRecordEntry,
+  scriptRecordLoading = false,
+}) => {
   // 监听点击外部关闭菜单
   useEffect(() => {
     if (!payload) return;
@@ -62,7 +69,8 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({ payload, onClo
     onClose();
   };
 
-  const handleMenuItemClick = (action: () => void) => {
+  const handleMenuItemClick = (action: () => void, disabled = false) => {
+    if (disabled) return;
     onClose();
     action();
   };
@@ -70,6 +78,16 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({ payload, onClo
   if (!payload) return null;
 
   const menuItems = [
+    {
+      label: scriptRecordLoading ? '脚本录入中...' : '脚本录入',
+      icon: (
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6l4 2m4-2a8 8 0 11-16 0 8 8 0 0116 0z" />
+        </svg>
+      ),
+      disabled: scriptRecordLoading,
+      onClick: () => onScriptRecordEntry?.()
+    },
     {
       label: '工具管理',
       icon: (
@@ -138,10 +156,15 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({ payload, onClo
         {menuItems.map((item, index) => (
           <button
             key={index}
-            className="w-full px-3.5 py-2.5 text-left text-[13px] text-slate-600 hover:bg-blue-50 hover:text-blue-600 flex items-center space-x-3 transition-all duration-150 group"
-            onClick={() => handleMenuItemClick(item.onClick)}
+            className={`w-full px-3.5 py-2.5 text-left text-[13px] flex items-center space-x-3 transition-all duration-150 group ${
+              item.disabled
+                ? 'text-slate-400 cursor-not-allowed bg-slate-50'
+                : 'text-slate-600 hover:bg-blue-50 hover:text-blue-600'
+            }`}
+            onClick={() => handleMenuItemClick(item.onClick, item.disabled)}
+            disabled={Boolean(item.disabled)}
           >
-            <span className="text-slate-400 group-hover:text-blue-500 transition-colors">
+            <span className={`transition-colors ${item.disabled ? 'text-slate-300' : 'text-slate-400 group-hover:text-blue-500'}`}>
               {item.icon}
             </span>
             <span className="font-medium">{item.label}</span>

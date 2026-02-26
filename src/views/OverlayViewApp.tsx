@@ -1,12 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { OmniboxOverlayPayload, UserMenuPayload } from '@/components/Browser/omniboxTypes';
-import { UserMenuOverlay } from '@/components/Browser/UserMenuOverlay';
+import { ScriptRecordingOverlay } from '@/components/Browser/ScriptRecordingOverlay';
 import imgLogo from '@/assets/images/logo.png';
 
 export const OverlayViewApp: React.FC = () => {
   const [omnibox, setOmnibox] = useState<OmniboxOverlayPayload | null>(null);
   const [userMenu, setUserMenu] = useState<UserMenuPayload | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [recordingDialogVisible, setRecordingDialogVisible] = useState(false);
+  const [windowMetrics, setWindowMetrics] = useState<{ width: number; height: number }>({
+    width: Math.max(window.innerWidth || 0, 1),
+    height: Math.max(window.innerHeight || 0, 1),
+  });
 
   useEffect(() => {
     const removeOmniboxShow = window.ipcRenderer.on('overlay:omnibox:show', (_event, payload: OmniboxOverlayPayload) => {
@@ -27,9 +32,18 @@ export const OverlayViewApp: React.FC = () => {
       setUserMenu(payload);
     });
     const removeUserMenuHide = window.ipcRenderer.on('overlay:usermenu:hide', () => {
-      console.log('overlay:usermenu:hide')
       setUserMenu(null);
     });
+    const removeWindowMetrics = window.ipcRenderer.on(
+      'shell:window:metrics',
+      (_event, metrics: { width?: number; height?: number }) => {
+        if (typeof metrics?.width === 'number' && typeof metrics?.height === 'number') {
+          setWindowMetrics({ width: metrics.width, height: metrics.height });
+        }
+      },
+    );
+
+    window.ipcRenderer.send('shell:window:metrics:request');
 
     return () => {
       removeOmniboxShow();
@@ -37,6 +51,7 @@ export const OverlayViewApp: React.FC = () => {
       removeOmniboxHide();
       removeUserMenuShow();
       removeUserMenuHide();
+      removeWindowMetrics();
     };
   }, []);
 
@@ -49,7 +64,6 @@ export const OverlayViewApp: React.FC = () => {
   }, []);
 
   const handleCloseUserMenu = useCallback(() => {
-    console.log('handleCloseUserMenu-----');
     window.browserAPI?.hideUserMenu();
     window.browserAPI?.setOverlayBounds(null);
     window.browserAPI?.setOverlayInteractive(false);
@@ -80,7 +94,7 @@ export const OverlayViewApp: React.FC = () => {
 
   return (
     <div
-      className={`relative w-screen h-screen bg-transparent ${omnibox || userMenu ? 'pointer-events-auto' : 'pointer-events-none'}`}
+      className={`relative w-screen h-screen bg-transparent ${omnibox || userMenu || recordingDialogVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}
     >
       {omnibox && panelStyle && (
         <div
@@ -142,7 +156,13 @@ export const OverlayViewApp: React.FC = () => {
         </div>
       )}
 
-      {userMenu && <UserMenuOverlay payload={userMenu} onClose={handleCloseUserMenu} />}
+      <ScriptRecordingOverlay
+        userMenu={userMenu}
+        windowMetrics={windowMetrics}
+        hasOmniboxOverlay={Boolean(omnibox)}
+        onCloseUserMenu={handleCloseUserMenu}
+        onDialogVisibleChange={setRecordingDialogVisible}
+      />
     </div>
   );
 };

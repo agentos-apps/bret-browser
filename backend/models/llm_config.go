@@ -5,6 +5,8 @@ import (
 	"time"
 )
 
+const SystemLLMUserID = "system"
+
 // LLMConfigModel LLM配置数据库模型
 type LLMConfigModel struct {
 	ID        string    `json:"id"`

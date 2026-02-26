@@ -11,8 +11,7 @@ type Config struct {
 	Debug     bool                 `json:"debug" yaml:"debug" toml:"debug"`
 	Server    *ServerConfig        `json:"server" yaml:"server" toml:"server"`
 	Database  *DatabaseConfig      `json:"database" yaml:"database" toml:"database"`
-	LLM       *LLMConfig           `json:"llm" yaml:"llm" toml:"llm"`    // 保留用于默认配置
-	LLMs      []LLMConfig          `json:"llms" yaml:"llms" toml:"llms"` // 新增：多个 LLM 配置
+	LLM       *LLMConfig           `json:"llm" yaml:"llm" toml:"llm"` // 系统内置 LLM（仅一条）
 	Browser   *BrowserConfig       `json:"browser" yaml:"browser" toml:"browser"`
 	AssetsDir string               `json:"assets_dir,omitempty" yaml:"assets_dir,omitempty" toml:"assets_dir,omitempty"`
 	Log       *logger.LoggerConfig `json:"log,omitempty" yaml:"log,omitempty" toml:"log,omitempty"`
@@ -32,17 +31,22 @@ type DatabaseConfig struct {
 }
 
 type LLMConfig struct {
-	Name     string `json:"name" toml:"name"` // 新增：LLM 名称标识
+	Name     string `json:"name" toml:"name"` // 可选：名称标识
 	Provider string `json:"provider" toml:"provider"`
 	APIKey   string `json:"api_key" toml:"api_key"`
 	Model    string `json:"model" toml:"model"`
-	BaseURL  string `json:"base_url,omitempty" toml:"base_url,omitempty"` // 新增：自定义 API 地址
+	BaseURL  string `json:"base_url,omitempty" toml:"base_url,omitempty"` // 可选：自定义 API 地址
 }
 
 type BrowserConfig struct {
-	BinPath     string `json:"bin_path" toml:"bin_path"`
-	UserDataDir string `json:"user_data_dir" toml:"user_data_dir"`
-	ControlURL  string `json:"control_url,omitempty" toml:"control_url,omitempty"` // 远程 Chrome DevTools URL，例如：ws://192.168.1.100:9222 或 http://192.168.1.100:9222
+	BinPath                    string `json:"bin_path" toml:"bin_path"`
+	UserDataDir                string `json:"user_data_dir" toml:"user_data_dir"`
+	ControlURL                 string `json:"control_url,omitempty" toml:"control_url,omitempty"` // 远程 Chrome DevTools URL，例如：ws://192.168.1.100:9222 或 http://192.168.1.100:9222
+	ElectronToolTimeoutMS      int    `json:"electron_tool_timeout_ms,omitempty" toml:"electron_tool_timeout_ms,omitempty"`
+	ElectronRetry              int    `json:"electron_retry,omitempty" toml:"electron_retry,omitempty"`
+	LocatorRetryMax            int    `json:"locator_retry_max,omitempty" toml:"locator_retry_max,omitempty"`
+	LocatorSnapshotRetry       int    `json:"locator_snapshot_retry,omitempty" toml:"locator_snapshot_retry,omitempty"`
+	LocatorEnableXPathFallback *bool  `json:"locator_enable_xpath_fallback,omitempty" toml:"locator_enable_xpath_fallback,omitempty"`
 }
 
 func Load(path string) (*Config, error) {
@@ -73,6 +77,12 @@ func Load(path string) (*Config, error) {
 		}
 		browserCfg.BinPath = chromeBinPath
 		browserCfg.UserDataDir = "./chrome_user_data"
+		browserCfg.ElectronToolTimeoutMS = 30000
+		browserCfg.ElectronRetry = 1
+		browserCfg.LocatorRetryMax = 2
+		browserCfg.LocatorSnapshotRetry = 1
+		enableXPathFallback := true
+		browserCfg.LocatorEnableXPathFallback = &enableXPathFallback
 		// 如果本地不存在 data 和 log 目录，则创建
 		_, err := os.Stat("./data")
 		if os.IsNotExist(err) {
@@ -91,7 +101,6 @@ func Load(path string) (*Config, error) {
 			Database: &DatabaseConfig{
 				Path: "./data/browserwing.db",
 			},
-			LLMs:      make([]LLMConfig, 0),
 			AssetsDir: "./data",
 			Browser:   browserCfg,
 			Log: &logger.LoggerConfig{
@@ -125,6 +134,22 @@ func Load(path string) (*Config, error) {
 	if cfg.Browser == nil {
 		cfg.Browser = &BrowserConfig{}
 	}
+	if cfg.Browser.ElectronToolTimeoutMS <= 0 {
+		cfg.Browser.ElectronToolTimeoutMS = 30000
+	}
+	if cfg.Browser.ElectronRetry <= 0 {
+		cfg.Browser.ElectronRetry = 1
+	}
+	if cfg.Browser.LocatorRetryMax <= 0 {
+		cfg.Browser.LocatorRetryMax = 2
+	}
+	if cfg.Browser.LocatorSnapshotRetry <= 0 {
+		cfg.Browser.LocatorSnapshotRetry = 1
+	}
+	if cfg.Browser.LocatorEnableXPathFallback == nil {
+		enabled := true
+		cfg.Browser.LocatorEnableXPathFallback = &enabled
+	}
 	if cfg.Log == nil {
 		cfg.Log = &logger.LoggerConfig{
 			Level:      "info",
@@ -143,23 +168,10 @@ func Load(path string) (*Config, error) {
 		}
 	}
 
-	// 兼容处理：如果没有配置 LLMs 数组，但配置了单个 LLM，则转换为数组
-	if len(cfg.LLMs) == 0 && cfg.LLM != nil {
-		cfg.LLMs = []LLMConfig{*cfg.LLM}
-		// 确保有名称
-		if cfg.LLMs[0].Name == "" {
-			cfg.LLMs[0].Name = "default"
-		}
-	}
-
 	// 从环境变量覆盖API Key
 	if apiKey := os.Getenv("LLM_API_KEY"); apiKey != "" {
 		if cfg.LLM != nil {
 			cfg.LLM.APIKey = apiKey
-		}
-		// 也更新到 LLMs 数组的第一个
-		if len(cfg.LLMs) > 0 {
-			cfg.LLMs[0].APIKey = apiKey
 		}
 	}
 
@@ -168,25 +180,12 @@ func Load(path string) (*Config, error) {
 
 // GetLLMConfig 根据名称获取 LLM 配置
 func (c *Config) GetLLMConfig(name string) *LLMConfig {
-	if len(c.LLMs) == 0 {
-		return c.LLM
-	}
-
-	for i := range c.LLMs {
-		if c.LLMs[i].Name == name {
-			return &c.LLMs[i]
-		}
-	}
-
-	// 如果没找到，返回第一个
-	return &c.LLMs[0]
+	_ = name
+	return c.LLM
 }
 
 // ListLLMs 返回所有可用的 LLM 配置
 func (c *Config) ListLLMs() []LLMConfig {
-	if len(c.LLMs) > 0 {
-		return c.LLMs
-	}
 	if c.LLM != nil {
 		return []LLMConfig{*c.LLM}
 	}

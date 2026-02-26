@@ -19,6 +19,7 @@ import type {
   BrowserFileUploadToolArgs,
   BrowserFillFormToolArgs,
   BrowserHandleDialogToolArgs,
+  BrowserDownloadRecordsToolArgs,
   BrowserNetworkRequestsToolArgs,
   BrowserResizeToolArgs,
   BrowserWaitForToolArgs,
@@ -146,6 +147,9 @@ export class AgentExecutor {
     }
     if (toolName === 'browser_network_requests') {
       return run(() => this.getNetworkRequests(getArgs<'browser_network_requests'>()))
+    }
+    if (toolName === 'browser_download_records') {
+      return run(() => this.getDownloadRecords(getArgs<'browser_download_records'>()))
     }
 
     return run(() => this.error('policy', `Unsupported tool: ${toolName}`))
@@ -707,5 +711,11 @@ export class AgentExecutor {
     const limit = typeof args?.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50
     const requests = this.tabManager.getNetworkRequests(undefined, limit)
     return { success: true, extracted_content: this.safeSerialize(requests), metadata: { requests } }
+  }
+
+  private async getDownloadRecords(args: BrowserDownloadRecordsToolArgs): Promise<ActionResult> {
+    const limit = typeof args?.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50
+    const records = this.tabManager.getDownloadRecords(limit)
+    return { success: true, extracted_content: this.safeSerialize(records), metadata: { records } }
   }
 }

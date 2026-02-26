@@ -679,35 +679,24 @@ func (am *AgentManager) refreshMCPTools() error {
 
 // LoadLLMFromDatabase 从数据库加载默认 LLM 配置
 func (am *AgentManager) LoadLLMFromDatabase() error {
-	// 获取默认的 LLM 配置
-	configs, err := am.db.ListLLMConfigs()
+	// 运行时全局默认优先加载系统 LLM（用户默认在会话级解析）
+	selectedConfig, err := am.db.GetSystemLLMConfig()
 	if err != nil {
-		return fmt.Errorf("failed to list LLM configs: %w", err)
-	}
-
-	if len(configs) == 0 {
-		return fmt.Errorf("no available LLM configs")
-	}
-
-	// 查找默认配置或第一个激活的配置
-	var selectedConfig *models.LLMConfigModel
-	for _, cfg := range configs {
-		if !cfg.IsActive {
-			continue
+		// 兜底：系统配置缺失时，回退到任意可用默认
+		configs, listErr := am.db.ListLLMConfigs()
+		if listErr != nil {
+			return fmt.Errorf("failed to list LLM configs: %w", listErr)
 		}
-		if cfg.IsDefault {
-			selectedConfig = cfg
-			break
-		}
-		if selectedConfig == nil {
-			selectedConfig = cfg
+		for _, cfg := range configs {
+			if cfg.IsActive {
+				selectedConfig = cfg
+				break
+			}
 		}
 	}
-
 	if selectedConfig == nil {
 		return fmt.Errorf("no active LLM config found")
 	}
-
 	return am.SetLLMConfig(selectedConfig)
 }
 
@@ -762,14 +751,19 @@ func (am *AgentManager) ensureAgentInstances(sessionID, userID, llmConfigID stri
 	// 创建 LLM client（根据会话的 LLMConfigID）
 	var llmClient interfaces.LLM
 	if llmConfigID != "" {
-		// 使用会话指定的 LLM 配置
-		config, err := am.db.GetLLMConfigForUser(userID, llmConfigID)
-		if err != nil {
-			logger.Warn(am.ctx, "Failed to get LLM config %s: %v, using default", llmConfigID, err)
-			// 如果配置不存在，使用当前的默认配置
-			llmClient = am.llmClient
+		// 使用会话指定的 LLM 配置（允许用户配置或系统配置）
+		config, err := am.db.GetLLMConfigForUserOrSystem(userID, llmConfigID)
+		if err != nil || config == nil || !config.IsActive {
+			logger.Warn(am.ctx, "Failed to get active LLM config %s: %v, resolving effective default", llmConfigID, err)
+			effective, effectiveErr := am.db.GetEffectiveLLMConfigForUser(userID)
+			if effectiveErr == nil && effective != nil {
+				llmClient, err = CreateLLMClient(effective)
+				if err != nil {
+					return nil, fmt.Errorf("failed to create effective default LLM client: %w", err)
+				}
+				logger.Info(am.ctx, "✓ Fallback to effective LLM for session %s: %s (%s)", sessionID, effective.Model, effective.Provider)
+			}
 		} else {
-			// 创建专门的 LLM client
 			llmClient, err = CreateLLMClient(config)
 			if err != nil {
 				return nil, fmt.Errorf("failed to create LLM client from config %s: %w", llmConfigID, err)
@@ -777,9 +771,22 @@ func (am *AgentManager) ensureAgentInstances(sessionID, userID, llmConfigID stri
 			logger.Info(am.ctx, "✓ Created LLM client for session %s: %s (%s)", sessionID, config.Model, config.Provider)
 		}
 	} else {
-		// 旧会话，没有指定 LLM，使用当前的默认配置
-		logger.Info(am.ctx, "Session %s has no LLM config, using default", sessionID)
+		// 旧会话没有指定 LLM，按用户有效默认解析
+		logger.Info(am.ctx, "Session %s has no LLM config, resolving effective default", sessionID)
+		effective, err := am.db.GetEffectiveLLMConfigForUser(userID)
+		if err == nil && effective != nil {
+			created, createErr := CreateLLMClient(effective)
+			if createErr != nil {
+				return nil, fmt.Errorf("failed to create effective default LLM client: %w", createErr)
+			}
+			llmClient = created
+		}
+	}
+
+	if llmClient == nil {
+		am.mu.RLock()
 		llmClient = am.llmClient
+		am.mu.RUnlock()
 	}
 
 	if llmClient == nil {
@@ -971,15 +978,34 @@ func (am *AgentManager) createAgentInstances(llmClient interfaces.LLM) (*AgentIn
 	}, nil
 }
 
+func (am *AgentManager) resolveSessionLLMConfigID(userID, requestedID string) string {
+	if requestedID != "" {
+		cfg, err := am.db.GetLLMConfigForUserOrSystem(userID, requestedID)
+		if err == nil && cfg != nil && cfg.IsActive {
+			return cfg.ID
+		}
+		logger.Warn(am.ctx, "Requested LLM config is invalid or inactive: %s", requestedID)
+	}
+
+	effective, err := am.db.GetEffectiveLLMConfigForUser(userID)
+	if err == nil && effective != nil && effective.IsActive {
+		return effective.ID
+	}
+
+	logger.Warn(am.ctx, "No effective LLM config found for user %s", userID)
+	return ""
+}
+
 // CreateSession 创建新会话
 func (am *AgentManager) CreateSession(userID, llmConfigID string) *ChatSession {
 	am.mu.Lock()
 	defer am.mu.Unlock()
 
+	resolvedLLMID := am.resolveSessionLLMConfigID(userID, llmConfigID)
 	session := &ChatSession{
 		ID:          uuid.New().String(),
 		UserID:      userID,
-		LLMConfigID: llmConfigID,
+		LLMConfigID: resolvedLLMID,
 		Messages:    []ChatMessage{},
 		CreatedAt:   time.Now(),
 		UpdatedAt:   time.Now(),
@@ -991,7 +1017,7 @@ func (am *AgentManager) CreateSession(userID, llmConfigID string) *ChatSession {
 	dbSession := &models.AgentSession{
 		ID:          session.ID,
 		UserID:      session.UserID,
-		LLMConfigID: llmConfigID,
+		LLMConfigID: resolvedLLMID,
 		CreatedAt:   session.CreatedAt,
 		UpdatedAt:   session.UpdatedAt,
 	}
@@ -1001,7 +1027,7 @@ func (am *AgentManager) CreateSession(userID, llmConfigID string) *ChatSession {
 
 	// ✅ 不再提前创建 Agent 实例，改为在 SendMessage 时按需创建
 	logger.Info(am.ctx, "✓ Created session %s (LLM: %s), Agent instances will be created on demand",
-		session.ID, llmConfigID)
+		session.ID, resolvedLLMID)
 
 	return session
 }

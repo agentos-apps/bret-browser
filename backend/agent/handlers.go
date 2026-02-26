@@ -110,7 +110,7 @@ func (h *Handler) SendMessage(c *gin.Context) {
 	// 如果指定了 LLM 配置，临时切换
 	var originalConfig *models.LLMConfigModel
 	if req.LLMConfigID != "" {
-		config, err := h.manager.db.GetLLMConfigForUser(userID, req.LLMConfigID)
+		config, err := h.manager.db.GetLLMConfigForUserOrSystem(userID, req.LLMConfigID)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "error.configNotFound"})
 			return
@@ -198,7 +198,7 @@ func (h *Handler) SetLLMConfig(c *gin.Context) {
 	}
 
 	// 从数据库获取 LLM 配置
-	config, err := h.manager.db.GetLLMConfigForUser(userID, req.ConfigID)
+	config, err := h.manager.db.GetLLMConfigForUserOrSystem(userID, req.ConfigID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "error.configNotFound"})
 		return

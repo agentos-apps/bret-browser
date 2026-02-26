@@ -32,6 +32,18 @@ type DeepSeekToolWrapper struct {
 	cleanedName  string
 }
 
+func normalizeProvider(provider string) string {
+	p := strings.ToLower(strings.TrimSpace(provider))
+	switch p {
+	case "claude", "anthropic", "anthropic-compatible", "anthropic_compatible", "anthropic-standard", "anthropic_standard":
+		return "anthropic"
+	case "openai-compatible", "openai_compatible", "openai-standard", "openai_standard":
+		return "openai"
+	default:
+		return p
+	}
+}
+
 // cleanToolName 清理工具名称，使其符合 DeepSeek 的要求 ^[a-zA-Z0-9_-]+$
 func cleanToolName(name string) string {
 	// 将不允许的字符替换为下划线
@@ -223,10 +235,10 @@ func (d *DeepSeekWrapper) fixTopPOptions(options []interfaces.GenerateOption) []
 // CreateLLMClient 根据配置创建 LLM 客户端
 // 支持多种 LLM 提供商,包括 OpenAI 兼容的 API
 func CreateLLMClient(config *models.LLMConfigModel) (interfaces.LLM, error) {
-	provider := strings.ToLower(config.Provider)
+	provider := normalizeProvider(config.Provider)
 
 	// Anthropic Claude 系列 - 使用原生 SDK
-	if provider == "anthropic" || provider == "claude" {
+	if provider == "anthropic" {
 		return createAnthropicClient(config)
 	}
 
@@ -280,7 +292,7 @@ func createDeepSeekClient(config *models.LLMConfigModel) (interfaces.LLM, error)
 // createOpenAICompatibleClient 创建 OpenAI 兼容客户端
 // 支持所有 OpenAI API 兼容的服务
 func createOpenAICompatibleClient(config *models.LLMConfigModel) (interfaces.LLM, error) {
-	provider := strings.ToLower(config.Provider)
+	provider := normalizeProvider(config.Provider)
 
 	opts := []openai.Option{
 		openai.WithModel(config.Model),
@@ -353,7 +365,7 @@ func getProviderBaseURL(provider, customBaseURL string) string {
 
 // GetProviderInfo 获取提供商信息 (用于日志和调试)
 func GetProviderInfo(config *models.LLMConfigModel) string {
-	provider := strings.ToLower(config.Provider)
+	provider := normalizeProvider(config.Provider)
 	baseURL := getProviderBaseURL(provider, config.BaseURL)
 
 	info := fmt.Sprintf("%s (%s)", config.Provider, config.Model)
@@ -371,7 +383,7 @@ func ValidateLLMConfig(config *models.LLMConfigModel) error {
 	}
 
 	// Ollama 本地运行时不需要 API Key
-	provider := strings.ToLower(config.Provider)
+	provider := normalizeProvider(config.Provider)
 	if provider != "ollama" && config.APIKey == "" {
 		return fmt.Errorf("api_key cannot be empty")
 	}
@@ -385,7 +397,7 @@ func ValidateLLMConfig(config *models.LLMConfigModel) error {
 
 // GetRecommendedModels 获取各提供商的推荐模型列表
 func GetRecommendedModels(provider string) []string {
-	provider = strings.ToLower(provider)
+	provider = normalizeProvider(provider)
 
 	modelsMap := map[string][]string{
 		// 国际模型
@@ -487,7 +499,7 @@ func GetRecommendedModels(provider string) []string {
 
 // SupportsToolCalling 检查模型是否支持工具调用
 func SupportsToolCalling(provider, model string) bool {
-	provider = strings.ToLower(provider)
+	provider = normalizeProvider(provider)
 	model = strings.ToLower(model)
 
 	// 已知支持工具调用的模型

@@ -416,6 +416,11 @@ export class TabManager {
     return list.slice(-Math.max(1, limit))
   }
 
+  getDownloadRecords(limit = 50): DownloadRecord[] {
+    const safeLimit = Math.max(1, limit)
+    return this.downloadRecords.slice(0, safeLimit).map((item) => ({ ...item }))
+  }
+
   getBrowserSettings(): BrowserSettings {
     return { ...this.browserSettings }
   }
@@ -825,8 +830,13 @@ export class TabManager {
     if (!this.isSettingsPageUrl(tab.url) && !this.isNewTabPageUrl(tab.url)) return
 
     const payload = JSON.stringify(this.browserSettings).replace(/</g, '\\u003c')
+    const settingsConfigPayload = JSON.stringify({
+      baseUrl: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
+    }).replace(/</g, '\\u003c')
     const script = `
       window.__BRET_SETTINGS__ = ${payload};
+      window.__BRET_SETTINGS_CONFIG__ = ${settingsConfigPayload};
+      window.dispatchEvent(new CustomEvent('bret:settings:config', { detail: window.__BRET_SETTINGS_CONFIG__ }));
       window.dispatchEvent(new CustomEvent('bret:settings:update', { detail: window.__BRET_SETTINGS__ }));
     `
 

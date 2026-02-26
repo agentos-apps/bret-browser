@@ -53,6 +53,7 @@ func (b *BretBrowserTools) RegisterTools(registry *sdktools.Registry) error {
 		{"browser_handle_dialog", "处理对话框"},
 		{"browser_console_messages", "获取控制台消息"},
 		{"browser_network_requests", "获取网络请求"},
+		{"browser_download_records", "获取下载记录"},
 		{"browser_script_list", "脚本列表"},
 		{"browser_script_get", "获取脚本"},
 		{"browser_script_upsert", "创建/更新脚本"},
@@ -189,6 +190,9 @@ func (t *ElectronTool) Parameters() map[string]interfaces.ParameterSpec {
 		"browser_network_requests": {
 			"limit": {Type: "number", Description: "返回的最大请求数", Required: false},
 		},
+		"browser_download_records": {
+			"limit": {Type: "number", Description: "返回的最大下载记录数", Required: false},
+		},
 	}
 	if specs, ok := paramSpecs[t.name]; ok {
 		return specs
@@ -249,7 +253,9 @@ func (b *BretBrowserTools) callElectron(ctx context.Context, toolName string, ar
 		"name": toolName,
 		"args": args,
 	}
-	log.Printf("[工具日志] backend callElectron name=%s args=%v", toolName, args)
+	if !shouldSuppressBridgeLog(toolName, args) {
+		log.Printf("[工具日志] backend callElectron name=%s args=%v", toolName, args)
+	}
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal payload: %w", err)
@@ -296,6 +302,15 @@ func (b *BretBrowserTools) callElectron(ctx context.Context, toolName string, ar
 		return data, nil
 	}
 	return result, nil
+}
+
+func shouldSuppressBridgeLog(toolName string, args map[string]interface{}) bool {
+	if toolName != "browser_evaluate" || args == nil {
+		return false
+	}
+	script, _ := args["script"].(string)
+	return strings.Contains(script, "__startRecordingRequest__") &&
+		strings.Contains(script, "__stopRecordingRequest__")
 }
 
 // getToolInputSchema 返回工具的完整 JSON Schema
@@ -723,6 +738,15 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 				"limit": map[string]interface{}{
 					"type":        "number",
 					"description": "返回的最大请求数",
+				},
+			},
+		},
+		"browser_download_records": {
+			"type": "object",
+			"properties": map[string]interface{}{
+				"limit": map[string]interface{}{
+					"type":        "number",
+					"description": "返回的最大下载记录数",
 				},
 			},
 		},

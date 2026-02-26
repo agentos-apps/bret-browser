@@ -26,7 +26,7 @@ export const UserMenuButton: React.FC<UserMenuButtonProps> = ({ user }) => {
 
     // 菜单尺寸（估算）
     const menuWidth = 220;
-    const menuHeight = 280; // 用户信息 + 3个菜单项 + 登出按钮
+    const menuHeight = 332; // 用户信息 + 菜单项 + 登出按钮
     const menuGap = 4;
 
     // 计算菜单位置（按钮下方，右对齐）

@@ -53,6 +53,7 @@ export type ToolCallName =
   | 'browser_handle_dialog'
   | 'browser_console_messages'
   | 'browser_network_requests'
+  | 'browser_download_records'
   | 'fileops'
   | 'bark'
   | 'git'
@@ -221,6 +222,10 @@ export type BrowserNetworkRequestsToolArgs = {
   limit?: number;
 };
 
+export type BrowserDownloadRecordsToolArgs = {
+  limit?: number;
+};
+
 export type ToolCallArgsMap = {
   browser_snapshot: ReadPageToolArgs;
   browser_element_action: ElementActionToolArgs;
@@ -242,6 +247,12 @@ export type ToolCallArgsMap = {
   browser_handle_dialog: BrowserHandleDialogToolArgs;
   browser_console_messages: BrowserConsoleMessagesToolArgs;
   browser_network_requests: BrowserNetworkRequestsToolArgs;
+  browser_download_records: BrowserDownloadRecordsToolArgs;
+  fileops: Record<string, unknown>;
+  bark: Record<string, unknown>;
+  git: Record<string, unknown>;
+  pyexec: Record<string, unknown>;
+  webfetch: Record<string, unknown>;
   browser_script_list: ScriptListToolArgs;
   browser_script_get: ScriptGetToolArgs;
   browser_script_upsert: ScriptUpsertToolArgs;

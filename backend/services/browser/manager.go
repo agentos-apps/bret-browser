@@ -15,16 +15,16 @@ import (
 	"sync"
 	"time"
 
-	"litevar/bret-browser/backend/config"
-	"litevar/bret-browser/backend/llm"
-	"litevar/bret-browser/backend/models"
-	"litevar/bret-browser/backend/pkg/logger"
-	"litevar/bret-browser/backend/storage"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/launcher/flags"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/go-rod/stealth"
+	"litevar/bret-browser/backend/config"
+	"litevar/bret-browser/backend/llm"
+	"litevar/bret-browser/backend/models"
+	"litevar/bret-browser/backend/pkg/logger"
+	"litevar/bret-browser/backend/storage"
 )
 
 //go:embed scripts/float_button.js
@@ -82,6 +82,7 @@ type Manager struct {
 	llmManager *llm.Manager
 	mu         sync.Mutex
 	recorder   *Recorder
+	engine     BrowserEngine
 
 	// 多实例管理
 	instances         map[string]*BrowserInstanceRuntime // 实例 ID -> 运行时信息
@@ -109,7 +110,7 @@ type Manager struct {
 func NewManager(cfg *config.Config, db *storage.BoltDB, llmManager *llm.Manager) *Manager {
 	recorder := NewRecorder()
 	// 设置 API 服务器端口
-	if cfg.Server != nil && cfg.Server.Port != "" {
+	if cfg != nil && cfg.Server != nil && cfg.Server.Port != "" {
 		recorder.SetAPIServerPort(cfg.Server.Port)
 	}
 
@@ -118,17 +119,20 @@ func NewManager(cfg *config.Config, db *storage.BoltDB, llmManager *llm.Manager)
 		recorder.SetLLMManager(llmManager)
 	}
 
-	return &Manager{
+	manager := &Manager{
 		config:     cfg,
 		db:         db,
 		llmManager: llmManager,
 		recorder:   recorder,
 		instances:  make(map[string]*BrowserInstanceRuntime),
 	}
+
+	manager.engine = newBrowserEngine(manager)
+	return manager
 }
 
-// Start 启动浏览器
-func (m *Manager) Start(ctx context.Context) error {
+// startWithRod 启动浏览器（Rod 引擎实现）
+func (m *Manager) startWithRod(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -412,8 +416,8 @@ func (m *Manager) Start(ctx context.Context) error {
 	return nil
 }
 
-// Stop 停止浏览器
-func (m *Manager) Stop() error {
+// stopWithRod 停止浏览器（Rod 引擎实现）
+func (m *Manager) stopWithRod() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -498,6 +502,10 @@ func (m *Manager) IsRunning() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if m.engine != nil && m.engine.Name() == BrowserEngineElectron {
+		return m.isRunning
+	}
+
 	// 检查是否有当前实例ID
 	if m.currentInstanceID == "" {
 		return m.isRunning // 向后兼容：如果没有实例ID，使用旧逻辑
@@ -520,13 +528,18 @@ func (m *Manager) CloseActivePage(ctx context.Context, page *rod.Page) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if !m.isRunning || m.browser == nil {
-		return fmt.Errorf("browser is not running")
-	}
-
+	// Electron 引擎或未返回页面句柄时，保持兼容为 no-op
 	if page == nil {
 		logger.Warn(ctx, "No active page to close")
 		return nil
+	}
+
+	if m.engine != nil && m.engine.Name() == BrowserEngineElectron {
+		return nil
+	}
+
+	if !m.isRunning || m.browser == nil {
+		return fmt.Errorf("browser is not running")
 	}
 
 	logger.Info(ctx, "Closing active page...")
@@ -538,8 +551,8 @@ func (m *Manager) CloseActivePage(ctx context.Context, page *rod.Page) error {
 	return nil
 }
 
-// Status 获取浏览器状态
-func (m *Manager) Status() map[string]interface{} {
+// statusWithRod 获取浏览器状态（Rod 引擎实现）
+func (m *Manager) statusWithRod() map[string]interface{} {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -619,9 +632,9 @@ func (m *Manager) setPageWindow(page *rod.Page) {
 	)
 }
 
-// OpenPage 打开一个新页面
+// openPageWithRod 打开一个新页面（Rod 引擎实现）
 // instanceID: 指定实例ID，空字符串表示使用当前实例
-func (m *Manager) OpenPage(url string, language string, instanceID string, norecord ...bool) (err error) {
+func (m *Manager) openPageWithRod(url string, language string, instanceID string, norecord ...bool) (err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -812,6 +825,12 @@ func (m *Manager) getConfigForURL(url string) *models.BrowserConfig {
 
 // GetCurrentPageCookies 获取当前活动页面的所有 Cookie
 func (m *Manager) GetCurrentPageCookies() (interface{}, error) {
+	if m.engine != nil && m.engine.Name() == BrowserEngineElectron {
+		if engine, ok := m.engine.(*ElectronEngine); ok {
+			return engine.GetCurrentPageCookies(context.Background())
+		}
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -828,10 +847,9 @@ func (m *Manager) GetCurrentPageCookies() (interface{}, error) {
 	return cookies, nil
 }
 
-// StartRecording 开始录制操作
-// StartRecording 开始录制操作
+// startRecordingWithRod 开始录制操作（Rod 引擎实现）
 // instanceID: 指定实例ID，空字符串表示使用当前实例
-func (m *Manager) StartRecording(ctx context.Context, instanceID string) error {
+func (m *Manager) startRecordingWithRod(ctx context.Context, instanceID string) error {
 	m.mu.Lock()
 	currentLang := m.currentLanguage
 	if currentLang == "" {
@@ -873,8 +891,8 @@ func (m *Manager) StartRecording(ctx context.Context, instanceID string) error {
 	return nil
 }
 
-// StopRecording 停止录制
-func (m *Manager) StopRecording(ctx context.Context) ([]models.ScriptAction, []models.DownloadedFile, error) {
+// stopRecordingWithRod 停止录制（Rod 引擎实现）
+func (m *Manager) stopRecordingWithRod(ctx context.Context) ([]models.ScriptAction, []models.DownloadedFile, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -891,12 +909,25 @@ func (m *Manager) StopRecording(ctx context.Context) ([]models.ScriptAction, []m
 
 // IsRecording 检查是否正在录制
 func (m *Manager) IsRecording() bool {
+	if m.engine != nil && m.engine.Name() == BrowserEngineElectron {
+		if engine, ok := m.engine.(*ElectronEngine); ok {
+			return engine.IsRecording()
+		}
+	}
 	return m.recorder.IsRecording()
 }
 
 // GetRecordingInfo 获取录制信息
 func (m *Manager) GetRecordingInfo() map[string]interface{} {
-	info := m.recorder.GetRecordingInfo()
+	var info map[string]interface{}
+	if m.engine != nil && m.engine.Name() == BrowserEngineElectron {
+		if engine, ok := m.engine.(*ElectronEngine); ok {
+			info = engine.GetRecordingInfo()
+		}
+	}
+	if info == nil {
+		info = m.recorder.GetRecordingInfo()
+	}
 
 	// 如果是页面内停止的录制,添加标记和actions
 	m.mu.Lock()
@@ -926,9 +957,9 @@ func (m *Manager) ClearInPageRecordingState() {
 	m.mu.Unlock()
 }
 
-// PlayScript 回放脚本
+// playScriptWithRod 回放脚本（Rod 引擎实现）
 // instanceID: 指定实例ID，空字符串表示使用当前实例
-func (m *Manager) PlayScript(ctx context.Context, script *models.Script, instanceID string) (result *models.PlayResult, page *rod.Page, err error) {
+func (m *Manager) playScriptWithRod(ctx context.Context, script *models.Script, instanceID string) (result *models.PlayResult, page *rod.Page, err error) {
 	// 捕获 panic 并转换为错误
 	defer func() {
 		if r := recover(); r != nil {
@@ -1511,8 +1542,8 @@ func (m *Manager) setInstanceActivePage(instanceID string, page *rod.Page) error
 	return nil
 }
 
-// StartInstance 启动指定浏览器实例
-func (m *Manager) StartInstance(ctx context.Context, instanceID string) error {
+// startInstanceWithRod 启动指定浏览器实例（Rod 引擎实现）
+func (m *Manager) startInstanceWithRod(ctx context.Context, instanceID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -1744,8 +1775,8 @@ func (m *Manager) startInstanceInternal(ctx context.Context, instanceID string) 
 	return nil
 }
 
-// StopInstance 停止指定浏览器实例
-func (m *Manager) StopInstance(ctx context.Context, instanceID string) error {
+// stopInstanceWithRod 停止指定浏览器实例（Rod 引擎实现）
+func (m *Manager) stopInstanceWithRod(ctx context.Context, instanceID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -1830,8 +1861,8 @@ func (m *Manager) StopInstance(ctx context.Context, instanceID string) error {
 	return nil
 }
 
-// SwitchInstance 切换当前活动实例
-func (m *Manager) SwitchInstance(ctx context.Context, instanceID string) error {
+// switchInstanceWithRod 切换当前活动实例（Rod 引擎实现）
+func (m *Manager) switchInstanceWithRod(ctx context.Context, instanceID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

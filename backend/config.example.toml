@@ -9,11 +9,13 @@ port = "8080"
 [database]
 path = "./data/browserwing.db"
 
-# LLM配置
+# 系统内置 LLM 配置（仅支持一个）
+# 用户自己的 LLM 通过浏览器设置页管理并存入数据库
 [llm]
 provider = "openai"  # 支持: openai, siliconflow 等
 api_key = "your-api-key-here"
 model = "gpt-3.5-turbo"
+base_url = ""
 
 # 浏览器配置
 [browser]

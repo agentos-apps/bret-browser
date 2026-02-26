@@ -340,6 +340,7 @@ export class AgentService {
       }
 
       if (data.type === 'tool_call' && data.tool_call) {
+        console.log('tool_call', data.tool_call);
         const toolName = (data.tool_call.tool_name || 'tool') as ToolCallName;
         const existing = this.toolCallMap.get(toolName);
         let toolId = existing?.id;

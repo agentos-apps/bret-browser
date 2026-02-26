@@ -135,7 +135,7 @@ func main() {
 	}
 
 	// 初始化 Agent 管理器
-	callbackRegistry := btools.NewCallbackRegistry()
+	callbackRegistry := btools.DefaultCallbackRegistry()
 	agentManager, err := agent.NewAgentManager(db, mcpServer, callbackRegistry)
 	if err != nil {
 		log.Printf("Warning: Failed to initialize Agent manager: %v", err)

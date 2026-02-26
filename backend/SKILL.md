@@ -576,7 +576,7 @@ curl -X POST 'http://{host}/api/v1/executor/batch' \
 ## Best Practices
 
 1. **Discovery first:** If unsure, call `/help` or `/help?command=<name>` to learn about commands
-2. **Structure first:** Always call `/semantic-tree` after navigation to understand the page
+2. **Structure first:** Always call `/snapshot` after navigation to understand the page
 3. **Use semantic indices:** They're more reliable than CSS selectors (elements might have dynamic classes)
 4. **Wait for dynamic content:** Use `/wait` before interacting with elements that load asynchronously
 5. **Batch when possible:** Use `/batch` for multiple sequential operations

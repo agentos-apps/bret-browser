@@ -151,6 +151,10 @@ export type BrowserNetworkRequestsToolArgs = {
   limit?: number
 }
 
+export type BrowserDownloadRecordsToolArgs = {
+  limit?: number
+}
+
 export type ToolCallName =
   | 'browser_snapshot'
   | 'browser_element_action'
@@ -172,6 +176,7 @@ export type ToolCallName =
   | 'browser_handle_dialog'
   | 'browser_console_messages'
   | 'browser_network_requests'
+  | 'browser_download_records'
   | 'browser_script_list'
   | 'browser_script_get'
   | 'browser_script_upsert'
@@ -199,6 +204,7 @@ export type ToolCallArgsMap = {
   browser_handle_dialog: BrowserHandleDialogToolArgs
   browser_console_messages: BrowserConsoleMessagesToolArgs
   browser_network_requests: BrowserNetworkRequestsToolArgs
+  browser_download_records: BrowserDownloadRecordsToolArgs
   browser_script_list: ScriptListToolArgs
   browser_script_get: ScriptGetToolArgs
   browser_script_upsert: ScriptUpsertToolArgs
