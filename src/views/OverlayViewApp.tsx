@@ -16,19 +16,23 @@ export const OverlayViewApp: React.FC = () => {
   useEffect(() => {
     const removeOmniboxShow = window.ipcRenderer.on('overlay:omnibox:show', (_event, payload: OmniboxOverlayPayload) => {
       setOmnibox(payload);
+      setUserMenu(null);
     });
     const removeOmniboxUpdate = window.ipcRenderer.on(
       'overlay:omnibox:update',
       (_event, payload: OmniboxOverlayPayload) => {
         setOmnibox(payload);
+        setUserMenu(null);
       },
     );
     const removeOmniboxHide = window.ipcRenderer.on('overlay:omnibox:hide', () => {
       setOmnibox(null);
       setHoverIndex(null);
-      setUserMenu(null);
     });
     const removeUserMenuShow = window.ipcRenderer.on('overlay:usermenu:show', (_event, payload: UserMenuPayload) => {
+      // 用户菜单显示时仅清理 overlay 内部的 omnibox 状态，避免 request-close 回流把菜单边界清空。
+      setOmnibox(null);
+      setHoverIndex(null);
       setUserMenu(payload);
     });
     const removeUserMenuHide = window.ipcRenderer.on('overlay:usermenu:hide', () => {
@@ -65,8 +69,6 @@ export const OverlayViewApp: React.FC = () => {
 
   const handleCloseUserMenu = useCallback(() => {
     window.browserAPI?.hideUserMenu();
-    window.browserAPI?.setOverlayBounds(null);
-    window.browserAPI?.setOverlayInteractive(false);
   }, []);
 
   useEffect(() => {

@@ -53,30 +53,12 @@ func (m *Manager) Status() map[string]interface{} {
 }
 
 // OpenPage 打开页面（委托给当前引擎）。
-func (m *Manager) OpenPage(url string, language string, instanceID string, norecord ...bool) error {
+func (m *Manager) OpenPage(url string, language string, instanceID string) error {
 	engine := m.getEngine()
 	if engine == nil {
 		return fmt.Errorf("浏览器引擎未初始化")
 	}
-	return engine.OpenPage(url, language, instanceID, norecord...)
-}
-
-// StartRecording 开始录制（委托给当前引擎）。
-func (m *Manager) StartRecording(ctx context.Context, instanceID string) error {
-	engine := m.getEngine()
-	if engine == nil {
-		return fmt.Errorf("浏览器引擎未初始化")
-	}
-	return engine.StartRecording(ctx, instanceID)
-}
-
-// StopRecording 停止录制（委托给当前引擎）。
-func (m *Manager) StopRecording(ctx context.Context) ([]models.ScriptAction, []models.DownloadedFile, error) {
-	engine := m.getEngine()
-	if engine == nil {
-		return nil, nil, fmt.Errorf("浏览器引擎未初始化")
-	}
-	return engine.StopRecording(ctx)
+	return engine.OpenPage(url, language, instanceID)
 }
 
 // PlayScript 回放脚本（委托给当前引擎）。

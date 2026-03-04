@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	btools "litevar/bret-browser/backend/bridge"
@@ -52,24 +51,10 @@ type electronSnapshotElement struct {
 	TagName string `json:"tagName"`
 }
 
-type electronRecordingState struct {
-	StartTime       time.Time
-	StartURL        string
-	Language        string
-	Actions         []models.ScriptAction
-	DownloadedFiles []models.DownloadedFile
-	LastSyncedCount int
-	SyncCancel      context.CancelFunc
-}
-
 // ElectronEngine 使用已注册回调通道调用 Electron 工具，实现 browser API 的 Electron 引擎。
 type ElectronEngine struct {
 	manager *Manager
 	tools   *btools.BretBrowserTools
-
-	mu               sync.Mutex
-	recording        *electronRecordingState
-	inPagePollCancel context.CancelFunc
 }
 
 func NewElectronEngine(manager *Manager) BrowserEngine {
@@ -118,9 +103,6 @@ func (e *ElectronEngine) Start(ctx context.Context) error {
 }
 
 func (e *ElectronEngine) Stop() error {
-	e.stopInPagePolling()
-	_, _, _, _ = e.stopRecordingInternal(context.Background(), false)
-
 	e.manager.mu.Lock()
 	defer e.manager.mu.Unlock()
 
@@ -176,20 +158,16 @@ func (e *ElectronEngine) Status() map[string]interface{} {
 	return status
 }
 
-func (e *ElectronEngine) OpenPage(url string, language string, instanceID string, norecord ...bool) error {
+func (e *ElectronEngine) OpenPage(url string, language string, instanceID string) error {
 	if strings.TrimSpace(url) == "" {
 		return fmt.Errorf("URL 不能为空")
 	}
 	if !e.manager.IsRunning() {
 		return fmt.Errorf("浏览器未运行")
 	}
-
-	if language == "" {
-		language = "zh-CN"
-	}
+	_ = language
 
 	e.manager.mu.Lock()
-	e.manager.currentLanguage = language
 	if strings.TrimSpace(instanceID) != "" {
 		e.manager.currentInstanceID = instanceID
 	}
@@ -210,144 +188,7 @@ func (e *ElectronEngine) OpenPage(url string, language string, instanceID string
 		return fmt.Errorf("页面导航失败: %s", toolErrorMessage(navigate))
 	}
 
-	noRecord := false
-	if len(norecord) > 0 {
-		noRecord = norecord[0]
-	}
-	if noRecord {
-		return nil
-	}
-
-	if err := e.injectFloatButton(context.Background(), language); err != nil {
-		logger.Warn(context.Background(), "注入录制浮动按钮失败: %v", err)
-	}
-	e.startInPagePolling(instanceID)
-
 	return nil
-}
-
-func (e *ElectronEngine) StartRecording(ctx context.Context, instanceID string) error {
-	if !e.manager.IsRunning() {
-		return fmt.Errorf("浏览器未运行")
-	}
-
-	e.mu.Lock()
-	if e.recording != nil {
-		e.mu.Unlock()
-		return fmt.Errorf("录制已在进行中")
-	}
-	e.mu.Unlock()
-
-	language := "zh-CN"
-	e.manager.mu.Lock()
-	if strings.TrimSpace(e.manager.currentLanguage) != "" {
-		language = e.manager.currentLanguage
-	}
-	if strings.TrimSpace(instanceID) != "" {
-		e.manager.currentInstanceID = instanceID
-	}
-	e.manager.mu.Unlock()
-
-	startURL := ""
-	if info, err := e.executeTool(ctx, "browser_get_page_info", map[string]interface{}{}); err == nil && info != nil {
-		if u, ok := readPath(info.Metadata, "pageInfo", "url").(string); ok {
-			startURL = u
-		}
-	}
-
-	if err := e.injectRecorderScript(ctx, language); err != nil {
-		return err
-	}
-
-	syncCtx, syncCancel := context.WithCancel(context.Background())
-	recording := &electronRecordingState{
-		StartTime:       time.Now(),
-		StartURL:        startURL,
-		Language:        language,
-		Actions:         make([]models.ScriptAction, 0),
-		DownloadedFiles: make([]models.DownloadedFile, 0),
-		SyncCancel:      syncCancel,
-	}
-
-	e.mu.Lock()
-	e.recording = recording
-	e.mu.Unlock()
-
-	// 录制可直接通过 /browser/record/start 触发，此时不会经过 OpenPage，
-	// 需要确保页面内 start/stop 请求轮询已启动，避免“结束录制”按钮失效。
-	e.startInPagePolling(instanceID)
-
-	go e.syncRecordingLoop(syncCtx)
-	logger.Info(ctx, "Electron 录制已开始")
-	return nil
-}
-
-func (e *ElectronEngine) StopRecording(ctx context.Context) ([]models.ScriptAction, []models.DownloadedFile, error) {
-	actions, files, _, err := e.stopRecordingInternal(ctx, false)
-	return actions, files, err
-}
-
-func (e *ElectronEngine) stopRecordingInternal(ctx context.Context, inPageStop bool) ([]models.ScriptAction, []models.DownloadedFile, string, error) {
-	e.mu.Lock()
-	recording := e.recording
-	if recording == nil {
-		e.mu.Unlock()
-		return nil, nil, "", fmt.Errorf("录制未开始")
-	}
-	cancel := recording.SyncCancel
-	e.mu.Unlock()
-
-	if cancel != nil {
-		cancel()
-	}
-
-	latestActions := e.fetchRecordedActions(ctx)
-	latestDownloads := e.fetchDownloadedFiles(ctx)
-	if len(latestActions) > 0 {
-		e.mu.Lock()
-		if e.recording != nil {
-			e.recording.Actions = mergeScriptActionsByTimestamp(e.recording.Actions, latestActions)
-		}
-		e.mu.Unlock()
-	}
-	if len(latestDownloads) > 0 {
-		e.mu.Lock()
-		if e.recording != nil {
-			e.recording.DownloadedFiles = mergeDownloadedFiles(e.recording.DownloadedFiles, latestDownloads)
-		}
-		e.mu.Unlock()
-	}
-
-	_ = e.cleanupRecorderArtifacts(ctx)
-
-	e.mu.Lock()
-	recording = e.recording
-	e.recording = nil
-	e.mu.Unlock()
-
-	if recording == nil {
-		return nil, nil, "", fmt.Errorf("录制状态已丢失")
-	}
-
-	actions := make([]models.ScriptAction, len(recording.Actions))
-	copy(actions, recording.Actions)
-	files := make([]models.DownloadedFile, len(recording.DownloadedFiles))
-	copy(files, recording.DownloadedFiles)
-	startURL := recording.StartURL
-
-	if inPageStop {
-		e.manager.mu.Lock()
-		e.manager.lastRecordedActions = actions
-		e.manager.lastDownloadedFiles = files
-		e.manager.lastRecordedStartURL = startURL
-		e.manager.inPageRecordingStopped = true
-		e.manager.mu.Unlock()
-	}
-
-	// 录制停止后不再需要 stop 轮询，避免持续 evaluate 造成日志刷屏与无效轮询。
-	e.stopInPagePolling()
-
-	return actions, files, startURL, nil
 }
 
 func (e *ElectronEngine) PlayScript(ctx context.Context, script *models.Script, instanceID string) (*models.PlayResult, *rod.Page, error) {
@@ -609,34 +450,6 @@ func (e *ElectronEngine) SwitchInstance(ctx context.Context, instanceID string) 
 	}
 	logger.Info(ctx, "切换到实例: %s (running=%v)", instanceID, running)
 	return nil
-}
-
-func (e *ElectronEngine) IsRecording() bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.recording != nil
-}
-
-func (e *ElectronEngine) GetRecordingInfo() map[string]interface{} {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-
-	if e.recording == nil {
-		return map[string]interface{}{
-			"is_recording": false,
-			"count":        0,
-		}
-	}
-
-	return map[string]interface{}{
-		"is_recording":     true,
-		"start_time":       e.recording.StartTime.Format(time.RFC3339),
-		"duration":         time.Since(e.recording.StartTime).String(),
-		"count":            len(e.recording.Actions),
-		"start_url":        e.recording.StartURL,
-		"actions":          e.recording.Actions,
-		"downloaded_files": e.recording.DownloadedFiles,
-	}
 }
 
 func (e *ElectronEngine) GetCurrentPageCookies(ctx context.Context) (interface{}, error) {
@@ -1116,262 +929,6 @@ func (e *ElectronEngine) executeTool(ctx context.Context, toolName string, args 
 	return nil, fmt.Errorf("调用工具 %s 失败: %w", toolName, lastErr)
 }
 
-func (e *ElectronEngine) injectFloatButton(ctx context.Context, language string) error {
-	localizedFloatButtonScript := ReplaceI18nPlaceholders(floatButtonScript, language, FloatButtonI18n)
-	apiPort := ""
-	if e.manager.config != nil && e.manager.config.Server != nil {
-		apiPort = e.manager.config.Server.Port
-	}
-	finalScript := fmt.Sprintf(`(() => { %s; window.__browserwingAPIPort__ = %q; return true; })()`, localizedFloatButtonScript, apiPort)
-	result, err := e.executeTool(ctx, "browser_evaluate", map[string]interface{}{"script": finalScript})
-	if err != nil {
-		return err
-	}
-	if !result.Success {
-		return fmt.Errorf("%s", toolErrorMessage(result))
-	}
-	return nil
-}
-
-func (e *ElectronEngine) injectRecorderScript(ctx context.Context, language string) error {
-	localizedRecorderScript := ReplaceI18nPlaceholders(recorderScript, language, RecorderI18n)
-	localizedIframeRecorderScript := ReplaceI18nPlaceholders(iframeRecorderScript, language, RecorderI18n)
-	script := fmt.Sprintf(`(() => {
-		window.__browserwingRecordingMode__ = true;
-		%s
-		%s
-		const iframeRecorderSource = %q;
-		const injectIframeRecorder = () => {
-			const iframes = Array.from(document.querySelectorAll('iframe'));
-			iframes.forEach((iframe) => {
-				try {
-					if (!iframe || !iframe.contentWindow) return;
-					iframe.contentWindow.eval(iframeRecorderSource);
-				} catch (_) {
-					// 跨域 iframe 无法注入，忽略
-				}
-			});
-		};
-		injectIframeRecorder();
-		if (!window.__browserwingIframeObserver__) {
-			window.__browserwingIframeObserver__ = new MutationObserver(() => injectIframeRecorder());
-			window.__browserwingIframeObserver__.observe(document.documentElement || document.body, { childList: true, subtree: true });
-		}
-		window.__isRecordingActive__ = true;
-		if (typeof createRecorderUI === 'function') createRecorderUI();
-		if (typeof createHighlightElement === 'function') createHighlightElement();
-		return true;
-	})()`, localizedRecorderScript, iframeMessageListenerScript, localizedIframeRecorderScript)
-	result, err := e.executeTool(ctx, "browser_evaluate", map[string]interface{}{"script": script})
-	if err != nil {
-		return err
-	}
-	if !result.Success {
-		return fmt.Errorf("注入录制脚本失败: %s", toolErrorMessage(result))
-	}
-	return nil
-}
-
-func (e *ElectronEngine) cleanupRecorderArtifacts(ctx context.Context) error {
-	script := `(() => {
-		if (window.__recorderUI__ && window.__recorderUI__.panel) {
-			try { window.__recorderUI__.panel.remove(); } catch (_) {}
-		}
-		if (window.__highlightElement__) {
-			try { window.__highlightElement__.remove(); } catch (_) {}
-		}
-		delete window.__browserwingRecorder__;
-		delete window.__recordedActions__;
-		delete window.__recorderUI__;
-		delete window.__highlightElement__;
-		delete window.__highlightLabel__;
-		delete window.__selectedElement__;
-		delete window.__extractMode__;
-		delete window.__aiExtractMode__;
-		delete window.__lastInputTime__;
-		delete window.__inputTimers__;
-		delete window.__isRecordingActive__;
-		delete window.__startRecordingRequest__;
-		delete window.__stopRecordingRequest__;
-		if (window.__browserwingIframeObserver__) {
-			try { window.__browserwingIframeObserver__.disconnect(); } catch (_) {}
-			delete window.__browserwingIframeObserver__;
-		}
-		try { sessionStorage.removeItem('__browserwing_actions__'); } catch (_) {}
-		return true;
-	})()`
-	result, err := e.executeTool(ctx, "browser_evaluate", map[string]interface{}{"script": script})
-	if err != nil {
-		return err
-	}
-	if !result.Success {
-		return fmt.Errorf("%s", toolErrorMessage(result))
-	}
-	return nil
-}
-
-func (e *ElectronEngine) syncRecordingLoop(ctx context.Context) {
-	ticker := time.NewTicker(500 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			actions := e.fetchRecordedActions(context.Background())
-			downloads := e.fetchDownloadedFiles(context.Background())
-
-			e.mu.Lock()
-			if e.recording != nil {
-				if len(actions) > 0 {
-					e.recording.Actions = mergeScriptActionsByTimestamp(e.recording.Actions, actions)
-					e.recording.LastSyncedCount = len(e.recording.Actions)
-				}
-				if len(downloads) > 0 {
-					e.recording.DownloadedFiles = mergeDownloadedFiles(e.recording.DownloadedFiles, downloads)
-				}
-			}
-			e.mu.Unlock()
-		}
-	}
-}
-
-func (e *ElectronEngine) fetchRecordedActions(ctx context.Context) []models.ScriptAction {
-	result, err := e.executeTool(ctx, "browser_evaluate", map[string]interface{}{
-		"script": `(() => {
-			try {
-				const saved = sessionStorage.getItem('__browserwing_actions__');
-				if (saved) {
-					return JSON.parse(saved);
-				}
-			} catch (_) {}
-			return window.__recordedActions__ || [];
-		})()`,
-	})
-	if err != nil || result == nil || !result.Success {
-		return nil
-	}
-
-	value := extractEvaluateResult(result)
-	if value == nil {
-		return nil
-	}
-
-	bytes, err := json.Marshal(value)
-	if err != nil {
-		return nil
-	}
-	var actions []models.ScriptAction
-	if err := json.Unmarshal(bytes, &actions); err != nil {
-		return nil
-	}
-	return actions
-}
-
-func (e *ElectronEngine) fetchDownloadedFiles(ctx context.Context) []models.DownloadedFile {
-	result, err := e.executeTool(ctx, "browser_download_records", map[string]interface{}{"limit": 200})
-	if err != nil || result == nil || !result.Success {
-		return nil
-	}
-
-	rawRecords, ok := readPath(result.Metadata, "records").([]interface{})
-	if !ok || len(rawRecords) == 0 {
-		return nil
-	}
-
-	files := make([]models.DownloadedFile, 0, len(rawRecords))
-	for _, raw := range rawRecords {
-		record, ok := raw.(map[string]interface{})
-		if !ok {
-			continue
-		}
-
-		state, _ := record["state"].(string)
-		if state != "completed" {
-			continue
-		}
-
-		fileName, _ := record["filename"].(string)
-		url, _ := record["url"].(string)
-		savePath, _ := record["savePath"].(string)
-		totalBytes, _ := asInt(record["totalBytes"])
-		completedAt, hasCompletedAt := asInt(record["completedAt"])
-
-		downloadTime := time.Now()
-		if hasCompletedAt && completedAt > 0 {
-			downloadTime = time.UnixMilli(int64(completedAt))
-		}
-
-		files = append(files, models.DownloadedFile{
-			FileName:     fileName,
-			FilePath:     savePath,
-			URL:          url,
-			Size:         int64(totalBytes),
-			DownloadTime: downloadTime,
-		})
-	}
-	return files
-}
-
-func (e *ElectronEngine) startInPagePolling(instanceID string) {
-	e.stopInPagePolling()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	e.mu.Lock()
-	e.inPagePollCancel = cancel
-	e.mu.Unlock()
-
-	go func() {
-		ticker := time.NewTicker(500 * time.Millisecond)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				result, err := e.executeTool(context.Background(), "browser_evaluate", map[string]interface{}{
-					"script": `(() => {
-						const startRequested = !!window.__startRecordingRequest__;
-						if (startRequested) delete window.__startRecordingRequest__;
-						const stopRequested = !!window.__stopRecordingRequest__;
-						if (stopRequested) delete window.__stopRecordingRequest__;
-						return { startRequested, stopRequested };
-					})()`,
-				})
-				if err != nil || result == nil || !result.Success {
-					continue
-				}
-
-				payload, _ := extractEvaluateResult(result).(map[string]interface{})
-				if payload == nil {
-					continue
-				}
-
-				startRequested, _ := payload["startRequested"].(bool)
-				stopRequested, _ := payload["stopRequested"].(bool)
-
-				if startRequested && !e.IsRecording() {
-					_ = e.StartRecording(context.Background(), instanceID)
-				}
-				if stopRequested && e.IsRecording() {
-					_, _, _, _ = e.stopRecordingInternal(context.Background(), true)
-				}
-			}
-		}
-	}()
-}
-
-func (e *ElectronEngine) stopInPagePolling() {
-	e.mu.Lock()
-	cancel := e.inPagePollCancel
-	e.inPagePollCancel = nil
-	e.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-}
-
 func (e *ElectronEngine) getActiveTabID(ctx context.Context) (int, error) {
 	res, err := e.executeTool(ctx, "browser_tabs", map[string]interface{}{"action": "list"})
 	if err != nil {
@@ -1763,60 +1320,6 @@ func normalizeKey(key string) string {
 		}
 		return key
 	}
-}
-
-func mergeScriptActionsByTimestamp(existing []models.ScriptAction, incoming []models.ScriptAction) []models.ScriptAction {
-	if len(incoming) == 0 {
-		return existing
-	}
-	merged := make([]models.ScriptAction, 0, len(existing)+len(incoming))
-	merged = append(merged, existing...)
-	merged = append(merged, incoming...)
-
-	unique := make(map[int64]models.ScriptAction, len(merged))
-	for _, action := range merged {
-		if action.Timestamp == 0 {
-			action.Timestamp = time.Now().UnixMilli()
-		}
-		unique[action.Timestamp] = action
-	}
-
-	result := make([]models.ScriptAction, 0, len(unique))
-	for _, action := range unique {
-		result = append(result, action)
-	}
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].Timestamp < result[j].Timestamp
-	})
-	return result
-}
-
-func mergeDownloadedFiles(existing []models.DownloadedFile, incoming []models.DownloadedFile) []models.DownloadedFile {
-	if len(incoming) == 0 {
-		return existing
-	}
-
-	merged := make([]models.DownloadedFile, 0, len(existing)+len(incoming))
-	merged = append(merged, existing...)
-	merged = append(merged, incoming...)
-
-	unique := make(map[string]models.DownloadedFile, len(merged))
-	for _, file := range merged {
-		key := fmt.Sprintf("%s|%s|%s", strings.TrimSpace(file.FilePath), strings.TrimSpace(file.URL), strings.TrimSpace(file.FileName))
-		if strings.TrimSpace(key) == "||" {
-			continue
-		}
-		unique[key] = file
-	}
-
-	result := make([]models.DownloadedFile, 0, len(unique))
-	for _, file := range unique {
-		result = append(result, file)
-	}
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].DownloadTime.Before(result[j].DownloadTime)
-	})
-	return result
 }
 
 func evaluateActionCondition(condition *models.ActionCondition, variables map[string]string) (bool, error) {

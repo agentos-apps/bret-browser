@@ -104,12 +104,29 @@ const browserBridge = {
   selectOmniboxSuggestion: (url: string) => ipcRenderer.send('shell:omnibox:select', { url }),
   showUserMenu: (payload: any) => ipcRenderer.send('shell:overlay:usermenu:show', payload),
   hideUserMenu: () => ipcRenderer.send('shell:overlay:usermenu:hide'),
+  getRecordingStateSnapshot: () => ipcRenderer.invoke('shell:recording:state:snapshot'),
+  refreshRecordingState: () => ipcRenderer.send('shell:recording:state:refresh'),
   
   // Navigation
   navigate: (id: number, url: string) => ipcRenderer.send('shell:navigate', { id, url }),
   reload: (id: number) => ipcRenderer.send('shell:reload', { id }),
   goBack: (id: number) => ipcRenderer.send('shell:goBack', { id }),
   goForward: (id: number) => ipcRenderer.send('shell:goForward', { id }),
+}
+
+const recordingBridge = {
+  start: () => ipcRenderer.invoke('shell:recording:start'),
+  stop: () => ipcRenderer.invoke('shell:recording:stop'),
+  getState: () => ipcRenderer.invoke('shell:recording:state:get'),
+  clearState: () => ipcRenderer.invoke('shell:recording:state:clear'),
+  deleteActionAt: (index: number) => ipcRenderer.invoke('shell:recording:action:delete', { index }),
+  previewExecuteJSAt: (index: number) => ipcRenderer.invoke('shell:recording:action:preview-js', { index }),
+  setMode: (payload: {
+    extractMode?: boolean
+    extractType?: 'text' | 'html' | 'attribute'
+    aiExtractMode?: boolean
+    aiFormFillMode?: boolean
+  }) => ipcRenderer.invoke('shell:recording:mode:set', payload),
 }
 
 const agentBridge = {
@@ -138,6 +155,7 @@ const currentUrl = parseCurrentUrl()
 if (currentUrl && isShellViewPage(currentUrl)) {
   contextBridge.exposeInMainWorld('ipcRenderer', ipcBridge)
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
+  contextBridge.exposeInMainWorld('recordingAPI', recordingBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
   contextBridge.exposeInMainWorld('authAPI', authBridge)
 } else if (currentUrl && (isToolsPage(currentUrl) || isSettingsPage(currentUrl))) {

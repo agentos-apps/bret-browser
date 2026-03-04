@@ -381,56 +381,7 @@ func (h *Handler) GetCookies(c *gin.Context) {
 	c.JSON(http.StatusOK, cookieStore)
 }
 
-// ============= 脚本录制和回放相关 API =============
-
-// StartRecording 开始录制操作
-func (h *Handler) StartRecording(c *gin.Context) {
-	var req struct {
-		InstanceID string `json:"instance_id"` // 指定实例ID，空字符串表示使用当前实例
-	}
-	// 尝试解析请求体，如果失败或为空则使用默认值
-	_ = c.ShouldBindJSON(&req)
-
-	if !h.browserManager.IsRunning() {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "error.browserNotRunning"})
-		return
-	}
-
-	if err := h.browserManager.StartRecording(c.Request.Context(), req.InstanceID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.startRecordingFailed"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "success.recordingStarted"})
-}
-
-// StopRecording 停止录制
-func (h *Handler) StopRecording(c *gin.Context) {
-	actions, downloadedFiles, err := h.browserManager.StopRecording(c.Request.Context())
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.stopRecordingFailed"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"message":          "success.recordingStopped",
-		"actions":          actions,
-		"count":            len(actions),
-		"downloaded_files": downloadedFiles,
-	})
-}
-
-// GetRecordingStatus 获取录制状态
-func (h *Handler) GetRecordingStatus(c *gin.Context) {
-	info := h.browserManager.GetRecordingInfo()
-	c.JSON(http.StatusOK, info)
-}
-
-// ClearInPageRecordingState 清除页面内录制状态
-func (h *Handler) ClearInPageRecordingState(c *gin.Context) {
-	h.browserManager.ClearInPageRecordingState()
-	c.JSON(http.StatusOK, gin.H{"success": true})
-}
+// ============= 脚本回放和管理相关 API =============
 
 // SaveScript 保存脚本
 func (h *Handler) SaveScript(c *gin.Context) {

@@ -35,6 +35,37 @@ type UserMenuPayload = {
   };
 };
 
+type OverlayRecordingStateSnapshot = {
+  activeTabUrl: string;
+  browserStatus: {
+    is_running?: boolean;
+    engine?: string;
+  };
+  recordingStatus: {
+    is_recording?: boolean;
+    in_page_stopped?: boolean;
+    actions?: Array<Record<string, unknown>>;
+    downloaded_files?: Array<Record<string, unknown>>;
+    start_url?: string;
+  };
+  modeState: {
+    extractMode: boolean;
+    extractType: 'text' | 'html' | 'attribute';
+    aiExtractMode: boolean;
+    aiFormFillMode: boolean;
+    currentActionText: string;
+    currentActionTimestamp: number;
+  };
+};
+
+type RecordingStopResult = {
+  ok: boolean;
+  actions: Array<Record<string, unknown>>;
+  downloaded_files: Array<Record<string, unknown>>;
+  start_url: string;
+  error?: string;
+};
+
 declare global {
 interface Window {
   // expose in the `electron/preload/index.ts`
@@ -61,10 +92,33 @@ interface Window {
     selectOmniboxSuggestion: (url: string) => void
     showUserMenu: (payload: UserMenuPayload) => void
     hideUserMenu: () => void
+    getRecordingStateSnapshot: () => Promise<OverlayRecordingStateSnapshot | null>
+    refreshRecordingState: () => void
     navigate: (id: number, url: string) => void
     reload: (id: number) => void
     goBack: (id: number) => void
     goForward: (id: number) => void
+  }
+  recordingAPI: {
+    start: () => Promise<{ ok: boolean; error?: string }>
+    stop: () => Promise<RecordingStopResult>
+    getState: () => Promise<OverlayRecordingStateSnapshot | null>
+    clearState: () => Promise<{ ok: boolean; error?: string }>
+    deleteActionAt: (index: number) => Promise<{ ok: boolean; error?: string }>
+    previewExecuteJSAt: (index: number) => Promise<{ ok: boolean; error?: string; action?: unknown; result?: unknown }>
+    setMode: (payload: {
+      extractMode?: boolean
+      extractType?: 'text' | 'html' | 'attribute'
+      aiExtractMode?: boolean
+      aiFormFillMode?: boolean
+    }) => Promise<{ ok: boolean; error?: string; modeState?: {
+      extractMode: boolean
+      extractType: 'text' | 'html' | 'attribute'
+      aiExtractMode: boolean
+      aiFormFillMode: boolean
+      currentActionText: string
+      currentActionTimestamp: number
+    } }>
   }
   agentAPI: {
     readPage: () => Promise<{

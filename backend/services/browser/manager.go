@@ -32,13 +32,7 @@ type Manager struct {
 	instances         map[string]*BrowserInstanceRuntime
 	currentInstanceID string
 
-	// 录制状态（页面内停止录制兼容）
-	lastRecordedActions    []models.ScriptAction
-	lastRecordedStartURL   string
-	lastDownloadedFiles    []models.DownloadedFile
-	inPageRecordingStopped bool
-	currentLanguage        string
-	downloadPath           string
+	downloadPath string
 
 	// 运行状态
 	isRunning bool
@@ -82,56 +76,6 @@ func (m *Manager) GetCurrentPageCookies() (interface{}, error) {
 		}
 	}
 	return nil, fmt.Errorf("浏览器引擎不可用")
-}
-
-// IsRecording 检查是否正在录制。
-func (m *Manager) IsRecording() bool {
-	if m.engine != nil && m.engine.Name() == BrowserEngineElectron {
-		if engine, ok := m.engine.(*ElectronEngine); ok {
-			return engine.IsRecording()
-		}
-	}
-	return false
-}
-
-// GetRecordingInfo 获取录制信息。
-func (m *Manager) GetRecordingInfo() map[string]interface{} {
-	var info map[string]interface{}
-	if m.engine != nil && m.engine.Name() == BrowserEngineElectron {
-		if engine, ok := m.engine.(*ElectronEngine); ok {
-			info = engine.GetRecordingInfo()
-		}
-	}
-	if info == nil {
-		info = map[string]interface{}{
-			"is_recording": false,
-			"count":        0,
-		}
-	}
-
-	m.mu.Lock()
-	if m.inPageRecordingStopped {
-		info["in_page_stopped"] = true
-		info["actions"] = m.lastRecordedActions
-		info["count"] = len(m.lastRecordedActions)
-		info["downloaded_files"] = m.lastDownloadedFiles
-		if m.lastRecordedStartURL != "" {
-			info["start_url"] = m.lastRecordedStartURL
-		}
-	}
-	m.mu.Unlock()
-
-	return info
-}
-
-// ClearInPageRecordingState 清除页面内录制状态。
-func (m *Manager) ClearInPageRecordingState() {
-	m.mu.Lock()
-	m.inPageRecordingStopped = false
-	m.lastRecordedActions = nil
-	m.lastRecordedStartURL = ""
-	m.lastDownloadedFiles = nil
-	m.mu.Unlock()
 }
 
 // GetCurrentInstance 获取当前活动实例。

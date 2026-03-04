@@ -409,6 +409,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
     };
 
     window.browserAPI?.setOverlayBounds(viewBounds);
+    window.browserAPI?.setOverlayInteractive(true);
     
     const payload = buildOverlayPayload({
       x: SHADOW_MARGIN,

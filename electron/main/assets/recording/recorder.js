@@ -49,6 +49,7 @@ if (window.__browserwingRecorder__) {
 		var actionCount = document.createElement('div');
 		actionCount.id = '__browserwing_action_count__';
 		actionCount.style.cssText = 'color:#6b7280;font-size:12px;font-weight:600;background:#f3f4f6;padding:3px 8px;border-radius:6px;';
+		header.appendChild(headerLeft);
 		header.appendChild(actionCount);
 			
 		// 创建按钮区域
@@ -643,6 +644,11 @@ if (window.__browserwingRecorder__) {
 	
 	// 显示当前操作提示
 	var showCurrentAction = function(actionText) {
+		window.__browserwingCurrentAction__ = {
+			text: actionText || '',
+			timestamp: Date.now()
+		};
+
 		if (!window.__recorderUI__) return;
 		
 		var currentAction = window.__recorderUI__.currentAction;
@@ -970,16 +976,18 @@ if (window.__browserwingRecorder__) {
 				modeLabel = '{{EXIT_EXTRACT_ATTR}}';
 			}
 			
-			ui.extractBtn.textContent = modeLabel;
-			ui.extractBtn.style.background = '#111827';
-			ui.extractBtn.style.color = '#ffffff';
-			ui.extractBtn.style.borderColor = '#111827';
-			ui.extractBtn.onmouseover = function() {
-				this.style.opacity = '0.9';
-			};
-			ui.extractBtn.onmouseout = function() {
-				this.style.opacity = '1';
-			};
+			if (ui && ui.extractBtn) {
+				ui.extractBtn.textContent = modeLabel;
+				ui.extractBtn.style.background = '#111827';
+				ui.extractBtn.style.color = '#ffffff';
+				ui.extractBtn.style.borderColor = '#111827';
+				ui.extractBtn.onmouseover = function() {
+					this.style.opacity = '0.9';
+				};
+				ui.extractBtn.onmouseout = function() {
+					this.style.opacity = '1';
+				};
+			}
 			document.body.style.cursor = 'crosshair';
 			
 			// 根据抓取类型显示不同的提示
@@ -995,19 +1003,23 @@ if (window.__browserwingRecorder__) {
 			console.log('[BrowserWing] Extract mode enabled, type:', extractType);
 		} else {
 			// 关闭抓取模式
-			ui.extractBtn.textContent = '{{DATA_EXTRACT}}';
-			ui.extractBtn.style.background = '#ffffff';
-			ui.extractBtn.style.color = '#374151';
-			ui.extractBtn.style.borderColor = '#e5e7eb';
-			ui.extractBtn.onmouseover = function() {
-				this.style.background = '#f9fafb';
-				this.style.borderColor = '#d1d5db';
-			};
-			ui.extractBtn.onmouseout = function() {
-				this.style.background = '#ffffff';
-				this.style.borderColor = '#e5e7eb';
-			};
-			ui.menu.style.display = 'none';
+			if (ui && ui.extractBtn) {
+				ui.extractBtn.textContent = '{{DATA_EXTRACT}}';
+				ui.extractBtn.style.background = '#ffffff';
+				ui.extractBtn.style.color = '#374151';
+				ui.extractBtn.style.borderColor = '#e5e7eb';
+				ui.extractBtn.onmouseover = function() {
+					this.style.background = '#f9fafb';
+					this.style.borderColor = '#d1d5db';
+				};
+				ui.extractBtn.onmouseout = function() {
+					this.style.background = '#ffffff';
+					this.style.borderColor = '#e5e7eb';
+				};
+			}
+			if (ui && ui.menu) {
+				ui.menu.style.display = 'none';
+			}
 			document.body.style.cursor = 'default';
 			hideHighlight();
 			console.log('[BrowserWing] Extract mode disabled');
@@ -1029,28 +1041,32 @@ if (window.__browserwingRecorder__) {
 			}
 			
 			// 开启 AI 填充表单模式
-			ui.aiFormFillBtn.textContent = '{{EXIT_AI_FORMFILL}}';
-			ui.aiFormFillBtn.style.background = '#059669';
-			ui.aiFormFillBtn.onmouseover = function() {
-				this.style.opacity = '0.9';
-			};
-			ui.aiFormFillBtn.onmouseout = function() {
-				this.style.opacity = '1';
-			};
+			if (ui && ui.aiFormFillBtn) {
+				ui.aiFormFillBtn.textContent = '{{EXIT_AI_FORMFILL}}';
+				ui.aiFormFillBtn.style.background = '#059669';
+				ui.aiFormFillBtn.onmouseover = function() {
+					this.style.opacity = '0.9';
+				};
+				ui.aiFormFillBtn.onmouseout = function() {
+					this.style.opacity = '1';
+				};
+			}
 			document.body.style.cursor = 'crosshair';
 			showCurrentAction('{{AI_FORMFILL_MODE_ENABLED}}');
 			console.log('[BrowserWing] AI Form Fill mode enabled');
 		} else {
 			// 关闭 AI 填充表单模式
-			ui.aiFormFillBtn.textContent = '{{AI_FORMFILL}}';
-			ui.aiFormFillBtn.style.background = '#4b5563';
-			ui.aiFormFillBtn.style.borderColor = '#4b5563';
-			ui.aiFormFillBtn.onmouseover = function() {
-				this.style.opacity = '0.9';
-			};
-			ui.aiFormFillBtn.onmouseout = function() {
-				this.style.opacity = '1';
-			};
+			if (ui && ui.aiFormFillBtn) {
+				ui.aiFormFillBtn.textContent = '{{AI_FORMFILL}}';
+				ui.aiFormFillBtn.style.background = '#4b5563';
+				ui.aiFormFillBtn.style.borderColor = '#4b5563';
+				ui.aiFormFillBtn.onmouseover = function() {
+					this.style.opacity = '0.9';
+				};
+				ui.aiFormFillBtn.onmouseout = function() {
+					this.style.opacity = '1';
+				};
+			}
 			document.body.style.cursor = 'default';
 			window.__selectedElement__ = null;
 			hideHighlight();
@@ -1073,28 +1089,32 @@ if (window.__browserwingRecorder__) {
 			}
 			
 			// 开启 AI 提取模式
-			ui.aiExtractBtn.textContent = '{{EXIT_AI_EXTRACT}}';
-			ui.aiExtractBtn.style.background = '#111827';
-			ui.aiExtractBtn.onmouseover = function() {
-				this.style.opacity = '0.9';
-			};
-			ui.aiExtractBtn.onmouseout = function() {
-				this.style.opacity = '1';
-			};
+			if (ui && ui.aiExtractBtn) {
+				ui.aiExtractBtn.textContent = '{{EXIT_AI_EXTRACT}}';
+				ui.aiExtractBtn.style.background = '#111827';
+				ui.aiExtractBtn.onmouseover = function() {
+					this.style.opacity = '0.9';
+				};
+				ui.aiExtractBtn.onmouseout = function() {
+					this.style.opacity = '1';
+				};
+			}
 			document.body.style.cursor = 'crosshair';
 			showCurrentAction('{{AI_EXTRACT_MODE_ENABLED}}');
 			console.log('[BrowserWing] AI Extract mode enabled');
 		} else {
 			// 关闭 AI 提取模式
-			ui.aiExtractBtn.textContent = '{{AI_EXTRACT}}';
-			ui.aiExtractBtn.style.background = '#111827';
-			ui.aiExtractBtn.style.borderColor = '#111827';
-			ui.aiExtractBtn.onmouseover = function() {
-				this.style.opacity = '0.9';
-			};
-			ui.aiExtractBtn.onmouseout = function() {
-				this.style.opacity = '1';
-			};
+			if (ui && ui.aiExtractBtn) {
+				ui.aiExtractBtn.textContent = '{{AI_EXTRACT}}';
+				ui.aiExtractBtn.style.background = '#111827';
+				ui.aiExtractBtn.style.borderColor = '#111827';
+				ui.aiExtractBtn.onmouseover = function() {
+					this.style.opacity = '0.9';
+				};
+				ui.aiExtractBtn.onmouseout = function() {
+					this.style.opacity = '1';
+				};
+			}
 			document.body.style.cursor = 'default';
 			window.__selectedElement__ = null;
 			hideHighlight();
@@ -2128,10 +2148,93 @@ if (window.__browserwingRecorder__) {
 	};
 	
 	// 记录操作的辅助函数（带去重）
+	var syncActionsFromSessionStorage = function() {
+		try {
+			var saved = sessionStorage.getItem('__browserwing_actions__');
+			if (!saved) return;
+			var parsed = JSON.parse(saved);
+			if (!Array.isArray(parsed)) return;
+			if (!Array.isArray(window.__recordedActions__) || parsed.length >= window.__recordedActions__.length) {
+				window.__recordedActions__ = parsed;
+			}
+		} catch (_) {}
+	};
+
+	var getPrimarySelector = function(action) {
+		if (!action || typeof action !== 'object') return '';
+		var css = typeof action.selector === 'string' ? action.selector : '';
+		var xpath = typeof action.xpath === 'string' ? action.xpath : '';
+		return css || xpath || '';
+	};
+
+	var isRapidDuplicateAction = function(action, lastAction) {
+		if (!action || !lastAction) return false;
+		if (action.type !== lastAction.type) return false;
+
+		var nowTs = typeof action.timestamp === 'number' ? action.timestamp : Date.now();
+		var prevTs = typeof lastAction.timestamp === 'number' ? lastAction.timestamp : 0;
+		var timeDiff = nowTs - prevTs;
+		if (timeDiff < 0) return false;
+
+		var actionSelector = getPrimarySelector(action);
+		var lastSelector = getPrimarySelector(lastAction);
+		var sameSelector = actionSelector && lastSelector && actionSelector === lastSelector;
+
+		if (action.type === 'click') {
+			var sameText = String(action.text || '') === String(lastAction.text || '');
+			var sameTag = String(action.tagName || '') === String(lastAction.tagName || '');
+			var sameX = Number(action.x || 0) === Number(lastAction.x || 0);
+			var sameY = Number(action.y || 0) === Number(lastAction.y || 0);
+			if (sameSelector && sameText && sameTag && sameX && sameY && timeDiff <= 120) {
+				return true;
+			}
+			return false;
+		}
+
+		if (action.type === 'keyboard') {
+			var sameKey = String(action.key || '') === String(lastAction.key || '');
+			if (sameKey && (sameSelector || (!actionSelector && !lastSelector)) && timeDiff <= 120) {
+				return true;
+			}
+			return false;
+		}
+
+		if (action.type === 'select') {
+			var sameValue = String(action.value || '') === String(lastAction.value || '');
+			if (sameSelector && sameValue && timeDiff <= 250) {
+				return true;
+			}
+			return false;
+		}
+
+		if (action.type === 'input') {
+			var sameInputValue = String(action.value || '') === String(lastAction.value || '');
+			if (sameSelector && sameInputValue && timeDiff <= 3000) {
+				return true;
+			}
+			return false;
+		}
+
+		return false;
+	};
+
 	var recordAction = function(action, element, eventType) {
+		if (!action || typeof action !== 'object') return;
+		if (!Array.isArray(window.__recordedActions__)) {
+			window.__recordedActions__ = [];
+		}
+
+		// 先与 sessionStorage 同步，避免跨上下文注入时各自维护副本导致重复
+		syncActionsFromSessionStorage();
+
 		// 去重逻辑：检查最近的操作是否与当前操作重复
 		if (window.__recordedActions__.length > 0) {
 			var lastAction = window.__recordedActions__[window.__recordedActions__.length - 1];
+
+			if (isRapidDuplicateAction(action, lastAction)) {
+				console.log('[BrowserWing] ⊘ Skipped rapid duplicate action:', action.type);
+				return;
+			}
 			
 			// 如果是 scroll 类型，始终更新最后一个 scroll 操作（而不是添加新的）
 			if (action.type === 'scroll' && lastAction.type === 'scroll') {
@@ -2155,18 +2258,18 @@ if (window.__browserwingRecorder__) {
 			
 			// 如果是 input 类型，检查是否与最后一个操作重复
 			if (action.type === 'input' && lastAction.type === 'input') {
-				// 相同选择器、相同标签、相同值，且时间间隔小于 2 秒，认为是重复
+				// 相同选择器、相同标签、相同值，且时间间隔小于 3 秒，认为是重复
 				var timeDiff = action.timestamp - lastAction.timestamp;
 				var isSameSelector = (action.selector === lastAction.selector || action.xpath === lastAction.xpath);
 				var isSameValue = action.value === lastAction.value;
 				
-				if (isSameSelector && isSameValue && timeDiff < 2000) {
+				if (isSameSelector && isSameValue && timeDiff < 3000) {
 					console.log('[BrowserWing] ⊘ Skipped duplicate input action');
 					return; // 跳过重复操作
 				}
 				
 				// 如果选择器相同但值不同，更新最后一个操作的值（而不是添加新操作）
-				if (isSameSelector && !isSameValue && timeDiff < 2000) {
+				if (isSameSelector && !isSameValue && timeDiff < 3000) {
 					console.log('[BrowserWing] ↻ Updated last input action value');
 					lastAction.value = action.value;
 					lastAction.timestamp = action.timestamp;
@@ -2181,9 +2284,9 @@ if (window.__browserwingRecorder__) {
 				}
 			}
 			
-		// 自动插入 sleep：如果两个操作间隔超过 1 秒，插入 sleep action
+		// 自动插入 sleep：仅在用户停顿较久时插入，避免污染步骤
 		var timeDiff = action.timestamp - lastAction.timestamp;
-		if (timeDiff > 1000 && lastAction.type !== 'sleep') {
+		if (timeDiff > 2500 && lastAction.type !== 'sleep') {
 			var sleepDuration = Math.round(Math.round(timeDiff) / 3);
 			// 最长为5秒
 			if (sleepDuration > 5000) {
@@ -2300,6 +2403,9 @@ if (window.__browserwingRecorder__) {
 		window.__isRecordingActive__ = true;
 		window.__browserwingRecordingMode__ = true; // 确保在当前页面也设置此标志
 		createRecorderUI();
+		if (window.__browserwingUseOverlayRecorderUI__ && window.__recorderUI__ && window.__recorderUI__.panel) {
+			window.__recorderUI__.panel.style.display = 'none';
+		}
 		createHighlightElement();
 		console.log('[BrowserWing] Recording UI restored after page navigation');
 	} else {
@@ -2336,6 +2442,7 @@ if (window.__browserwingRecorder__) {
 	// 监听点击事件 - 使用capture模式记录操作
 	document.addEventListener('click', function(e) {
 		if (!window.__isRecordingActive__) return;
+		if (e && e.isTrusted === false) return;
 		
 		try {
 			var target = e.target || e.srcElement;
@@ -2549,6 +2656,7 @@ if (window.__browserwingRecorder__) {
 	// 监听输入事件（使用防抖，避免录制每个字符）
 	document.addEventListener('input', function(e) {
 		if (!window.__isRecordingActive__) return;
+		if (e && e.isTrusted === false) return;
 		
 		try {
 			var target = e.target || e.srcElement;
@@ -2614,6 +2722,7 @@ if (window.__browserwingRecorder__) {
 	// 监听焦点事件（记录输入框的最终值）
 	document.addEventListener('blur', function(e) {
 		if (!window.__isRecordingActive__) return;
+		if (e && e.isTrusted === false) return;
 		
 		try {
 			var target = e.target || e.srcElement;
@@ -2679,6 +2788,7 @@ if (window.__browserwingRecorder__) {
 	// 监听 DOMCharacterDataModified 事件（某些富文本编辑器使用）
 	document.addEventListener('DOMCharacterDataModified', function(e) {
 		if (!window.__isRecordingActive__) return;
+		if (e && e.isTrusted === false) return;
 		
 		try {
 			var target = e.target;
@@ -2720,6 +2830,7 @@ if (window.__browserwingRecorder__) {
 	// 监听选择事件
 	document.addEventListener('change', function(e) {
 		if (!window.__isRecordingActive__) return;
+		if (e && e.isTrusted === false) return;
 		
 		try {
 			var target = e.target || e.srcElement;
@@ -2814,6 +2925,24 @@ if (window.__browserwingRecorder__) {
 		e.stopPropagation();
 		
 		var ui = window.__recorderUI__;
+		if (!ui || !ui.menu) {
+			var quickType = prompt('请选择抓取类型 (text/html/attribute)', window.__extractType__ || 'text');
+			if (!quickType) return false;
+			quickType = String(quickType).toLowerCase();
+			if (quickType !== 'text' && quickType !== 'html' && quickType !== 'attribute') {
+				quickType = 'text';
+			}
+			window.__extractType__ = quickType;
+			if (quickType === 'attribute') {
+				var quickAttr = prompt('{{PROMPT_ATTRIBUTE}}', 'href');
+				if (quickAttr) {
+					recordExtractAction(target, quickType, quickAttr);
+				}
+			} else {
+				recordExtractAction(target, quickType, null);
+			}
+			return false;
+		}
 		ui.currentElement = target;
 		
 		// 设置菜单触发方式为右键
@@ -2831,17 +2960,21 @@ if (window.__browserwingRecorder__) {
 	// 监听键盘事件 - 支持 Ctrl+C、Ctrl+V、Enter
 	document.addEventListener('keydown', function(e) {
 		if (!window.__isRecordingActive__) return;
+		if (e && e.isTrusted === false) return;
 		
 		try {
-			var target = e.target || e.srcElement;
-			if (!target) return;
-			
-		// 忽略录制器 UI 自身的键盘事件
-		if (target.id && target.id.indexOf('__browserwing_') === 0) return;
-		if (target.closest && target.closest('#__browserwing_recorder_panel__')) return;
-		if (target.closest && target.closest('#__browserwing_preview_dialog__')) return;
-			
-			var keyAction = null;
+				var target = e.target || e.srcElement;
+				if (!target) return;
+				
+			// 忽略录制器 UI 自身的键盘事件
+			if (target.id && target.id.indexOf('__browserwing_') === 0) return;
+			if (target.closest && target.closest('#__browserwing_recorder_panel__')) return;
+			if (target.closest && target.closest('#__browserwing_preview_dialog__')) return;
+
+				var targetTagName = target.tagName ? target.tagName.toLowerCase() : '';
+				var isEditableTarget = targetTagName === 'input' || targetTagName === 'textarea' || target.contentEditable === 'true' || target.isContentEditable;
+				
+				var keyAction = null;
 			
 			// 检测 Ctrl+A (Windows/Linux) 或 Cmd+A (Mac)
 			if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
@@ -2904,10 +3037,10 @@ if (window.__browserwingRecorder__) {
 				}
 			}
 			// 检测 Backspace 键
-			else if (e.key === 'Backspace' || e.keyCode === 8) {
-				keyAction = {
-					type: 'keyboard',
-					timestamp: Date.now(),
+				else if ((e.key === 'Backspace' || e.keyCode === 8) && !isEditableTarget) {
+					keyAction = {
+						type: 'keyboard',
+						timestamp: Date.now(),
 					key: 'backspace',
 					description: '{{KEYBOARD_BACKSPACE}}',
 					tagName: target.tagName ? target.tagName.toLowerCase() : ''
@@ -3020,6 +3153,103 @@ if (window.__browserwingRecorder__) {
 			}
 		}, 500); // 500ms 防抖延迟
 	}, true);
+
+	// ============= Overlay 桥接接口（用于内置 App Overlay UI） =============
+	var ensureBooleanMode = function(current, desired, toggleFn) {
+		if (typeof desired !== 'boolean') {
+			toggleFn();
+			return;
+		}
+		if (!!current !== !!desired) {
+			toggleFn();
+		}
+	};
+
+	window.__browserwingRecorderBridge__ = {
+		getOverlayState: function() {
+			return {
+				isRecordingActive: !!window.__isRecordingActive__,
+				extractMode: !!window.__extractMode__,
+				extractType: window.__extractType__ || 'text',
+				aiExtractMode: !!window.__aiExtractMode__,
+				aiFormFillMode: !!window.__aiFormFillMode__,
+				currentAction: window.__browserwingCurrentAction__ || null,
+				actionsCount: window.__recordedActions__ ? window.__recordedActions__.length : 0
+			};
+		},
+		setExtractType: function(type) {
+			if (type === 'text' || type === 'html' || type === 'attribute') {
+				window.__extractType__ = type;
+				return true;
+			}
+			return false;
+		},
+		setExtractMode: function(enabled, type) {
+			if (type === 'text' || type === 'html' || type === 'attribute') {
+				window.__extractType__ = type;
+			}
+			ensureBooleanMode(window.__extractMode__, enabled, toggleExtractMode);
+			return this.getOverlayState();
+		},
+		setAIExtractMode: function(enabled) {
+			ensureBooleanMode(window.__aiExtractMode__, enabled, toggleAIExtractMode);
+			return this.getOverlayState();
+		},
+		setAIFormFillMode: function(enabled) {
+			ensureBooleanMode(window.__aiFormFillMode__, enabled, toggleAIFormFillMode);
+			return this.getOverlayState();
+		},
+		requestStopRecording: function() {
+			window.__stopRecordingRequest__ = {
+				timestamp: Date.now(),
+				action: 'stop'
+			};
+			return true;
+		},
+		deleteActionAt: function(index) {
+			if (!window.__recordedActions__ || index < 0 || index >= window.__recordedActions__.length) {
+				return { ok: false, error: 'invalid_index' };
+			}
+			window.__recordedActions__.splice(index, 1);
+			try {
+				sessionStorage.setItem('__browserwing_actions__', JSON.stringify(window.__recordedActions__));
+			} catch (e) {
+				console.error('[BrowserWing] sessionStorage save error:', e);
+			}
+			refreshActionList();
+			updateActionCount();
+			showCurrentAction('{{STEP_DELETED}}');
+			return { ok: true, count: window.__recordedActions__.length };
+		},
+		previewExecuteJSAt: async function(index) {
+			if (!window.__recordedActions__ || index < 0 || index >= window.__recordedActions__.length) {
+				return { ok: false, error: 'invalid_index' };
+			}
+			var action = window.__recordedActions__[index];
+			if (!action || action.type !== 'execute_js' || !action.js_code) {
+				return { ok: false, error: 'invalid_action' };
+			}
+			try {
+				var result = eval(action.js_code);
+				if (result && typeof result.then === 'function') {
+					result = await result;
+				}
+				return { ok: true, result: result, action: action };
+			} catch (e) {
+				return { ok: false, error: e && e.message ? e.message : String(e) };
+			}
+		},
+		hideInternalRecorderUI: function() {
+			if (window.__recorderUI__ && window.__recorderUI__.panel) {
+				window.__recorderUI__.panel.style.display = 'none';
+			}
+			return true;
+		}
+	};
+
+	if (window.__browserwingUseOverlayRecorderUI__ && window.__browserwingRecorderBridge__) {
+		window.__browserwingRecorderBridge__.hideInternalRecorderUI();
+	}
 
 	console.log('[BrowserWing] Recorder initialized successfully');
 	console.log('[BrowserWing] Monitoring: click, input, select, checkbox, radio, contenteditable, scroll');

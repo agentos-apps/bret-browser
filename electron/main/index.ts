@@ -9,6 +9,8 @@ import { ShellViewManager } from './managers/ShellViewManager'
 import { BackendBridge } from './managers/BackendBridge'
 import { AuthManager } from './managers/AuthManager'
 import { AppWindow } from './managers/AppWindow'
+import { RecordingStatePublisher } from './managers/RecordingStatePublisher'
+import { RecordingCoordinator } from './managers/RecordingCoordinator'
 import { registerAllHandlers } from './ipc'
 import { createDevToolsMenu } from './menus/devtools.menu'
 import { VITE_PUBLIC, PRELOAD_PATH } from './constants'
@@ -33,6 +35,8 @@ let tabManager: TabManager | null = null
 let agentExecutor: AgentExecutor | null = null
 let shellViewManager: ShellViewManager | null = null
 let backendBridge: BackendBridge | null = null
+let recordingCoordinator: RecordingCoordinator | null = null
+let recordingStatePublisher: RecordingStatePublisher | null = null
 let appWindow: AppWindow | null = null
 
 /**
@@ -119,6 +123,17 @@ async function enterBrowserMode() {
   backendBridge = new BackendBridge(agentExecutor, {
     backendURL: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
   })
+  recordingCoordinator = new RecordingCoordinator({
+    getActiveTabUrl: () => tabManager?.getActiveTab()?.url || '',
+    getAgentExecutor: () => agentExecutor,
+    pollIntervalMs: 800,
+  })
+  recordingStatePublisher = new RecordingStatePublisher({
+    getRecordingCoordinator: () => recordingCoordinator,
+    sendToOverlay: (channel, payload) => shellViewManager?.sendToOverlay(channel, payload),
+    pollIntervalMs: 500,
+  })
+  recordingStatePublisher.start()
   
   // 步骤 8: 设置窗口调整大小事件处理器
   const context = getManagerContext()
@@ -167,6 +182,16 @@ async function exitBrowserMode() {
   if (backendBridge) {
     await backendBridge.stop()
     backendBridge = null
+  }
+  
+  if (recordingStatePublisher) {
+    recordingStatePublisher.stop()
+    recordingStatePublisher = null
+  }
+
+  if (recordingCoordinator) {
+    recordingCoordinator.destroy()
+    recordingCoordinator = null
   }
   
   // 步骤 3: 关闭所有标签页
@@ -222,6 +247,8 @@ function getManagerContext(): ManagerContext {
     get agentExecutor() { return agentExecutor },
     get shellViewManager() { return shellViewManager },
     get backendBridge() { return backendBridge },
+    get recordingCoordinator() { return recordingCoordinator },
+    get recordingStatePublisher() { return recordingStatePublisher },
     enterBrowserMode,
     exitBrowserMode,
   }
@@ -252,6 +279,8 @@ app.on('before-quit', () => {
   backendBridge?.stop().catch((error) => {
     console.error('Backend bridge 关闭失败:', error)
   })
+  recordingStatePublisher?.stop()
+  recordingCoordinator?.destroy()
 })
 
 app.on('window-all-closed', () => {

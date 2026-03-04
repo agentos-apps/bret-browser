@@ -5,6 +5,8 @@ import type { TabManager } from './managers/TabManager'
 import type { AgentExecutor } from './managers/AgentExecutor'
 import type { ShellViewManager } from './managers/ShellViewManager'
 import type { BackendBridge } from './managers/BackendBridge'
+import type { RecordingStatePublisher } from './managers/RecordingStatePublisher'
+import type { RecordingCoordinator } from './managers/RecordingCoordinator'
 
 /**
  * 应用管理器上下文
@@ -18,6 +20,8 @@ export interface ManagerContext {
   agentExecutor: AgentExecutor | null
   shellViewManager: ShellViewManager | null
   backendBridge: BackendBridge | null
+  recordingCoordinator: RecordingCoordinator | null
+  recordingStatePublisher: RecordingStatePublisher | null
   enterBrowserMode: () => Promise<void>
   exitBrowserMode: () => Promise<void>
 }

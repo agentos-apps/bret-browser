@@ -71,12 +71,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 			browserAPI.POST("/cookies/save", handler.SaveBrowserCookies)
 			browserAPI.POST("/cookies/import", handler.ImportBrowserCookies)
 
-			// 录制相关
-			browserAPI.POST("/record/start", handler.StartRecording)
-			browserAPI.POST("/record/stop", handler.StopRecording)
-			browserAPI.GET("/record/status", handler.GetRecordingStatus)
-			browserAPI.POST("/record/clear-state", handler.ClearInPageRecordingState)
-
 			// 浏览器实例管理
 			browserAPI.POST("/instances", handler.CreateBrowserInstance)
 			browserAPI.GET("/instances", handler.ListBrowserInstances)

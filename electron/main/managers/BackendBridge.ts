@@ -39,7 +39,6 @@ export class BackendBridge {
 
   async stop(): Promise<void> {
     this.isRegistered = false
-    await this.stopRecordingOnBackend()
     if (!this.localServer) return
     const server = this.localServer
     this.localServer = null
@@ -47,22 +46,6 @@ export class BackendBridge {
     await new Promise<void>((resolve) => {
       server.close(() => resolve())
     })
-  }
-
-  private async stopRecordingOnBackend(): Promise<void> {
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (this.authToken) {
-        headers.Authorization = `Bearer ${this.authToken}`
-      }
-      await fetch(`${this.backendURL}/api/v1/browser/record/stop`, {
-        method: 'POST',
-        headers,
-        signal: AbortSignal.timeout(3000),
-      })
-    } catch {
-      // 关闭时后端可能已不可达，忽略错误
-    }
   }
 
   private enqueue<T>(fn: () => Promise<T>): Promise<T> {

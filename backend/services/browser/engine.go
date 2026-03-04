@@ -19,9 +19,7 @@ type BrowserEngine interface {
 	Start(ctx context.Context) error
 	Stop() error
 	Status() map[string]interface{}
-	OpenPage(url string, language string, instanceID string, norecord ...bool) error
-	StartRecording(ctx context.Context, instanceID string) error
-	StopRecording(ctx context.Context) ([]models.ScriptAction, []models.DownloadedFile, error)
+	OpenPage(url string, language string, instanceID string) error
 	PlayScript(ctx context.Context, script *models.Script, instanceID string) (*models.PlayResult, *rod.Page, error)
 	StartInstance(ctx context.Context, instanceID string) error
 	StopInstance(ctx context.Context, instanceID string) error

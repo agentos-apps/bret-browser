@@ -450,11 +450,10 @@ LLM 返回 MCP Tool Call
 - `POST /api/v1/browser/stop` - 停止浏览器
 - `GET /api/v1/browser/status` - 浏览器状态
 - `POST /api/v1/browser/open` - 打开页面
-- `POST /api/v1/browser/record/start` - 开始录制
-- `POST /api/v1/browser/record/stop` - 停止录制
-- `GET /api/v1/browser/record/status` - 录制状态
 - `POST /api/v1/browser/instances` - 创建实例（Electron 兼容）
 - `POST /api/v1/browser/instances/:id/switch` - 切换实例
+
+> 说明：`/api/v1/browser/record/*` 已下线。录制生命周期改由 Electron App 主进程本地管理，后端仅保留脚本持久化与脚本管理能力（如 `POST /api/v1/scripts`）。
 
 ### LLM 管理
 - `POST /api/v1/llm/configs` - 创建 LLM 配置

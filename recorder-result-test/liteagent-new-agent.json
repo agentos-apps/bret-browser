@@ -1,0 +1,1038 @@
+[
+  {
+    "type": "click",
+    "timestamp": 1772618502281,
+    "selector": "",
+    "xpath": "//button[contains(normalize-space(.), \"新建Agent\")]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 1912,
+    "y": 56,
+    "text": "新建Agent",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "新建Agent"
+    },
+    "accessibility": {
+      "role": "button",
+      "name": "新建Agent"
+    },
+    "context": {
+      "nearby_text": [
+        "新建Agent",
+        "导入",
+        "<button>",
+        "//button[contains(normalize-sp..."
+      ],
+      "ancestor_tags": [
+        "a",
+        "div",
+        "div",
+        "main",
+        "div",
+        "div",
+        "div",
+        "body"
+      ]
+    },
+    "evidence": {
+      "confidence": 0.7
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618502294,
+    "selector": "",
+    "xpath": "//button[contains(normalize-space(.), \"新建Agent\")]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 1912,
+    "y": 56,
+    "text": "新建Agent",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "新建Agent"
+    },
+    "accessibility": {
+      "role": "button",
+      "name": "新建Agent"
+    },
+    "context": {
+      "nearby_text": [
+        "新建Agent",
+        "导入",
+        "<button>",
+        "//button[contains(normalize-sp..."
+      ],
+      "ancestor_tags": [
+        "a",
+        "div",
+        "div",
+        "main",
+        "div",
+        "div",
+        "div",
+        "body"
+      ]
+    },
+    "evidence": {
+      "confidence": 0.7
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618502295,
+    "selector": "",
+    "xpath": "//button[contains(normalize-space(.), \"新建Agent\")]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 1912,
+    "y": 56,
+    "text": "新建Agent",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "新建Agent"
+    },
+    "accessibility": {
+      "role": "button",
+      "name": "新建Agent"
+    },
+    "context": {
+      "nearby_text": [
+        "新建Agent",
+        "导入",
+        "<button>",
+        "//button[contains(normalize-sp..."
+      ],
+      "ancestor_tags": [
+        "a",
+        "div",
+        "div",
+        "main",
+        "div",
+        "div",
+        "div",
+        "body"
+      ]
+    },
+    "evidence": {
+      "confidence": 0.7
+    }
+  },
+  {
+    "type": "sleep",
+    "timestamp": 1772618502296,
+    "selector": "",
+    "xpath": "",
+    "value": "",
+    "url": "",
+    "duration": 689,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "description": "自动等待 0.7 秒"
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618504361,
+    "selector": "div.text-[14px]",
+    "xpath": "/html/body/div[2]/div/ul/li[1]/span/div",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 1875,
+    "y": 90,
+    "text": "新建Agent",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "新建Agent"
+    },
+    "accessibility": {
+      "role": "generic",
+      "name": "新建Agent"
+    },
+    "context": {
+      "nearby_text": [
+        "新建Agent",
+        "导入",
+        "<div>",
+        "/html/body/div[2]/div/ul/li[1]..."
+      ],
+      "ancestor_tags": [
+        "span",
+        "li",
+        "ul",
+        "div",
+        "div",
+        "body"
+      ]
+    },
+    "evidence": {
+      "confidence": 0.7
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618504365,
+    "selector": "div.text-[14px]",
+    "xpath": "/html/body/div[2]/div/ul/li[1]/span/div",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 1875,
+    "y": 90,
+    "text": "新建Agent",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "新建Agent"
+    },
+    "accessibility": {
+      "role": "generic",
+      "name": "新建Agent"
+    },
+    "context": {
+      "nearby_text": [
+        "新建Agent",
+        "导入",
+        "<div>",
+        "/html/body/div[2]/div/ul/li[1]..."
+      ],
+      "ancestor_tags": [
+        "span",
+        "li",
+        "ul",
+        "div",
+        "div",
+        "body"
+      ]
+    },
+    "evidence": {
+      "confidence": 0.7
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618504367,
+    "selector": "div.text-[14px]",
+    "xpath": "/html/body/div[2]/div/ul/li[1]/span/div",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 1875,
+    "y": 90,
+    "text": "新建Agent",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "新建Agent"
+    },
+    "accessibility": {
+      "role": "generic",
+      "name": "新建Agent"
+    },
+    "context": {
+      "nearby_text": [
+        "新建Agent",
+        "导入",
+        "<div>",
+        "/html/body/div[2]/div/ul/li[1]..."
+      ],
+      "ancestor_tags": [
+        "span",
+        "li",
+        "ul",
+        "div",
+        "div",
+        "body"
+      ]
+    },
+    "evidence": {
+      "confidence": 0.7
+    }
+  },
+  {
+    "type": "sleep",
+    "timestamp": 1772618504368,
+    "selector": "",
+    "xpath": "",
+    "value": "",
+    "url": "",
+    "duration": 506,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "description": "自动等待 0.5 秒"
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618505885,
+    "selector": "#name",
+    "xpath": "//*[@id=\"name\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 867,
+    "y": 388,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "Agent 名称"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "Agent 名称"
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618505887,
+    "selector": "#name",
+    "xpath": "//*[@id=\"name\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 867,
+    "y": 388,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "Agent 名称"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "Agent 名称"
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618505888,
+    "selector": "#name",
+    "xpath": "//*[@id=\"name\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 867,
+    "y": 388,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "Agent 名称"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "Agent 名称"
+    }
+  },
+  {
+    "type": "sleep",
+    "timestamp": 1772618505889,
+    "selector": "",
+    "xpath": "",
+    "value": "",
+    "url": "",
+    "duration": 893,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "description": "自动等待 0.9 秒"
+  },
+  {
+    "type": "input",
+    "timestamp": 1772618508568,
+    "selector": "#name",
+    "xpath": "//*[@id=\"name\"]",
+    "value": "agent",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "input",
+      "object": "Agent 名称"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "Agent 名称",
+      "value": "agent"
+    }
+  },
+  {
+    "type": "input",
+    "timestamp": 1772618510299,
+    "selector": "#name",
+    "xpath": "//*[@id=\"name\"]",
+    "value": "agent name",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "input",
+      "object": "Agent 名称"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "Agent 名称",
+      "value": "agent"
+    }
+  },
+  {
+    "type": "sleep",
+    "timestamp": 1772618510300,
+    "selector": "",
+    "xpath": "",
+    "value": "",
+    "url": "",
+    "duration": 374,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "description": "自动等待 0.4 秒"
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618511422,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 865,
+    "y": 641,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述"
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618511423,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 865,
+    "y": 641,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述"
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618511424,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 865,
+    "y": 641,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述"
+    }
+  },
+  {
+    "type": "sleep",
+    "timestamp": 1772618511425,
+    "selector": "",
+    "xpath": "",
+    "value": "",
+    "url": "",
+    "duration": 564,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "description": "自动等待 0.6 秒"
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513117,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "miao"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513118,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "miao"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513119,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "miao"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513303,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "mia"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513304,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "mia"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513305,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "mia"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513489,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "mi"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513491,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "mi"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513492,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "mi"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513671,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "m"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513675,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "m"
+    }
+  },
+  {
+    "type": "keyboard",
+    "timestamp": 1772618513678,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "key": "backspace",
+    "description": "退格键 (Backspace)",
+    "intent": {
+      "verb": "type",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "m"
+    }
+  },
+  {
+    "type": "sleep",
+    "timestamp": 1772618513679,
+    "selector": "",
+    "xpath": "",
+    "value": "",
+    "url": "",
+    "duration": 537,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "description": "自动等待 0.5 秒"
+  },
+  {
+    "type": "input",
+    "timestamp": 1772618515290,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "miao's",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "input",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "miao's"
+    }
+  },
+  {
+    "type": "input",
+    "timestamp": 1772618515924,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "描述",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "input",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "miao's"
+    }
+  },
+  {
+    "type": "sleep",
+    "timestamp": 1772618515925,
+    "selector": "",
+    "xpath": "",
+    "value": "",
+    "url": "",
+    "duration": 839,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "description": "自动等待 0.8 秒"
+  },
+  {
+    "type": "input",
+    "timestamp": 1772618518440,
+    "selector": "#description",
+    "xpath": "//*[@id=\"description\"]",
+    "value": "描述",
+    "url": "",
+    "duration": 0,
+    "x": 0,
+    "y": 0,
+    "text": "",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "interact",
+      "object": "描述"
+    },
+    "accessibility": {
+      "role": "textbox",
+      "name": "描述",
+      "value": "描述"
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618518595,
+    "selector": "",
+    "xpath": "//button[contains(normalize-space(.), \"确 定\")]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 1215,
+    "y": 821,
+    "text": "确 定",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "确 定"
+    },
+    "accessibility": {
+      "role": "button",
+      "name": "确 定"
+    },
+    "context": {
+      "nearby_text": [
+        "sy",
+        "创建",
+        "工站分发小助手",
+        "取 消",
+        "<button>"
+      ],
+      "ancestor_tags": [
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "body"
+      ]
+    },
+    "evidence": {
+      "confidence": 0.7
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618518600,
+    "selector": "",
+    "xpath": "//button[contains(normalize-space(.), \"确 定\")]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 1215,
+    "y": 821,
+    "text": "确 定",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "确 定"
+    },
+    "accessibility": {
+      "role": "button",
+      "name": "确 定"
+    },
+    "context": {
+      "nearby_text": [
+        "sy",
+        "创建",
+        "工站分发小助手",
+        "取 消",
+        "<button>"
+      ],
+      "ancestor_tags": [
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "body"
+      ]
+    },
+    "evidence": {
+      "confidence": 0.7
+    }
+  },
+  {
+    "type": "click",
+    "timestamp": 1772618518604,
+    "selector": "",
+    "xpath": "//button[contains(normalize-space(.), \"确 定\")]",
+    "value": "",
+    "url": "",
+    "duration": 0,
+    "x": 1215,
+    "y": 821,
+    "text": "确 定",
+    "tag_name": "",
+    "attrs": null,
+    "intent": {
+      "verb": "click",
+      "object": "确 定"
+    },
+    "accessibility": {
+      "role": "button",
+      "name": "确 定"
+    },
+    "context": {
+      "nearby_text": [
+        "sy",
+        "创建",
+        "工站分发小助手",
+        "取 消",
+        "<button>"
+      ],
+      "ancestor_tags": [
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "div",
+        "body"
+      ]
+    },
+    "evidence": {
+      "confidence": 0.7
+    }
+  }
+]

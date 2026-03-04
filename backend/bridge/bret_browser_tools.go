@@ -253,9 +253,7 @@ func (b *BretBrowserTools) callElectron(ctx context.Context, toolName string, ar
 		"name": toolName,
 		"args": args,
 	}
-	if !shouldSuppressBridgeLog(toolName, args) {
-		log.Printf("[工具日志] backend callElectron name=%s args=%v", toolName, args)
-	}
+	log.Printf("[工具日志] backend callElectron name=%s args=%v", toolName, args)
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal payload: %w", err)
@@ -302,15 +300,6 @@ func (b *BretBrowserTools) callElectron(ctx context.Context, toolName string, ar
 		return data, nil
 	}
 	return result, nil
-}
-
-func shouldSuppressBridgeLog(toolName string, args map[string]interface{}) bool {
-	if toolName != "browser_evaluate" || args == nil {
-		return false
-	}
-	script, _ := args["script"].(string)
-	return strings.Contains(script, "__startRecordingRequest__") &&
-		strings.Contains(script, "__stopRecordingRequest__")
 }
 
 // getToolInputSchema 返回工具的完整 JSON Schema
