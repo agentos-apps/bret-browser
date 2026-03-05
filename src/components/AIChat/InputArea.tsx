@@ -11,11 +11,22 @@ import { AttachMenu } from './AttachMenu';
 interface InputAreaProps {
   eventBus: EventBus;
   disabled?: boolean;
+  isRunning?: boolean;
+  stopping?: boolean;
+  onStop?: () => void;
   currentTab?: AttachedTab;
   sessionId?: string | null;
 }
 
-export const InputArea: React.FC<InputAreaProps> = ({ eventBus, disabled = false, currentTab, sessionId }) => {
+export const InputArea: React.FC<InputAreaProps> = ({
+  eventBus,
+  disabled = false,
+  isRunning = false,
+  stopping = false,
+  onStop,
+  currentTab,
+  sessionId,
+}) => {
   const [value, setValue] = useState('');
   const [attachedTabs, setAttachedTabs] = useState<AttachedTab[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -23,6 +34,7 @@ export const InputArea: React.FC<InputAreaProps> = ({ eventBus, disabled = false
   const prevSessionIdRef = useRef<string | null | undefined>(sessionId);
 
   const hasContent = value.trim().length > 0;
+  const inputDisabled = disabled || isRunning;
 
   // 自动调整高度
   const adjustHeight = useCallback(() => {
@@ -105,7 +117,7 @@ export const InputArea: React.FC<InputAreaProps> = ({ eventBus, disabled = false
   // 发送消息
   const sendMessage = useCallback(() => {
     const content = value.trim();
-    if (!content || disabled) return;
+    if (!content || inputDisabled) return;
 
     // 过滤新标签页
     const validTabs = attachedTabs.filter((tab) => !tab.url.includes('new-tab.html'));
@@ -123,7 +135,7 @@ export const InputArea: React.FC<InputAreaProps> = ({ eventBus, disabled = false
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
-  }, [value, disabled, eventBus, attachedTabs]);
+  }, [value, inputDisabled, eventBus, attachedTabs]);
 
   // 处理键盘事件
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -159,7 +171,7 @@ export const InputArea: React.FC<InputAreaProps> = ({ eventBus, disabled = false
           <AttachMenu
             currentTab={currentTab}
             onAttachTab={addTab}
-            disabled={disabled}
+            disabled={inputDisabled}
           />
           
           {/* 输入框 */}
@@ -171,22 +183,40 @@ export const InputArea: React.FC<InputAreaProps> = ({ eventBus, disabled = false
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={handleKeyDown}
-            disabled={disabled}
+            disabled={inputDisabled}
           />
         </div>
         
         <div className="lk-input-button-group">
-          {/* 发送按钮 */}
-          <button 
-            className={`lk-send-button ${hasContent ? 'lk-send-button-active' : ''}`}
-            onClick={sendMessage}
-            disabled={!hasContent || disabled}
-            title="发送"
-          >
-            <svg width="14" height="16" viewBox="0 0 14 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M7 0L7 16M7 0L0 7M7 0L14 7" stroke="#F2F2F2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </button>
+          {isRunning ? (
+            <button
+              className={`lk-stop-button ${stopping ? 'lk-stop-button-stopping' : ''}`}
+              onClick={onStop}
+              disabled={stopping || disabled}
+              title={stopping ? '正在停止' : '停止任务'}
+            >
+              {stopping ? (
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="1" y="1" width="12" height="12" rx="2" fill="#F2F2F2" opacity="0.5"/>
+                </svg>
+              ) : (
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="1" y="1" width="12" height="12" rx="2" fill="#F2F2F2"/>
+                </svg>
+              )}
+            </button>
+          ) : (
+            <button
+              className={`lk-send-button ${hasContent ? 'lk-send-button-active' : ''}`}
+              onClick={sendMessage}
+              disabled={!hasContent || inputDisabled}
+              title="发送"
+            >
+              <svg width="14" height="16" viewBox="0 0 14 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M7 0L7 16M7 0L0 7M7 0L14 7" stroke="#F2F2F2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </button>
+          )}
         </div>
       </div>
     </div>

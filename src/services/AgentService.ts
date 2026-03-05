@@ -42,12 +42,22 @@ export type BackendAgentSession = {
   updated_at?: string | number;
 };
 
+export class AgentRunAbortedError extends Error {
+  readonly code = 'agent_run_aborted';
+
+  constructor(message = '用户已手动停止任务') {
+    super(message);
+    this.name = 'AgentRunAbortedError';
+  }
+}
+
 export class AgentService {
   private currentAgent: AgentConfig;
   private toolCallSeq = 0;
   private sessionId: string | null = null;
   private toolCallMap = new Map<string, { id: string; sequence: number }>();
   private toolStatusMap = new Map<string, string>();
+  private activeController: AbortController | null = null;
 
   constructor(agentConfig: AgentConfig) {
     this.currentAgent = agentConfig;
@@ -236,30 +246,33 @@ export class AgentService {
     }
 
     const message = options?.context ? `${options.context}\n\n${content}` : content;
-
-    const response = await fetch(`${this.baseUrl}/api/v1/agent/sessions/${encodeURIComponent(this.sessionId)}/messages`, {
-      method: 'POST',
-      headers: await this.buildHeaders(true),
-      body: JSON.stringify({
-        llm_config_id: this.currentAgent.llmConfigId,
-        message,
-      }),
-    });
-
-    if (!response.ok || !response.body) {
-      const message = await response.text();
-      const error = new Error(`发送消息失败: ${response.status} ${message}`);
-      callbacks?.onError?.(error);
-      throw error;
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder('utf-8');
-    let buffer = '';
-    let fullMessage = '';
-    let hadError = false;
+    const controller = new AbortController();
+    this.activeController = controller;
 
     try {
+      const response = await fetch(`${this.baseUrl}/api/v1/agent/sessions/${encodeURIComponent(this.sessionId)}/messages`, {
+        method: 'POST',
+        headers: await this.buildHeaders(true),
+        body: JSON.stringify({
+          llm_config_id: this.currentAgent.llmConfigId,
+          message,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok || !response.body) {
+        const message = await response.text();
+        const error = new Error(`发送消息失败: ${response.status} ${message}`);
+        callbacks?.onError?.(error);
+        throw error;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let fullMessage = '';
+      let hadError = false;
+
       while (true) {
         const { value, done } = await reader.read();
         if (done) {
@@ -293,14 +306,20 @@ export class AgentService {
           boundary = buffer.indexOf('\n\n');
         }
       }
+      if (!hadError) {
+        callbacks?.onComplete?.(fullMessage);
+      }
     } catch (error: any) {
+      if (AgentService.isAbortError(error)) {
+        throw new AgentRunAbortedError();
+      }
       const err = error instanceof Error ? error : new Error(String(error));
       callbacks?.onError?.(err);
       throw err;
-    }
-
-    if (!hadError) {
-      callbacks?.onComplete?.(fullMessage);
+    } finally {
+      if (this.activeController === controller) {
+        this.activeController = null;
+      }
     }
   }
 
@@ -407,6 +426,7 @@ export class AgentService {
    */
   switchAgent(agentConfig: AgentConfig): void {
     this.currentAgent = agentConfig;
+    this.stopCurrentRun();
     this.sessionId = null;
     this.toolCallSeq = 0;
     this.toolCallMap.clear();
@@ -417,9 +437,30 @@ export class AgentService {
    * 销毁服务
    */
   destroy(): void {
+    this.stopCurrentRun();
     this.sessionId = null;
     this.toolCallMap.clear();
     this.toolStatusMap.clear();
+  }
+
+  stopCurrentRun(): boolean {
+    if (!this.activeController) return false;
+    this.activeController.abort();
+    return true;
+  }
+
+  static isRunAbortedError(error: unknown): boolean {
+    return error instanceof AgentRunAbortedError;
+  }
+
+  private static isAbortError(error: unknown): boolean {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      return true;
+    }
+    if (error instanceof Error) {
+      return error.name === 'AbortError';
+    }
+    return false;
   }
 
   private logToolCall(params: {

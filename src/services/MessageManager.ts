@@ -118,6 +118,17 @@ export class MessageManager {
   }
 
   /**
+   * 删除单条消息
+   */
+  removeMessage(messageId: string): boolean {
+    const index = this.messages.findIndex((m) => m.id === messageId);
+    if (index < 0) return false;
+    const [removed] = this.messages.splice(index, 1);
+    this.eventBus.emit(EventType.MESSAGE_DELETED, removed);
+    return true;
+  }
+
+  /**
    * 生成唯一 ID
    */
   private generateId(): string {

@@ -9,7 +9,12 @@ import { HistoryPanel, type LocalChatSession } from './HistoryPanel';
 import { ToolTestPanel } from './ToolTestPanel';
 import { EventBus } from '@/utils/EventBus';
 import { MessageManager } from '@/services/MessageManager';
-import { AgentService, type BackendAgentMessage, type BackendAgentSession } from '@/services/AgentService';
+import {
+  AgentRunAbortedError,
+  AgentService,
+  type BackendAgentMessage,
+  type BackendAgentSession,
+} from '@/services/AgentService';
 import { defaultAgentConfig } from '@/config';
 import type { Message, ToolCall, MessageSendPayload, AttachedTab } from '@/type/ai-chat';
 import { EventType } from '@/type/ai-chat';
@@ -131,7 +136,10 @@ export const ChatUI: React.FC = () => {
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
   const [executingToolsCount, setExecutingToolsCount] = useState(0);
+  const [isStopping, setIsStopping] = useState(false);
   const lastMessageSignatureRef = useRef<string>('empty');
+  const activeAssistantMessageIdRef = useRef<string | null>(null);
+  const activeRunIdRef = useRef(0);
   const sessionPanelRef = useRef<HTMLDivElement>(null);
   const sessionBtnRef = useRef<HTMLButtonElement>(null);
   const toolTestPanelRef = useRef<HTMLDivElement>(null);
@@ -312,6 +320,10 @@ export const ChatUI: React.FC = () => {
     setMessages(session.messages || []);
     lastMessageSignatureRef.current = getMessageSignature(session.messages || []);
     setIsLoading(false);
+    setIsStopping(false);
+    activeAssistantMessageIdRef.current = null;
+    activeRunIdRef.current += 1;
+    agentService.stopCurrentRun();
     agentService.restoreSession(session.id);
   }, [agentService, messageManager]);
 
@@ -321,6 +333,10 @@ export const ChatUI: React.FC = () => {
     setMessages([]);
     lastMessageSignatureRef.current = 'empty';
     setIsLoading(false);
+    setIsStopping(false);
+    activeAssistantMessageIdRef.current = null;
+    activeRunIdRef.current += 1;
+    agentService.stopCurrentRun();
     await agentService.clearSession();
     setSessionPanelOpen(false);
   }, [agentService, messageManager]);
@@ -370,6 +386,10 @@ export const ChatUI: React.FC = () => {
       messageManager.clear();
       setMessages([]);
       lastMessageSignatureRef.current = 'empty';
+      setIsStopping(false);
+      activeAssistantMessageIdRef.current = null;
+      activeRunIdRef.current += 1;
+      agentService.stopCurrentRun();
       await agentService.clearSession();
     } catch (error) {
       console.error('删除会话失败:', error);
@@ -385,6 +405,59 @@ export const ChatUI: React.FC = () => {
     handleSwitchSession,
     messageManager,
   ]);
+
+  const handleStopAgentRun = useCallback(() => {
+    if (!isLoading || isStopping) return;
+    const stopped = agentService.stopCurrentRun();
+    if (!stopped) return;
+
+    setIsStopping(true);
+    activeRunIdRef.current += 1;
+
+    const messageId = activeAssistantMessageIdRef.current;
+    if (!messageId) {
+      setIsLoading(false);
+      setIsStopping(false);
+      return;
+    }
+
+    const currentMessage = messageManager.getMessage(messageId);
+    if (!currentMessage) {
+      activeAssistantMessageIdRef.current = null;
+      setIsLoading(false);
+      setIsStopping(false);
+      return;
+    }
+
+    const hasContent = Boolean(currentMessage.content.trim());
+    const hasToolCalls = Boolean(currentMessage.toolCalls?.length);
+    if (!hasContent && !hasToolCalls) {
+      messageManager.removeMessage(messageId);
+      activeAssistantMessageIdRef.current = null;
+      setMessages(messageManager.getMessages());
+      setIsLoading(false);
+      setIsStopping(false);
+      return;
+    }
+
+    const toolCalls = currentMessage.toolCalls?.map((tool) => {
+      if (tool.status !== 'executing') return tool;
+      return {
+        ...tool,
+        status: 'failed' as const,
+        result: tool.result || '任务已被用户手动停止',
+      };
+    }) || [];
+
+    messageManager.updateMessage(messageId, {
+      status: 'sent',
+      toolCalls,
+    });
+    activeAssistantMessageIdRef.current = null;
+    setMessages(messageManager.getMessages());
+    setIsLoading(false);
+    setIsStopping(false);
+  }, [agentService, isLoading, isStopping, messageManager]);
 
   // 处理用户发送消息
   const handleUserMessage = useCallback(async (data: unknown) => {
@@ -425,8 +498,12 @@ export const ChatUI: React.FC = () => {
       toolCalls: [],
     });
 
+    activeAssistantMessageIdRef.current = aiMessage.id;
+    const runId = activeRunIdRef.current + 1;
+    activeRunIdRef.current = runId;
     setMessages(prev => [...prev, aiMessage]);
     setIsLoading(true);
+    setIsStopping(false);
 
     try {
       // 构建上下文
@@ -457,9 +534,15 @@ export const ChatUI: React.FC = () => {
           console.log('onComplete - streaming finished');
           messageManager.updateMessage(aiMessage.id, { status: 'sent' });
           setMessages(messageManager.getMessages());
+          if (runId !== activeRunIdRef.current) return;
           setIsLoading(false); // 在流式响应完成后才关闭 loading
+          setIsStopping(false);
+          activeAssistantMessageIdRef.current = null;
         },
         onError: (error: Error) => {
+          if (error instanceof AgentRunAbortedError) {
+            return;
+          }
           console.error('消息发送失败:', error);
           const errorMessage = getErrorMessage(error);
           messageManager.updateMessage(aiMessage.id, {
@@ -467,10 +550,16 @@ export const ChatUI: React.FC = () => {
             content: errorMessage,
           });
           setMessages(messageManager.getMessages());
+          if (runId !== activeRunIdRef.current) return;
           setIsLoading(false); // 在错误回调中关闭 loading
+          setIsStopping(false);
+          activeAssistantMessageIdRef.current = null;
         },
       }, { context });
     } catch (error) {
+      if (AgentService.isRunAbortedError(error)) {
+        return;
+      }
       console.error('发送消息失败:', error);
       const errorMessage = getErrorMessage(error as Error);
       messageManager.updateMessage(aiMessage.id, {
@@ -478,7 +567,10 @@ export const ChatUI: React.FC = () => {
         content: errorMessage,
       });
       setMessages(messageManager.getMessages());
+      if (runId !== activeRunIdRef.current) return;
       setIsLoading(false); // 在 catch 中处理同步错误
+      setIsStopping(false);
+      activeAssistantMessageIdRef.current = null;
     }
   }, [messageManager, agentService, upsertToolCall, activateSession, createAndActivateSession, activeSessionId]);
 
@@ -613,7 +705,10 @@ export const ChatUI: React.FC = () => {
           {/* Input Area */}
           <InputArea 
             eventBus={eventBus} 
-            disabled={isLoading}
+            disabled={false}
+            isRunning={isLoading}
+            stopping={isStopping}
+            onStop={handleStopAgentRun}
             currentTab={currentTab}
             sessionId={activeSessionId}
           />

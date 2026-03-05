@@ -1347,6 +1347,36 @@
   opacity: 0.9;
 }
 
+.lk-stop-button {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.lk-stop-button:hover:not(:disabled) {
+  opacity: 0.8;
+}
+
+.lk-stop-button:disabled {
+  cursor: not-allowed;
+}
+
+.lk-stop-button.lk-stop-button-stopping svg rect {
+  animation: lk-stop-pulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes lk-stop-pulse {
+  from { opacity: 0.3; }
+  to   { opacity: 0.9; }
+}
+
 /* ToolTest Panels (Side panels or overlays) */
 .lk-tooltest-pane {
   border-top: 1px solid #e5e7eb;
