@@ -118,7 +118,21 @@ async function enterBrowserMode() {
     shellViewManager.broadcast.bind(shellViewManager),
   )
   
-  agentExecutor = new AgentExecutor(tabManager)
+  agentExecutor = new AgentExecutor(tabManager, {
+    sendToOverlay: (channel, payload) => {
+      if (channel === 'overlay:script-run:state' && payload && payload.visible) {
+        const [width, height] = win?.getContentSize?.() || [0, 0]
+        shellViewManager?.setOverlayBounds({
+          x: 0,
+          y: 0,
+          width: Math.max(width || 0, 1),
+          height: Math.max(height || 0, 1),
+        })
+        shellViewManager?.setOverlayInteractive(true)
+      }
+      shellViewManager?.sendToOverlay(channel, payload)
+    },
+  })
   
   backendBridge = new BackendBridge(agentExecutor, {
     backendURL: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',

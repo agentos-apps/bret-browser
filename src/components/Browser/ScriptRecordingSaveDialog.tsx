@@ -34,7 +34,7 @@ export const ScriptRecordingSaveDialog: React.FC<ScriptRecordingSaveDialogProps>
   onSave,
 }) => {
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/25 px-4">
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/25 px-4 pointer-events-auto">
       <div
         className="w-full max-w-[560px] rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}

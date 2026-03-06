@@ -271,6 +271,13 @@ export type BrowserScriptRunToolArgs = {
     closeOnFinish?: boolean;
     stopOnError?: boolean;
     maxStepRetry?: number;
+    stepDelayMs?: number;
+    showOverlayPanel?: boolean;
+    openInNewTab?: boolean;
+    waitForPageReady?: boolean;
+    pageReadyTimeoutMs?: number;
+    pageReadyStableMs?: number;
+    pageReadyPollMs?: number;
   };
 };
 

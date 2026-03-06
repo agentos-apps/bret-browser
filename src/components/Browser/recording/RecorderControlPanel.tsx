@@ -5,6 +5,8 @@ type RecorderControlPanelProps = {
   actions: RecorderActionItem[];
   modeState: RecorderModeState;
   stopping: boolean;
+  position: { x: number; y: number };
+  movable?: boolean;
   onMoveBy: (deltaX: number, deltaY: number) => void;
   onSelectExtractType: (type: 'text' | 'html' | 'attribute') => void;
   onToggleExtractMode: (enabled: boolean) => void;
@@ -65,6 +67,8 @@ export const RecorderControlPanel: React.FC<RecorderControlPanelProps> = ({
   actions,
   modeState,
   stopping,
+  position,
+  movable = true,
   onMoveBy,
   onSelectExtractType,
   onToggleExtractMode,
@@ -112,6 +116,7 @@ export const RecorderControlPanel: React.FC<RecorderControlPanelProps> = ({
   }, [extractMenuOpen]);
 
   useEffect(() => {
+    if (!movable) return;
     const onMouseMove = (event: MouseEvent) => {
       const dragState = dragStateRef.current;
       if (!dragState.active) return;
@@ -143,9 +148,10 @@ export const RecorderControlPanel: React.FC<RecorderControlPanelProps> = ({
       window.removeEventListener('mouseup', stopDrag, true);
       stopDrag();
     };
-  }, [onMoveBy]);
+  }, [movable, onMoveBy]);
 
   const handleHeaderMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!movable) return;
     if (event.button !== 0) return;
     dragStateRef.current.active = true;
     dragStateRef.current.lastScreenX = event.screenX;
@@ -158,19 +164,20 @@ export const RecorderControlPanel: React.FC<RecorderControlPanelProps> = ({
   return (
     <div
       ref={panelRef}
-      className="absolute top-6 right-6 z-[2147483647] w-[340px] rounded-xl border border-gray-200 bg-white shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.05)] overflow-hidden pointer-events-auto"
+      className="absolute z-[2147483647] w-[340px] rounded-xl border border-gray-200 bg-white shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.05)] overflow-hidden pointer-events-auto"
+      style={{ left: position.x, top: position.y }}
     >
       <div
-        className="px-[18px] py-[14px] bg-gray-50 border-b border-gray-100 flex items-center justify-between cursor-move select-none"
+        className={`px-[18px] py-[14px] bg-gray-50 border-b border-gray-100 flex items-center justify-between select-none ${movable ? 'cursor-move' : 'cursor-default'}`}
         onMouseDown={handleHeaderMouseDown}
-        title="按住拖拽可移动录制面板"
+        title={movable ? '按住拖拽可移动录制面板' : '脚本录制中'}
       >
         <div className="flex items-center gap-[10px]">
           <div className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.3)] animate-pulse" />
           <div className="text-gray-800 text-sm font-semibold">脚本录制中</div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="text-[11px] text-gray-400">拖拽移动</div>
+          <div className="text-[11px] text-gray-400">{movable ? '拖拽移动' : '固定位置'}</div>
           <div className="text-gray-500 text-xs font-semibold bg-gray-100 px-2 py-[3px] rounded-md">{actions.length} 步骤</div>
         </div>
       </div>

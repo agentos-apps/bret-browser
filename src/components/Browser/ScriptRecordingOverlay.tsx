@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { defaultAgentConfig } from '@/config';
-import { UserMenuOverlay } from './UserMenuOverlay';
-import type { UserMenuPayload } from './omniboxTypes';
 import { RecordingDraft, ScriptRecordingSaveDialog } from './ScriptRecordingSaveDialog';
 import { RecorderFloatPanel } from './recording/RecorderFloatPanel';
 import { RecorderControlPanel } from './recording/RecorderControlPanel';
@@ -34,18 +32,12 @@ type RecordingRuntimeSnapshot = {
 };
 
 type ScriptRecordingOverlayProps = {
-  userMenu: UserMenuPayload | null;
   windowMetrics: { width: number; height: number };
   hasOmniboxOverlay: boolean;
-  onCloseUserMenu: () => void;
-  onDialogVisibleChange?: (visible: boolean) => void;
-};
-
-type RecorderPanelBounds = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+  entryRequestNonce?: number;
+  suspended?: boolean;
+  onOverlayVisibleChange?: (visible: boolean) => void;
+  onPanelBoundsChange?: (bounds: { x: number; y: number; width: number; height: number } | null) => void;
 };
 
 const NEW_TAB_PAGE_REGEX = /\/new-tab\.html(?:$|[?#])/i;
@@ -89,16 +81,19 @@ function buildDefaultScriptName(): string {
 }
 
 export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
-  userMenu,
   windowMetrics,
   hasOmniboxOverlay,
-  onCloseUserMenu,
-  onDialogVisibleChange,
+  entryRequestNonce = 0,
+  suspended = false,
+  onOverlayVisibleChange,
+  onPanelBoundsChange,
 }) => {
-  const RECORDING_PANEL_OVERLAY_WIDTH = 420;
-  const RECORDING_PANEL_OVERLAY_HEIGHT = 760;
-  const RECORDING_PANEL_OVERLAY_RIGHT_GAP = 8;
-  const RECORDING_PANEL_OVERLAY_TOP_GAP = 8;
+  const FLOAT_PANEL_WIDTH = 320;
+  const FLOAT_PANEL_HEIGHT = 180;
+  const CONTROL_PANEL_WIDTH = 340;
+  const CONTROL_PANEL_HEIGHT = 760;
+  const PANEL_RIGHT_GAP = 8;
+  const PANEL_TOP_GAP = 8;
 
   const [scriptRecordLoading, setScriptRecordLoading] = useState(false);
   const [stoppingRecording, setStoppingRecording] = useState(false);
@@ -114,8 +109,9 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   const [recordingStatus, setRecordingStatus] = useState<RecordingStatusResponse>({});
   const [modeState, setModeState] = useState<RecorderModeState>(DEFAULT_MODE_STATE);
   const [previewState, setPreviewState] = useState<ExecutePreviewState>(DEFAULT_PREVIEW_STATE);
+  const [controlPanelBounds, setControlPanelBounds] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const inPageStopHandledRef = useRef(false);
-  const recordingPanelBoundsRef = useRef<RecorderPanelBounds | null>(null);
+  const latestEntryRequestRef = useRef(0);
   const backendBase = useMemo(() => defaultAgentConfig.baseUrl.replace(/\/+$/, ''), []);
 
   const requestApi = useCallback(
@@ -163,66 +159,48 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
     [backendBase],
   );
 
-  const ensureRecordingFullscreenOverlay = useCallback(() => {
-    const width = Math.max(Math.round(windowMetrics.width || window.innerWidth || 0), 1);
-    const height = Math.max(Math.round(windowMetrics.height || window.innerHeight || 0), 1);
-    window.browserAPI?.setOverlayBounds({ x: 0, y: 0, width, height });
-    window.browserAPI?.setOverlayInteractive(true);
+  const getPanelSize = useCallback((kind: 'float' | 'control') => {
+    if (kind === 'float') {
+      return { width: FLOAT_PANEL_WIDTH, height: FLOAT_PANEL_HEIGHT };
+    }
+    return { width: CONTROL_PANEL_WIDTH, height: CONTROL_PANEL_HEIGHT };
+  }, []);
+
+  const getViewportSize = useCallback(() => {
+    return {
+      width: Math.max(Math.round(windowMetrics.width || 0), Math.round(window.innerWidth || 0), 1),
+      height: Math.max(Math.round(windowMetrics.height || 0), Math.round(window.innerHeight || 0), 1),
+    };
   }, [windowMetrics.height, windowMetrics.width]);
 
-  const normalizeRecordingPanelBounds = useCallback(
-    (input?: Partial<RecorderPanelBounds> | null): RecorderPanelBounds => {
-      const viewportWidth = Math.max(Math.round(windowMetrics.width || window.innerWidth || 0), 1);
-      const viewportHeight = Math.max(Math.round(windowMetrics.height || window.innerHeight || 0), 1);
-      const width = Math.min(RECORDING_PANEL_OVERLAY_WIDTH, viewportWidth);
-      const height = Math.min(RECORDING_PANEL_OVERLAY_HEIGHT, viewportHeight);
-
-      const maxX = Math.max(viewportWidth - width, 0);
-      const maxY = Math.max(viewportHeight - height, 0);
-      const fallbackX = Math.max(viewportWidth - width - RECORDING_PANEL_OVERLAY_RIGHT_GAP, 0);
-      const fallbackY = Math.min(RECORDING_PANEL_OVERLAY_TOP_GAP, maxY);
-      const rawX = typeof input?.x === 'number' ? Math.round(input.x) : fallbackX;
-      const rawY = typeof input?.y === 'number' ? Math.round(input.y) : fallbackY;
-
-      return {
-        x: Math.min(Math.max(rawX, 0), maxX),
-        y: Math.min(Math.max(rawY, 0), maxY),
-        width,
-        height,
-      };
+  const clampPanelBounds = useCallback(
+    (
+      kind: 'float' | 'control',
+      bounds: { x: number; y: number; width?: number; height?: number },
+    ): { x: number; y: number; width: number; height: number } => {
+      const viewport = getViewportSize();
+      const panelSize = getPanelSize(kind);
+      const width = Math.min(panelSize.width, viewport.width);
+      const height = Math.min(panelSize.height, viewport.height);
+      const maxX = Math.max(viewport.width - width, 0);
+      const maxY = Math.max(viewport.height - height, 0);
+      const x = Math.min(Math.max(Math.round(bounds.x || 0), 0), maxX);
+      const y = Math.min(Math.max(Math.round(bounds.y || 0), 0), maxY);
+      return { x, y, width, height };
     },
-    [windowMetrics.height, windowMetrics.width],
+    [getPanelSize, getViewportSize],
   );
 
-  const applyRecordingPanelBounds = useCallback(
-    (input?: Partial<RecorderPanelBounds> | null): RecorderPanelBounds => {
-      const next = normalizeRecordingPanelBounds(input);
-      recordingPanelBoundsRef.current = next;
-      window.browserAPI?.setOverlayBounds(next);
-      window.browserAPI?.setOverlayInteractive(true);
-      return next;
-    },
-    [normalizeRecordingPanelBounds],
-  );
-
-  const ensureRecordingPanelOverlayVisible = useCallback(() => {
-    applyRecordingPanelBounds(recordingPanelBoundsRef.current);
-  }, [applyRecordingPanelBounds]);
-
-  const handleMoveRecordingPanel = useCallback(
-    (deltaX: number, deltaY: number) => {
-      if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
-      const roundedX = Math.round(deltaX);
-      const roundedY = Math.round(deltaY);
-      if (roundedX === 0 && roundedY === 0) return;
-
-      const current = recordingPanelBoundsRef.current || normalizeRecordingPanelBounds(null);
-      applyRecordingPanelBounds({
-        x: current.x + roundedX,
-        y: current.y + roundedY,
+  const getPanelBounds = useCallback(
+    (kind: 'float' | 'control') => {
+      const viewport = getViewportSize();
+      const panelSize = getPanelSize(kind);
+      return clampPanelBounds(kind, {
+        x: viewport.width - panelSize.width - PANEL_RIGHT_GAP,
+        y: PANEL_TOP_GAP,
       });
     },
-    [applyRecordingPanelBounds, normalizeRecordingPanelBounds],
+    [clampPanelBounds, getPanelSize, getViewportSize],
   );
 
   const getActiveTabUrl = useCallback(async (): Promise<string | null> => {
@@ -329,9 +307,8 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
         downloadedFiles,
         startUrl: typeof status.start_url === 'string' ? status.start_url : '',
       });
-      ensureRecordingFullscreenOverlay();
     },
-    [clearRecordingState, ensureRecordingFullscreenOverlay],
+    [clearRecordingState],
   );
 
   const applyOverlayModeState = useCallback((payload: any) => {
@@ -390,9 +367,16 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
 
   const handleOpenRecordingEntry = useCallback(() => {
     setRecordingEntryVisible(true);
-    ensureRecordingPanelOverlayVisible();
     void requestRecordingSnapshot();
-  }, [ensureRecordingPanelOverlayVisible, requestRecordingSnapshot]);
+  }, [requestRecordingSnapshot]);
+
+  useEffect(() => {
+    if (!entryRequestNonce) return;
+    if (entryRequestNonce === latestEntryRequestRef.current) return;
+    if (suspended) return;
+    latestEntryRequestRef.current = entryRequestNonce;
+    handleOpenRecordingEntry();
+  }, [entryRequestNonce, handleOpenRecordingEntry, suspended]);
 
   const handleStartScriptRecording = useCallback(async () => {
     if (scriptRecordLoading) return;
@@ -695,28 +679,36 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
 
   const isRecording = Boolean(recordingStatus.is_recording);
   const engine = (browserStatus.engine || '').toLowerCase();
-  const blockedMessage = getRecordingBlockedMessage(activeTabUrl || '');
+  const blockedReason = getRecordingBlockedMessage(activeTabUrl || '');
   const showFloatPanel =
+    !suspended &&
     recordingEntryVisible &&
     !isRecording &&
     !recordingDraft &&
     !previewState.visible &&
-    !userMenu &&
     !hasOmniboxOverlay &&
-    (!engine || engine === 'electron') &&
-    !blockedMessage;
-  const showRecorderPanel = isRecording && !recordingDraft && !previewState.visible && !userMenu && !hasOmniboxOverlay;
-  const recorderOverlayVisible = showFloatPanel || showRecorderPanel || Boolean(recordingDraft) || previewState.visible;
-  const recorderPanelOnlyVisible = (showFloatPanel || showRecorderPanel) && !recordingDraft && !previewState.visible;
+    (!engine || engine === 'electron');
+  const showRecorderPanel = !suspended && isRecording && !recordingDraft && !previewState.visible && !hasOmniboxOverlay;
+  const showSaveDialog = !suspended && Boolean(recordingDraft);
+  const showPreviewDialog = !suspended && previewState.visible;
+  const recorderOverlayVisible = showFloatPanel || showRecorderPanel || showSaveDialog || showPreviewDialog;
 
   useEffect(() => {
-    onDialogVisibleChange?.(recorderOverlayVisible);
-  }, [onDialogVisibleChange, recorderOverlayVisible]);
+    onOverlayVisibleChange?.(recorderOverlayVisible);
+  }, [onOverlayVisibleChange, recorderOverlayVisible]);
 
   useEffect(() => {
     if (!isRecording) return;
     setRecordingEntryVisible(false);
   }, [isRecording]);
+
+  useEffect(() => {
+    if (!showRecorderPanel) {
+      setControlPanelBounds(null);
+      return;
+    }
+    setControlPanelBounds((prev) => clampPanelBounds('control', prev || getPanelBounds('control')));
+  }, [clampPanelBounds, getPanelBounds, showRecorderPanel]);
 
   useEffect(() => {
     if (!showFloatPanel) return;
@@ -730,50 +722,46 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   }, [showFloatPanel]);
 
   useEffect(() => {
-    if (previewState.visible || recordingDraft) {
-      ensureRecordingFullscreenOverlay();
+    if (showFloatPanel) {
+      onPanelBoundsChange?.(getPanelBounds('float'));
       return;
     }
-
-    if (recorderPanelOnlyVisible) {
-      applyRecordingPanelBounds(recordingPanelBoundsRef.current);
+    if (showRecorderPanel) {
+      onPanelBoundsChange?.(controlPanelBounds || getPanelBounds('control'));
       return;
     }
+    onPanelBoundsChange?.(null);
+  }, [controlPanelBounds, getPanelBounds, onPanelBoundsChange, showFloatPanel, showRecorderPanel]);
 
-    if (!hasOmniboxOverlay && !userMenu) {
-      window.browserAPI?.setOverlayBounds(null);
-      window.browserAPI?.setOverlayInteractive(false);
-    }
-  }, [
-    ensureRecordingFullscreenOverlay,
-    applyRecordingPanelBounds,
-    hasOmniboxOverlay,
-    previewState.visible,
-    recorderPanelOnlyVisible,
-    recordingDraft,
-    userMenu,
-  ]);
+  const handleMoveRecorderPanel = useCallback(
+    (deltaX: number, deltaY: number) => {
+      if (!deltaX && !deltaY) return;
+      setControlPanelBounds((prev) => {
+        const current = prev || getPanelBounds('control');
+        return clampPanelBounds('control', {
+          ...current,
+          x: current.x + deltaX,
+          y: current.y + deltaY,
+        });
+      });
+    },
+    [clampPanelBounds, getPanelBounds],
+  );
 
   useEffect(() => {
     return () => {
-      onDialogVisibleChange?.(false);
+      onOverlayVisibleChange?.(false);
+      onPanelBoundsChange?.(null);
     };
-  }, [onDialogVisibleChange]);
+  }, [onOverlayVisibleChange, onPanelBoundsChange]);
 
   return (
     <>
-      {userMenu && (
-        <UserMenuOverlay
-          payload={userMenu}
-          onClose={onCloseUserMenu}
-          onScriptRecordEntry={handleOpenRecordingEntry}
-          scriptRecordLoading={scriptRecordLoading}
-        />
-      )}
-
       {showFloatPanel && (
         <RecorderFloatPanel
           loading={scriptRecordLoading}
+          blockedReason={blockedReason}
+          position={{ x: 0, y: 0 }}
           onStart={handleStartScriptRecording}
           onClose={() => setRecordingEntryVisible(false)}
         />
@@ -784,7 +772,9 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
           actions={recordingActions}
           modeState={modeState}
           stopping={stoppingRecording}
-          onMoveBy={handleMoveRecordingPanel}
+          position={{ x: 0, y: 0 }}
+          movable
+          onMoveBy={handleMoveRecorderPanel}
           onSelectExtractType={handleSelectExtractType}
           onToggleExtractMode={handleToggleExtractMode}
           onToggleAIExtractMode={handleToggleAIExtractMode}
@@ -795,14 +785,16 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
         />
       )}
 
-      <ExecuteResultDialog
-        state={previewState}
-        onClose={() => {
-          setPreviewState(DEFAULT_PREVIEW_STATE);
-        }}
-      />
+      {showPreviewDialog && (
+        <ExecuteResultDialog
+          state={previewState}
+          onClose={() => {
+            setPreviewState(DEFAULT_PREVIEW_STATE);
+          }}
+        />
+      )}
 
-      {recordingDraft && (
+      {showSaveDialog && recordingDraft && (
         <ScriptRecordingSaveDialog
           draft={recordingDraft}
           scriptName={scriptName}

@@ -44,11 +44,20 @@ export class AgentExecutor {
   private scriptLibrary: ScriptLibrary
   private scriptRunner: ScriptRunner
 
-  constructor(private tabManager: TabManager) {
+  constructor(
+    private tabManager: TabManager,
+    private readonly options: {
+      sendToOverlay?: (channel: string, payload?: any) => void
+    } = {}
+  ) {
     this.refStore = new RefStore()
     this.scriptLibrary = new ScriptLibrary()
-    this.scriptRunner = new ScriptRunner((toolName, toolArgs) =>
-      Promise.resolve(this.executeToolByName(toolName, toolArgs as Record<string, unknown>))
+    this.scriptRunner = new ScriptRunner(
+      (toolName, toolArgs) =>
+        Promise.resolve(this.executeToolByName(toolName, toolArgs as Record<string, unknown>)),
+      (snapshot) => {
+        this.options.sendToOverlay?.('overlay:script-run:state', snapshot)
+      }
     )
     this.eventBus = new AgentEventBus(
       { tabManager, refStore: this.refStore },

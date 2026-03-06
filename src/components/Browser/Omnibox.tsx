@@ -12,7 +12,6 @@ const TLD_COMPLETIONS = ['.com', '.cn', '.net'];
 const SUGGESTION_ROW_HEIGHT = 48; // Standard chrome-like height
 const SUGGESTION_PANEL_GAP = 6;
 const SUGGESTION_PANEL_PADDING = 8; // Reduced vertical padding
-const SHADOW_MARGIN = 20; // Margin for shadow rendering
 const NEW_TAB_FOCUS_RETRY_DELAYS = [0, 24, 80, 160, 280, 420, 640] as const;
 const SEARCH_ENGINE_URLS = {
   google: 'https://www.google.com/search?q=',
@@ -384,7 +383,6 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   const pushOverlay = useCallback(() => {
     if (!isPanelVisible) {
       window.browserAPI?.hideOmnibox();
-      window.browserAPI?.setOverlayBounds(null);
       return;
     }
     const rect = containerRef.current?.getBoundingClientRect();
@@ -400,22 +398,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
       height: Math.round(panelHeight),
     };
 
-    const viewBounds = {
-      x: contentBounds.x - SHADOW_MARGIN,
-      y: contentBounds.y - SHADOW_MARGIN,
-      width: contentBounds.width + SHADOW_MARGIN * 2,
-      height: contentBounds.height + SHADOW_MARGIN * 2,
-    };
-
-    window.browserAPI?.setOverlayBounds(viewBounds);
-    window.browserAPI?.setOverlayInteractive(true);
-    
-    const payload = buildOverlayPayload({
-      x: SHADOW_MARGIN,
-      y: SHADOW_MARGIN,
-      width: contentBounds.width,
-      height: contentBounds.height,
-    });
+    const payload = buildOverlayPayload(contentBounds);
     window.browserAPI?.showOmnibox(payload);
   }, [buildOverlayPayload, isPanelVisible, suggestions.length]);
 
@@ -433,7 +416,6 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   useEffect(() => {
     return () => {
       window.browserAPI?.hideOmnibox();
-      window.browserAPI?.setOverlayBounds(null);
     };
   }, []);
 
@@ -451,7 +433,6 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
       inputRef.current?.blur();
     }
     window.browserAPI?.hideOmnibox();
-    window.browserAPI?.setOverlayBounds(null);
   }, []);
 
   const commitNavigation = useCallback((targetUrl: string) => {

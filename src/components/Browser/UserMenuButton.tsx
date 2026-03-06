@@ -33,24 +33,11 @@ export const UserMenuButton: React.FC<UserMenuButtonProps> = ({ user }) => {
     const menuX = rect.x + rect.width - menuWidth;
     const menuY = rect.y + rect.height + menuGap;
 
-    // 设置 overlay 边界（包含阴影边距）
-    const shadowMargin = 20;
-    const overlayBounds = {
-      x: Math.round(menuX - shadowMargin),
-      y: Math.round(menuY - shadowMargin),
-      width: Math.round(menuWidth + shadowMargin * 2),
-      height: Math.round(menuHeight + shadowMargin * 2),
-    };
-
-    // 设置 overlay 为可交互并设置边界
-    window.browserAPI?.setOverlayBounds(overlayBounds);
-    window.browserAPI?.setOverlayInteractive(true);
-
-    // 构建 payload（菜单内容的相对位置）
+    // 构建 payload（菜单内容在窗口内的绝对坐标）
     const payload: UserMenuPayload = {
       rect: {
-        x: shadowMargin,
-        y: shadowMargin,
+        x: Math.round(menuX),
+        y: Math.round(menuY),
         width: menuWidth,
         height: menuHeight,
       },

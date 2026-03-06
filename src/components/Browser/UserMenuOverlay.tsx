@@ -52,11 +52,10 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [payload, onClose]);
 
-  // 计算菜单位置（使用 payload 中的相对位置）
+  // 计算菜单位置（payload.rect 使用窗口内绝对坐标）
   const menuStyle = useMemo<React.CSSProperties | undefined>(() => {
     if (!payload) return undefined;
 
-    // payload.rect 是相对于 overlay view 的位置
     return {
       position: 'absolute',
       left: payload.rect.x,

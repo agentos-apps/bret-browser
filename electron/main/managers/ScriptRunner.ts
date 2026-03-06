@@ -2,11 +2,19 @@ import type { ActionResult } from '../agent-runtime'
 import type { BrowserScriptRunAction, BrowserScriptRunToolArgs, ToolCallName } from '../agent-runtime/toolTypes'
 
 type RunTool = (toolName: ToolCallName, args: Record<string, unknown>) => Promise<ActionResult>
+type EmitOverlayState = (snapshot: ScriptRunOverlaySnapshot | null) => void
 
 type ScriptRunOptions = {
   closeOnFinish: boolean
   stopOnError: boolean
   maxStepRetry: number
+  stepDelayMs: number
+  showOverlayPanel: boolean
+  openInNewTab: boolean
+  waitForPageReady: boolean
+  pageReadyTimeoutMs: number
+  pageReadyStableMs: number
+  pageReadyPollMs: number
 }
 
 type ScriptStepResult = {
@@ -36,8 +44,43 @@ type SnapshotLite = {
   }>
 }
 
+type ScriptRunOverlayStepStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped'
+
+type ScriptRunOverlayStep = {
+  index: number
+  type: string
+  label: string
+  status: ScriptRunOverlayStepStatus
+  retryCount: number
+  matchStrategy: string
+  pageRevision: number
+  error?: string
+  startedAt?: number
+  finishedAt?: number
+}
+
+type ScriptRunOverlaySnapshot = {
+  visible: boolean
+  runId: string
+  scriptId: string
+  scriptName: string
+  status: 'running' | 'completed' | 'failed'
+  total: number
+  currentStep: number
+  successCount: number
+  failedCount: number
+  message: string
+  startedAt: number
+  updatedAt: number
+  finishedAt?: number
+  steps: ScriptRunOverlayStep[]
+}
+
 export class ScriptRunner {
-  constructor(private readonly runTool: RunTool) {}
+  constructor(
+    private readonly runTool: RunTool,
+    private readonly emitOverlayState?: EmitOverlayState
+  ) {}
 
   async run(args: BrowserScriptRunToolArgs): Promise<ActionResult> {
     const actions = Array.isArray(args?.actions) ? args.actions : []
@@ -50,11 +93,68 @@ export class ScriptRunner {
     const startUrl = this.asString(args?.startUrl)
     const options = this.normalizeOptions(args?.options)
     const variables = this.normalizeVariables(args?.variables)
+    const startedAt = Date.now()
+    const runId = `${startedAt}-${Math.floor(Math.random() * 100000)}`
+    const overlayState: ScriptRunOverlaySnapshot | null = options.showOverlayPanel
+      ? {
+          visible: true,
+          runId,
+          scriptId,
+          scriptName: scriptName || '未命名脚本',
+          status: 'running',
+          total: actions.length,
+          currentStep: 0,
+          successCount: 0,
+          failedCount: 0,
+          message: '准备执行脚本...',
+          startedAt,
+          updatedAt: startedAt,
+          steps: actions.map((action, index) => {
+            const actionType = this.readActionType(action)
+            return {
+              index: index + 1,
+              type: actionType,
+              label: this.getActionDisplayText(actionType),
+              status: 'pending' as ScriptRunOverlayStepStatus,
+              retryCount: 0,
+              matchStrategy: 'n/a',
+              pageRevision: 0,
+            }
+          }),
+        }
+      : null
+    if (overlayState) {
+      this.emitOverlaySnapshot(overlayState)
+    }
 
     if (startUrl) {
-      const navigate = await this.runTool('browser_navigate', { action: 'to', url: startUrl, newTab: false })
+      const navigate = await this.runTool('browser_navigate', {
+        action: 'to',
+        url: startUrl,
+        newTab: options.openInNewTab,
+      })
       if (!navigate.success) {
+        if (overlayState) {
+          overlayState.status = 'failed'
+          overlayState.message = `起始页面导航失败: ${this.toolError(navigate, '起始页面导航失败')}`
+          overlayState.failedCount = 1
+          overlayState.updatedAt = Date.now()
+          overlayState.finishedAt = overlayState.updatedAt
+          this.emitOverlaySnapshot(overlayState)
+        }
         return this.error('execution', this.toolError(navigate, '起始页面导航失败'))
+      }
+      const ready = await this.waitForPageReady('起始页面导航', options)
+      if (!ready.ok) {
+        if (overlayState) {
+          overlayState.status = 'failed'
+          overlayState.message = ready.error || '页面加载等待超时'
+          overlayState.failedCount = 1
+          overlayState.updatedAt = Date.now()
+          overlayState.finishedAt = overlayState.updatedAt
+          this.emitOverlaySnapshot(overlayState)
+        }
+        return this.error('timeout', ready.error || '起始页面加载未完成')
       }
     }
 
@@ -73,8 +173,23 @@ export class ScriptRunner {
     for (let index = 0; index < actions.length; index += 1) {
       const action = actions[index]
       const actionType = this.readActionType(action)
+      const isLastStep = index >= actions.length - 1
+      const stepOverlay = overlayState?.steps[index]
+      if (overlayState && stepOverlay) {
+        stepOverlay.status = 'running'
+        stepOverlay.error = undefined
+        stepOverlay.startedAt = Date.now()
+      }
+      if (overlayState) {
+        overlayState.currentStep = index + 1
+        overlayState.message = `正在执行第 ${index + 1}/${actions.length} 步`
+        overlayState.updatedAt = Date.now()
+        this.emitOverlaySnapshot(overlayState)
+      }
+
       const logItem: Record<string, unknown> = {
         index: index + 1,
+        label: this.getActionDisplayText(actionType),
         type: actionType,
         success: false,
         retry_count: 0,
@@ -87,11 +202,24 @@ export class ScriptRunner {
         logItem.success = true
         logItem.skipped = true
         logItem.match_strategy = 'condition_skip'
+        if (stepOverlay) {
+          stepOverlay.status = 'skipped'
+          stepOverlay.matchStrategy = 'condition_skip'
+          stepOverlay.retryCount = 0
+          stepOverlay.pageRevision = 0
+          stepOverlay.finishedAt = Date.now()
+        }
+        if (overlayState) {
+          overlayState.message = `第 ${index + 1} 步条件不满足，已跳过`
+          overlayState.updatedAt = Date.now()
+          this.emitOverlaySnapshot(overlayState)
+        }
         actionLogs.push(logItem)
+        await this.applyStepDelay(actionType, isLastStep, options.stepDelayMs)
         continue
       }
 
-      const stepResult = await this.executeAction(action, options.maxStepRetry, variables, tabOrder)
+      const stepResult = await this.executeAction(action, options.maxStepRetry, variables, tabOrder, options)
       logItem.success = stepResult.success
       logItem.retry_count = stepResult.retryCount
       logItem.match_strategy = stepResult.matchStrategy
@@ -99,20 +227,53 @@ export class ScriptRunner {
       if (stepResult.meta) {
         Object.assign(logItem, stepResult.meta)
       }
+      if (stepOverlay) {
+        stepOverlay.retryCount = stepResult.retryCount
+        stepOverlay.matchStrategy = stepResult.matchStrategy
+        stepOverlay.pageRevision = stepResult.pageRevision
+      }
 
       if (!stepResult.success) {
         failedCount += 1
         logItem.error = stepResult.error || '步骤执行失败'
+        if (stepOverlay) {
+          stepOverlay.status = 'failed'
+          stepOverlay.error = String(logItem.error)
+          stepOverlay.finishedAt = Date.now()
+        }
+        if (overlayState) {
+          overlayState.failedCount = failedCount
+          overlayState.message = `第 ${index + 1} 步失败: ${String(logItem.error)}`
+          overlayState.updatedAt = Date.now()
+          this.emitOverlaySnapshot(overlayState)
+        }
         errors.push(`步骤 ${index + 1} (${actionType}) 失败: ${String(logItem.error)}`)
         actionLogs.push(logItem)
         if (options.stopOnError) {
+          if (overlayState) {
+            overlayState.message = `执行已中断：第 ${index + 1} 步失败且 stopOnError=true`
+            overlayState.updatedAt = Date.now()
+            this.emitOverlaySnapshot(overlayState)
+          }
           break
         }
+        await this.applyStepDelay(actionType, isLastStep, options.stepDelayMs)
         continue
       }
 
       successCount += 1
       actionLogs.push(logItem)
+      const stepSkipped = Boolean(stepResult.meta?.skipped)
+      if (stepOverlay) {
+        stepOverlay.status = stepSkipped ? 'skipped' : 'success'
+        stepOverlay.finishedAt = Date.now()
+      }
+      if (overlayState) {
+        overlayState.successCount = successCount
+        overlayState.message = stepSkipped ? `第 ${index + 1} 步已跳过` : `第 ${index + 1} 步执行成功`
+        overlayState.updatedAt = Date.now()
+        this.emitOverlaySnapshot(overlayState)
+      }
 
       if (stepResult.extractedValue !== undefined) {
         const variableName = this.asString(this.readValue(action, 'variable_name', 'variableName')) || `${actionType}_${index + 1}`
@@ -126,10 +287,12 @@ export class ScriptRunner {
           tabOrder.push(tabId)
         }
       }
+
+      await this.applyStepDelay(actionType, isLastStep, options.stepDelayMs)
     }
 
     extractedData.__action_logs = actionLogs
-    const message = failedCount > 0 ? 'Script replay completed with partial failures' : 'Script replay completed'
+    const message = failedCount > 0 ? '脚本回放完成，存在失败步骤' : '脚本回放完成'
     const metadata: Record<string, unknown> = {
       message,
       extracted_data: extractedData,
@@ -147,14 +310,27 @@ export class ScriptRunner {
       await this.runTool('browser_close', {})
     }
 
+    if (overlayState) {
+      overlayState.status = failedCount > 0 ? 'failed' : 'completed'
+      overlayState.successCount = successCount
+      overlayState.failedCount = failedCount
+      overlayState.currentStep = Math.min(actions.length, overlayState.currentStep || actions.length)
+      overlayState.message = failedCount > 0
+        ? `回放完成：成功 ${successCount} 步，失败 ${failedCount} 步`
+        : `回放完成：共 ${successCount} 步成功`
+      overlayState.updatedAt = Date.now()
+      overlayState.finishedAt = overlayState.updatedAt
+      this.emitOverlaySnapshot(overlayState)
+    }
+
     if (successCount === 0 && failedCount > 0) {
       return {
         success: false,
         error: {
           type: 'execution',
-          message: 'all operations failed',
+          message: '所有步骤均失败',
         },
-        extracted_content: 'all operations failed',
+        extracted_content: '所有步骤均失败',
         metadata,
       }
     }
@@ -170,7 +346,8 @@ export class ScriptRunner {
     action: BrowserScriptRunAction,
     maxRetry: number,
     variables: Record<string, string>,
-    tabOrder: number[]
+    tabOrder: number[],
+    options: ScriptRunOptions
   ): Promise<ScriptStepResult> {
     const actionType = this.readActionType(action)
     const retryable = this.isRetryableAction(actionType)
@@ -184,12 +361,16 @@ export class ScriptRunner {
     }
 
     for (let attempt = 0; attempt <= attempts; attempt += 1) {
-      const step = await this.executeActionOnce(action, variables, tabOrder)
+      const step = await this.executeActionOnce(action, variables, tabOrder, options)
       if (step.success) {
         step.retryCount = attempt
         return step
       }
       finalResult = { ...step, retryCount: attempt }
+      if (attempt < attempts) {
+        // 动态页面常见渲染抖动，失败重试前做小幅退避等待，提升定位稳定性。
+        await this.sleep(Math.min(1500, 250 * (attempt + 1)))
+      }
     }
     return finalResult
   }
@@ -197,7 +378,8 @@ export class ScriptRunner {
   private async executeActionOnce(
     action: BrowserScriptRunAction,
     variables: Record<string, string>,
-    tabOrder: number[]
+    tabOrder: number[],
+    options: ScriptRunOptions
   ): Promise<ScriptStepResult> {
     const type = this.readActionType(action)
     const fail = (message: string, matchStrategy = 'n/a', pageRevision = 0): ScriptStepResult => ({
@@ -213,6 +395,8 @@ export class ScriptRunner {
       if (!url) return fail('navigate 缺少 URL')
       const result = await this.runTool('browser_navigate', { action: 'to', url, newTab: false })
       if (!result.success) return fail(this.toolError(result, 'navigate 执行失败'))
+      const ready = await this.waitForPageReady('navigate', options)
+      if (!ready.ok) return fail(ready.error || 'navigate 后页面加载未完成')
       return { success: true, retryCount: 0, matchStrategy: 'n/a', pageRevision: 0 }
     }
 
@@ -235,6 +419,8 @@ export class ScriptRunner {
       if (!url) return fail('open_tab 缺少 URL')
       const result = await this.runTool('browser_tabs', { action: 'new', url })
       if (!result.success) return fail(this.toolError(result, 'open_tab 执行失败'))
+      const ready = await this.waitForPageReady('open_tab', options)
+      if (!ready.ok) return fail(ready.error || 'open_tab 后页面加载未完成')
       return {
         success: true,
         retryCount: 0,
@@ -249,6 +435,8 @@ export class ScriptRunner {
       if (activeId <= 0) return fail('当前没有可切换的活跃标签页')
       const result = await this.runTool('browser_tabs', { action: 'switch', id: activeId })
       if (!result.success) return fail(this.toolError(result, 'switch_active_tab 执行失败'))
+      const ready = await this.waitForPageReady('switch_active_tab', options)
+      if (!ready.ok) return fail(ready.error || 'switch_active_tab 后页面加载未完成')
       return {
         success: true,
         retryCount: 0,
@@ -264,6 +452,8 @@ export class ScriptRunner {
       if (tabId <= 0) return fail(`switch_tab 参数无效: ${rawValue}`)
       const result = await this.runTool('browser_tabs', { action: 'switch', id: tabId })
       if (!result.success) return fail(this.toolError(result, 'switch_tab 执行失败'))
+      const ready = await this.waitForPageReady('switch_tab', options)
+      if (!ready.ok) return fail(ready.error || 'switch_tab 后页面加载未完成')
       return {
         success: true,
         retryCount: 0,
@@ -348,7 +538,20 @@ export class ScriptRunner {
       }
 
       const result = await this.runTool('browser_element_action', args)
-      if (!result.success) return fail(this.toolError(result, `${type} 执行失败`), resolved.matchStrategy, resolved.pageRevision)
+      if (!result.success) {
+        const fallback = await this.executeElementActionFallback(action, type)
+        if (!fallback.success) {
+          const originalError = this.toolError(result, `${type} 执行失败`)
+          const fallbackError = fallback.error ? `；兜底执行失败：${fallback.error}` : ''
+          return fail(`${originalError}${fallbackError}`, resolved.matchStrategy, resolved.pageRevision)
+        }
+        return {
+          success: true,
+          retryCount: 0,
+          matchStrategy: `${resolved.matchStrategy}_evaluate_fallback`,
+          pageRevision: resolved.pageRevision,
+        }
+      }
       return {
         success: true,
         retryCount: 0,
@@ -485,6 +688,16 @@ export class ScriptRunner {
       }
     }
 
+    const heuristic = await this.resolveElementByHints(action)
+    if (heuristic) {
+      return {
+        id: heuristic.id,
+        frameId: heuristic.frameId,
+        matchStrategy: heuristic.matchStrategy,
+        pageRevision,
+      }
+    }
+
     const semantic = this.resolveSemanticElement(action, snapshot)
     if (semantic) {
       return {
@@ -496,6 +709,483 @@ export class ScriptRunner {
     }
 
     return null
+  }
+
+  private async resolveElementByHints(
+    action: BrowserScriptRunAction
+  ): Promise<{ id: number; frameId?: number; matchStrategy: string } | null> {
+    const actionType = this.readActionType(action)
+    const selector = this.asString(this.readValue(action, 'selector'))
+    const xpath = this.asString(this.readValue(action, 'xpath'))
+    const tagName = this.asString(this.readValue(action, 'tag_name', 'tagName')).toLowerCase()
+    const text = this.asString(this.readValue(action, 'text'))
+    const x = this.asNumber(this.readValue(action, 'x'))
+    const y = this.asNumber(this.readValue(action, 'y'))
+
+    const accessibility = this.readPath(action, 'accessibility') as Record<string, unknown> | undefined
+    const accRole = this.asString(accessibility?.role).toLowerCase()
+    const accName = this.asString(accessibility?.name)
+
+    const rawAttrs = this.readValue(action, 'attrs')
+    const attrs: Record<string, string> = {}
+    if (rawAttrs && typeof rawAttrs === 'object' && !Array.isArray(rawAttrs)) {
+      for (const [key, value] of Object.entries(rawAttrs as Record<string, unknown>)) {
+        const normalizedKey = this.asString(key).trim()
+        if (!normalizedKey) continue
+        const normalizedValue = this.asString(value).trim()
+        if (!normalizedValue) continue
+        attrs[normalizedKey] = normalizedValue
+      }
+    }
+
+    const script = `
+      (() => {
+        const TARGET = ${JSON.stringify({
+          actionType,
+          selector,
+          xpath,
+          tagName,
+          text,
+          x,
+          y,
+          role: accRole,
+          name: accName,
+          attrs,
+        })};
+        const ID_ATTR = 'data-bret-id';
+
+        const normalize = (value) => String(value || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+        const safeAttr = (el, key) => {
+          try { return el.getAttribute(key) || ''; } catch (_) { return ''; }
+        };
+        const inferRole = (el) => {
+          const role = safeAttr(el, 'role');
+          if (role) return role.toLowerCase();
+          const tag = (el.tagName || '').toLowerCase();
+          if (tag === 'a') return 'link';
+          if (tag === 'button') return 'button';
+          if (tag === 'input' || tag === 'textarea') return 'textbox';
+          if (tag === 'select') return 'combobox';
+          return '';
+        };
+        const isEditable = (el) => {
+          const tag = (el.tagName || '').toLowerCase();
+          return tag === 'input' || tag === 'textarea' || el.isContentEditable || inferRole(el) === 'textbox';
+        };
+        const isVisible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') return false;
+          if (parseFloat(style.opacity || '1') <= 0.01) return false;
+          const rect = el.getBoundingClientRect();
+          return rect.width >= 2 && rect.height >= 2;
+        };
+        const getName = (el) => {
+          const aria = safeAttr(el, 'aria-label');
+          if (aria) return aria;
+          const placeholder = safeAttr(el, 'placeholder');
+          if (placeholder) return placeholder;
+          const title = safeAttr(el, 'title');
+          if (title) return title;
+          return (el.textContent || '').trim();
+        };
+
+        const normalizeName = normalize(TARGET.name);
+        const normalizeText = normalize(TARGET.text);
+        const targetRole = normalize(TARGET.role);
+
+        const candidates = [];
+        const seen = new Set();
+        const addCandidate = (el, strategy, bonus = 0) => {
+          if (!el || el.nodeType !== 1) return;
+          if (seen.has(el)) return;
+          seen.add(el);
+
+          let score = bonus;
+          const tag = (el.tagName || '').toLowerCase();
+          const role = inferRole(el);
+          const name = normalize(getName(el));
+          const textValue = normalize(el.textContent || '');
+
+          if (isVisible(el)) score += 8;
+          if (TARGET.tagName && tag === TARGET.tagName) score += 24;
+          if (targetRole && role === targetRole) score += 20;
+          if (normalizeName) {
+            if (name === normalizeName) score += 40;
+            else if (name && (name.includes(normalizeName) || normalizeName.includes(name))) score += 26;
+          }
+          if (normalizeText) {
+            if (textValue === normalizeText) score += 24;
+            else if (textValue && (textValue.includes(normalizeText) || normalizeText.includes(textValue))) score += 16;
+          }
+          if (TARGET.actionType === 'input' && isEditable(el)) score += 18;
+          if (TARGET.actionType === 'click' && typeof el.click === 'function') score += 10;
+
+          const attrs = TARGET.attrs && typeof TARGET.attrs === 'object' ? TARGET.attrs : {};
+          for (const key of Object.keys(attrs)) {
+            const expected = normalize(attrs[key]);
+            if (!expected) continue;
+            const actual = normalize(safeAttr(el, key));
+            if (!actual) continue;
+            if (actual === expected) score += 14;
+            else if (actual.includes(expected) || expected.includes(actual)) score += 8;
+          }
+
+          candidates.push({ el, score, strategy });
+        };
+
+        if (TARGET.actionType === 'input') {
+          const active = document.activeElement;
+          if (active && active.nodeType === 1) addCandidate(active, 'active_element', 32);
+        }
+
+        if (TARGET.selector && TARGET.selector !== 'unknown') {
+          try {
+            addCandidate(document.querySelector(TARGET.selector), 'selector_hint', 44);
+          } catch (_) {}
+        }
+
+        if (TARGET.xpath && TARGET.xpath !== '//*') {
+          try {
+            const node = document.evaluate(TARGET.xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+            addCandidate(node && node.nodeType === 1 ? node : null, 'xpath_hint', 46);
+          } catch (_) {}
+        }
+
+        if ((TARGET.x || TARGET.y) && Number.isFinite(TARGET.x) && Number.isFinite(TARGET.y)) {
+          const px = Math.max(0, Math.round(TARGET.x));
+          const py = Math.max(0, Math.round(TARGET.y));
+          const point = document.elementFromPoint(px, py);
+          addCandidate(point, 'point', 34);
+          if (point && typeof point.closest === 'function') {
+            addCandidate(point.closest('input,textarea,button,a,select,video,[role],[contenteditable=\"true\"]'), 'point_ancestor', 26);
+          }
+        }
+
+        const poolSelectors = [
+          'input,textarea,button,a,select,video,[role],[contenteditable=\"true\"]',
+          '[aria-label],[placeholder],[title],[name],label'
+        ];
+        if (TARGET.tagName) {
+          poolSelectors.push(TARGET.tagName);
+        }
+        if (targetRole === 'textbox') {
+          poolSelectors.push('input,textarea,[role=\"textbox\"],[contenteditable=\"true\"]');
+        }
+        for (const sel of poolSelectors) {
+          try {
+            const nodes = document.querySelectorAll(sel);
+            nodes.forEach((node) => addCandidate(node, 'heuristic_pool', 0));
+          } catch (_) {}
+        }
+
+        if (!candidates.length) return { found: false };
+        candidates.sort((a, b) => b.score - a.score);
+        const best = candidates[0];
+        if (!best || best.score < 24) return { found: false };
+
+        let raw = Number(best.el.getAttribute(ID_ATTR) || '');
+        if (!Number.isFinite(raw) || raw <= 0) {
+          let candidate = Math.floor(Date.now() % 1000000000) + Math.floor(Math.random() * 10000);
+          while (document.querySelector('[' + ID_ATTR + '=\"' + String(candidate) + '\"]')) {
+            candidate += 1;
+          }
+          best.el.setAttribute(ID_ATTR, String(candidate));
+          raw = candidate;
+        }
+        return {
+          found: true,
+          id: raw,
+          matchStrategy: best.strategy || 'heuristic',
+          score: best.score,
+        };
+      })()
+    `
+
+    const result = await this.runTool('browser_evaluate', { script })
+    if (!result.success) return null
+    const payload = this.extractEvaluateResult(result)
+    if (!payload || typeof payload !== 'object') return null
+    const found = this.readPath(payload as Record<string, unknown>, 'found') === true
+    const id = this.asNumber(this.readPath(payload as Record<string, unknown>, 'id'))
+    if (!found || id <= 0) return null
+    const matchStrategy = this.asString(this.readPath(payload as Record<string, unknown>, 'matchStrategy')) || 'heuristic'
+    return { id, matchStrategy: `hint_${matchStrategy}` }
+  }
+
+  private async executeElementActionFallback(
+    action: BrowserScriptRunAction,
+    actionType: 'click' | 'input' | 'select'
+  ): Promise<{ success: boolean; error?: string }> {
+    const selector = this.asString(this.readValue(action, 'selector'))
+    const xpath = this.asString(this.readValue(action, 'xpath'))
+    const tagName = this.asString(this.readValue(action, 'tag_name', 'tagName')).toLowerCase()
+    const text = this.asString(this.readValue(action, 'text'))
+    const x = this.asNumber(this.readValue(action, 'x'))
+    const y = this.asNumber(this.readValue(action, 'y'))
+    const inputValue = this.asString(this.readValue(action, 'value'))
+    const selectLabel = this.asString(this.readValue(action, 'text'))
+
+    const accessibility = this.readPath(action, 'accessibility') as Record<string, unknown> | undefined
+    const accRole = this.asString(accessibility?.role).toLowerCase()
+    const accName = this.asString(accessibility?.name)
+
+    const rawAttrs = this.readValue(action, 'attrs')
+    const attrs: Record<string, string> = {}
+    if (rawAttrs && typeof rawAttrs === 'object' && !Array.isArray(rawAttrs)) {
+      for (const [key, value] of Object.entries(rawAttrs as Record<string, unknown>)) {
+        const normalizedKey = this.asString(key).trim()
+        if (!normalizedKey) continue
+        const normalizedValue = this.asString(value).trim()
+        if (!normalizedValue) continue
+        attrs[normalizedKey] = normalizedValue
+      }
+    }
+
+    const script = `
+      (() => {
+        const TARGET = ${JSON.stringify({
+          actionType,
+          selector,
+          xpath,
+          tagName,
+          text,
+          x,
+          y,
+          role: accRole,
+          name: accName,
+          value: inputValue,
+          label: selectLabel,
+          attrs,
+        })};
+
+        const normalize = (value) => String(value || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+        const safeAttr = (el, key) => {
+          try { return el.getAttribute(key) || ''; } catch (_) { return ''; }
+        };
+        const inferRole = (el) => {
+          const role = safeAttr(el, 'role');
+          if (role) return role.toLowerCase();
+          const tag = (el.tagName || '').toLowerCase();
+          if (tag === 'a') return 'link';
+          if (tag === 'button') return 'button';
+          if (tag === 'input' || tag === 'textarea') return 'textbox';
+          if (tag === 'select') return 'combobox';
+          return '';
+        };
+        const isVisible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const style = window.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') return false;
+          if (parseFloat(style.opacity || '1') <= 0.01) return false;
+          const rect = el.getBoundingClientRect();
+          return rect.width >= 2 && rect.height >= 2;
+        };
+        const getName = (el) => {
+          const aria = safeAttr(el, 'aria-label');
+          if (aria) return aria;
+          const placeholder = safeAttr(el, 'placeholder');
+          if (placeholder) return placeholder;
+          const title = safeAttr(el, 'title');
+          if (title) return title;
+          return (el.textContent || '').trim();
+        };
+        const isEditable = (el) => {
+          const tag = (el.tagName || '').toLowerCase();
+          return tag === 'input' || tag === 'textarea' || el.isContentEditable || inferRole(el) === 'textbox';
+        };
+        const setInputValue = (el, value) => {
+          const tag = (el.tagName || '').toLowerCase();
+          if (el.isContentEditable) {
+            el.textContent = value;
+            return true;
+          }
+          if (tag === 'input') {
+            const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+            if (desc && typeof desc.set === 'function') desc.set.call(el, value);
+            else el.value = value;
+            return true;
+          }
+          if (tag === 'textarea') {
+            const desc = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+            if (desc && typeof desc.set === 'function') desc.set.call(el, value);
+            else el.value = value;
+            return true;
+          }
+          return false;
+        };
+
+        const normalizeName = normalize(TARGET.name);
+        const normalizeText = normalize(TARGET.text);
+        const targetRole = normalize(TARGET.role);
+        const candidates = [];
+        const seen = new Set();
+        const addCandidate = (el, strategy, bonus = 0) => {
+          if (!el || el.nodeType !== 1) return;
+          if (seen.has(el)) return;
+          seen.add(el);
+          let score = bonus;
+          const tag = (el.tagName || '').toLowerCase();
+          const role = inferRole(el);
+          const name = normalize(getName(el));
+          const textValue = normalize(el.textContent || '');
+          if (isVisible(el)) score += 8;
+          if (TARGET.tagName && tag === TARGET.tagName) score += 24;
+          if (targetRole && role === targetRole) score += 20;
+          if (normalizeName) {
+            if (name === normalizeName) score += 40;
+            else if (name && (name.includes(normalizeName) || normalizeName.includes(name))) score += 26;
+          }
+          if (normalizeText) {
+            if (textValue === normalizeText) score += 24;
+            else if (textValue && (textValue.includes(normalizeText) || normalizeText.includes(textValue))) score += 16;
+          }
+          if (TARGET.actionType === 'input' && isEditable(el)) score += 18;
+          if (TARGET.actionType === 'click' && typeof el.click === 'function') score += 10;
+
+          const attrs = TARGET.attrs && typeof TARGET.attrs === 'object' ? TARGET.attrs : {};
+          for (const key of Object.keys(attrs)) {
+            const expected = normalize(attrs[key]);
+            if (!expected) continue;
+            const actual = normalize(safeAttr(el, key));
+            if (!actual) continue;
+            if (actual === expected) score += 14;
+            else if (actual.includes(expected) || expected.includes(actual)) score += 8;
+          }
+          candidates.push({ el, score, strategy });
+        };
+
+        if (TARGET.actionType === 'input') {
+          const active = document.activeElement;
+          if (active && active.nodeType === 1) addCandidate(active, 'active_element', 34);
+        }
+
+        if (TARGET.selector && TARGET.selector !== 'unknown') {
+          try {
+            const list = document.querySelectorAll(TARGET.selector);
+            if (list && list.length) {
+              list.forEach((node, idx) => addCandidate(node, idx === 0 ? 'selector_first' : 'selector_list', idx === 0 ? 44 : 36));
+            } else {
+              addCandidate(document.querySelector(TARGET.selector), 'selector', 44);
+            }
+          } catch (_) {}
+        }
+
+        if (TARGET.xpath && TARGET.xpath !== '//*') {
+          try {
+            const node = document.evaluate(TARGET.xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+            addCandidate(node && node.nodeType === 1 ? node : null, 'xpath', 46);
+          } catch (_) {}
+        }
+
+        if ((TARGET.x || TARGET.y) && Number.isFinite(TARGET.x) && Number.isFinite(TARGET.y)) {
+          const px = Math.max(0, Math.round(TARGET.x));
+          const py = Math.max(0, Math.round(TARGET.y));
+          const point = document.elementFromPoint(px, py);
+          addCandidate(point, 'point', 34);
+          if (point && typeof point.closest === 'function') {
+            addCandidate(point.closest('input,textarea,button,a,select,video,[role],[contenteditable="true"]'), 'point_ancestor', 28);
+          }
+        }
+
+        const pool = [
+          'input,textarea,button,a,select,video,[role],[contenteditable="true"]',
+          '[aria-label],[placeholder],[title],[name],label'
+        ];
+        if (TARGET.tagName) pool.push(TARGET.tagName);
+        if (targetRole === 'textbox') pool.push('input,textarea,[role="textbox"],[contenteditable="true"]');
+        for (const sel of pool) {
+          try {
+            document.querySelectorAll(sel).forEach((node) => addCandidate(node, 'pool', 0));
+          } catch (_) {}
+        }
+
+        if (!candidates.length) return { ok: false, error: 'fallback 未找到候选元素' };
+        candidates.sort((a, b) => b.score - a.score);
+        const best = candidates[0];
+        if (!best || best.score < 24) return { ok: false, error: 'fallback 候选置信度不足' };
+        let el = best.el;
+
+        try {
+          if (typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+          }
+        } catch (_) {}
+
+        if (TARGET.actionType === 'click') {
+          const eventOpts = { bubbles: true, cancelable: true, view: window };
+          try {
+            el.dispatchEvent(new MouseEvent('mouseover', eventOpts));
+            el.dispatchEvent(new MouseEvent('mousedown', eventOpts));
+            el.dispatchEvent(new MouseEvent('mouseup', eventOpts));
+            if (typeof el.click === 'function') el.click();
+            else el.dispatchEvent(new MouseEvent('click', eventOpts));
+            return { ok: true, strategy: best.strategy, score: best.score };
+          } catch (error) {
+            return { ok: false, error: String(error && error.message ? error.message : error) };
+          }
+        }
+
+        if (TARGET.actionType === 'input') {
+          if (!isEditable(el) && typeof el.querySelector === 'function') {
+            const inner = el.querySelector('input,textarea,[role="textbox"],[contenteditable="true"]');
+            if (inner) el = inner;
+          }
+          if (!isEditable(el)) return { ok: false, error: 'fallback 找到元素但不可输入' };
+          try {
+            if (typeof el.focus === 'function') el.focus({ preventScroll: true });
+            const written = setInputValue(el, String(TARGET.value || ''));
+            if (!written) return { ok: false, error: 'fallback 输入赋值失败' };
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            if (typeof el.blur === 'function') el.blur();
+            return { ok: true, strategy: best.strategy, score: best.score };
+          } catch (error) {
+            return { ok: false, error: String(error && error.message ? error.message : error) };
+          }
+        }
+
+        if (TARGET.actionType === 'select') {
+          if ((el.tagName || '').toLowerCase() !== 'select' && typeof el.querySelector === 'function') {
+            const innerSelect = el.querySelector('select');
+            if (innerSelect) el = innerSelect;
+          }
+          if ((el.tagName || '').toLowerCase() !== 'select') return { ok: false, error: 'fallback 找到元素但不是 select' };
+          try {
+            const options = Array.from(el.options || []);
+            const byValue = String(TARGET.value || '');
+            const byLabel = String(TARGET.label || '');
+            let target = null;
+            if (byValue) target = options.find((opt) => String(opt.value) === byValue) || null;
+            if (!target && byLabel) {
+              target = options.find((opt) => String(opt.label || opt.textContent || '').trim() === byLabel) || null;
+            }
+            if (!target && options.length > 0) target = options[0];
+            if (!target) return { ok: false, error: 'fallback select option 未找到' };
+            el.value = target.value;
+            target.selected = true;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            return { ok: true, strategy: best.strategy, score: best.score };
+          } catch (error) {
+            return { ok: false, error: String(error && error.message ? error.message : error) };
+          }
+        }
+
+        return { ok: false, error: 'fallback 不支持的动作类型' };
+      })()
+    `
+
+    const result = await this.runTool('browser_evaluate', { script })
+    if (!result.success) return { success: false, error: this.toolError(result, 'fallback 执行失败') }
+    const payload = this.extractEvaluateResult(result)
+    if (!payload || typeof payload !== 'object') return { success: false, error: 'fallback 返回格式无效' }
+    const ok = this.readPath(payload as Record<string, unknown>, 'ok') === true
+    if (!ok) {
+      const error = this.asString(this.readPath(payload as Record<string, unknown>, 'error')) || 'fallback 执行失败'
+      return { success: false, error }
+    }
+    return { success: true }
   }
 
   private resolveSemanticElement(
@@ -650,11 +1340,102 @@ export class ScriptRunner {
   private normalizeOptions(input?: BrowserScriptRunToolArgs['options']): ScriptRunOptions {
     const maxStepRetryRaw = this.asNumber(input?.maxStepRetry)
     const maxStepRetry = Math.min(10, Math.max(0, maxStepRetryRaw > 0 ? Math.floor(maxStepRetryRaw) : 3))
+    const stepDelayMsRaw = this.asNumber(this.readValue(input, 'stepDelayMs', 'step_delay_ms'))
+    const stepDelayMs = Math.min(5000, Math.max(0, stepDelayMsRaw > 0 ? Math.floor(stepDelayMsRaw) : 350))
+    const waitForPageReadyRaw = this.readValue(input, 'waitForPageReady', 'wait_for_page_ready')
+    const waitForPageReady = waitForPageReadyRaw === undefined ? true : Boolean(waitForPageReadyRaw)
+    const pageReadyTimeoutRaw = this.asNumber(this.readValue(input, 'pageReadyTimeoutMs', 'page_ready_timeout_ms'))
+    const pageReadyStableRaw = this.asNumber(this.readValue(input, 'pageReadyStableMs', 'page_ready_stable_ms'))
+    const pageReadyPollRaw = this.asNumber(this.readValue(input, 'pageReadyPollMs', 'page_ready_poll_ms'))
+    const pageReadyTimeoutMs = Math.min(60000, Math.max(1000, pageReadyTimeoutRaw > 0 ? Math.floor(pageReadyTimeoutRaw) : 15000))
+    const pageReadyStableMs = Math.min(5000, Math.max(100, pageReadyStableRaw > 0 ? Math.floor(pageReadyStableRaw) : 600))
+    const pageReadyPollMs = Math.min(1000, Math.max(50, pageReadyPollRaw > 0 ? Math.floor(pageReadyPollRaw) : 150))
     return {
       closeOnFinish: Boolean(input?.closeOnFinish),
       stopOnError: Boolean(input?.stopOnError),
       maxStepRetry,
+      stepDelayMs,
+      showOverlayPanel: Boolean(input?.showOverlayPanel),
+      openInNewTab: Boolean(input?.openInNewTab),
+      waitForPageReady,
+      pageReadyTimeoutMs,
+      pageReadyStableMs,
+      pageReadyPollMs,
     }
+  }
+
+  private async applyStepDelay(actionType: string, isLastStep: boolean, stepDelayMs: number): Promise<void> {
+    if (isLastStep) return
+    if (stepDelayMs <= 0) return
+    if (actionType === 'wait' || actionType === 'sleep') return
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, stepDelayMs)
+    })
+  }
+
+  private async waitForPageReady(
+    reason: string,
+    options: ScriptRunOptions
+  ): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (!options.waitForPageReady) return { ok: true }
+
+    const startedAt = Date.now()
+    let stableSince = 0
+    let lastHref = ''
+    let lastReadyState = ''
+    let lastError = ''
+
+    while (Date.now() - startedAt <= options.pageReadyTimeoutMs) {
+      const result = await this.runTool('browser_evaluate', {
+        script: `(() => ({
+          readyState: document.readyState || 'loading',
+          href: location.href || '',
+          hasBody: Boolean(document.body)
+        }))()`,
+      })
+
+      if (!result.success) {
+        lastError = this.toolError(result, '读取页面就绪状态失败')
+      } else {
+        const value = this.extractEvaluateResult(result) as Record<string, unknown> | undefined
+        const readyState = this.asString(this.readPath(value, 'readyState')).toLowerCase()
+        const href = this.asString(this.readPath(value, 'href'))
+        const hasBody = Boolean(this.readPath(value, 'hasBody'))
+        const domReady = hasBody && (readyState === 'interactive' || readyState === 'complete')
+
+        lastReadyState = readyState || 'unknown'
+
+        if (href && href !== lastHref) {
+          lastHref = href
+          stableSince = 0
+        }
+
+        if (domReady) {
+          if (!stableSince) stableSince = Date.now()
+          if (Date.now() - stableSince >= options.pageReadyStableMs) {
+            return { ok: true }
+          }
+        } else {
+          stableSince = 0
+        }
+      }
+
+      await this.sleep(options.pageReadyPollMs)
+    }
+
+    const timeoutSeconds = Math.round(options.pageReadyTimeoutMs / 1000)
+    const detail = lastError || `readyState=${lastReadyState || 'unknown'}`
+    return {
+      ok: false,
+      error: `${reason} 后等待页面就绪超时（${timeoutSeconds}s）：${detail}`,
+    }
+  }
+
+  private async sleep(ms: number): Promise<void> {
+    if (ms <= 0) return
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, ms)
+    })
   }
 
   private normalizeVariables(input?: Record<string, string>): Record<string, string> {
@@ -847,6 +1628,41 @@ export class ScriptRunner {
       return JSON.stringify(value)
     } catch {
       return String(value)
+    }
+  }
+
+  private getActionDisplayText(actionType: string): string {
+    const actionTextMap: Record<string, string> = {
+      click: '点击元素',
+      input: '输入文本',
+      select: '选择选项',
+      navigate: '页面导航',
+      wait: '等待加载',
+      sleep: '延迟等待',
+      extract_text: '提取文本',
+      extract_html: '提取 HTML',
+      extract_attribute: '提取属性',
+      execute_js: '执行 JS',
+      upload_file: '上传文件',
+      scroll: '滚动页面',
+      keyboard: '键盘事件',
+      open_tab: '打开新标签页',
+      switch_tab: '切换标签页',
+      switch_active_tab: '切换到活跃标签页',
+    }
+    return actionTextMap[actionType] || `执行 ${actionType || 'unknown'}`
+  }
+
+  private emitOverlaySnapshot(snapshot: ScriptRunOverlaySnapshot): void {
+    if (!this.emitOverlayState) return
+    const cloned = {
+      ...snapshot,
+      steps: snapshot.steps.map((step) => ({ ...step })),
+    }
+    try {
+      this.emitOverlayState(cloned)
+    } catch (error) {
+      console.warn('[ScriptRunner] 发送回放面板状态失败', error)
     }
   }
 

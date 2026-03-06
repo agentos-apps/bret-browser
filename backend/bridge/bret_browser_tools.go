@@ -793,6 +793,18 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 							"type":        "number",
 							"description": "单步骤最大重试次数",
 						},
+						"stepDelayMs": map[string]interface{}{
+							"type":        "number",
+							"description": "步骤间隔时长（毫秒），用于控制回放节奏",
+						},
+						"showOverlayPanel": map[string]interface{}{
+							"type":        "boolean",
+							"description": "是否显示回放面板",
+						},
+						"openInNewTab": map[string]interface{}{
+							"type":        "boolean",
+							"description": "起始 URL 是否在新标签页打开",
+						},
 					},
 				},
 			},
