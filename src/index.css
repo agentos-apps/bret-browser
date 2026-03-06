@@ -9,11 +9,50 @@
 
   color-scheme: light;
   background-color: transparent; /* Let Electron handle background if needed, or set to white */
-  
+
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  /* 设计系统 Token - 颜色 */
+  --color-bg: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-surfaceAlt: #F8F9FA;
+  --color-surfaceHover: #F1F3F5;
+  --color-text: #212121;
+  --color-textSecondary: #6C757D;
+  --color-textMuted: #ADB5BD;
+  --color-primary: #228BE6;
+  --color-primaryHover: #1C7ED6;
+  --color-primaryLight: #E7F5FF;
+  --color-accent: #12B886;
+  --color-border: #DEE2E6;
+  --color-borderFocus: #228BE6;
+
+  /* 层级颜色 */
+  --color-shell: #FFFFFF;
+  --color-content: #FFFFFF;
+  --color-tool: #F8F9FA;
+
+  /* 圆角体系 */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* 阴影体系 */
+  --shadow-sm: none;
+  --shadow-md: 0 1px 3px rgba(0,0,0,0.04);
+  --shadow-lg: 0 2px 8px rgba(0,0,0,0.06);
+  --shadow-focus: 0 0 0 2px rgba(34,139,230,0.2);
+
+  /* 间距系统 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
 }
 
 body {

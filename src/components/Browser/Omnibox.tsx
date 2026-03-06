@@ -531,7 +531,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   return (
     <div
       ref={containerRef}
-      className="flex-1 h-[28px] bg-[#f0f3f4] rounded-[14px] flex items-center px-[14px] relative group no-drag focus-within:bg-white focus-within:shadow-md transition-all"
+      className="flex-1 h-[28px] bg-[var(--color-surfaceAlt)] rounded-[var(--radius-lg)] flex items-center px-[14px] relative group no-drag focus-within:bg-white focus-within:border focus-within:border-[var(--color-borderFocus)] transition-all"
     >
       {activeTab && isInternalUrl(activeTab.url) ? (
         <img src={imgLogo} className="w-[12px] h-[12px] mr-[8px] opacity-80" alt="Bret" />
@@ -541,7 +541,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
 
       <div className="relative flex-1 h-full">
         {inlineSuggestion?.completion && (
-          <div className="absolute inset-0 flex items-center text-[14px] text-[#9aa0a6] pointer-events-none truncate">
+          <div className="absolute inset-0 flex items-center text-[14px] text-[var(--color-textMuted)] pointer-events-none truncate">
             <span className="text-transparent">{urlInput}</span>
             <span>{inlineSuggestion.completion}</span>
           </div>
@@ -549,12 +549,13 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
 
         <input
           ref={inputRef}
-          className="relative z-10 w-full h-full bg-transparent border-none outline-none text-[#202124] text-[14px] truncate select-text"
+          className="relative z-10 w-full h-full bg-transparent border-none outline-none text-[var(--color-text)] text-[14px] truncate select-text placeholder:text-[var(--color-textMuted)]"
           value={urlInput}
           onChange={handleInputChange}
           onKeyDown={handleNavigate}
           onFocus={handleInputFocus}
           onBlur={handleInputBlur}
+          placeholder="搜索或输入网址"
         />
       </div>
     </div>

@@ -6,19 +6,30 @@
     <title>Bret://settings</title>
     <style>
       :root {
-        --bg-primary: #ffffff;
-        --bg-secondary: #f8f9fa;
-        --text-primary: #202124;
-        --text-secondary: #5f6368;
-        --accent: #1a73e8;
-        --accent-hover: #1765cc;
-        --border: #dbdcdd;
-        --border-subtle: #e0e3e7;
-        --radius-sm: 8px;
-        --radius-md: 12px;
-        --radius-full: 999px;
-        --danger: #d93025;
-        --success: #188038;
+        /* DESIGN-B: 极简现代 */
+        --color-bg: #FFFFFF;
+        --color-surface: #FFFFFF;
+        --color-surfaceAlt: #F8F9FA;
+        --color-surfaceHover: #F1F3F5;
+
+        --color-text: #212121;
+        --color-textSecondary: #6C757D;
+        --color-textMuted: #ADB5BD;
+
+        --color-primary: #228BE6;
+        --color-primaryHover: #1C7ED6;
+        --color-primaryLight: #E7F5FF;
+        --color-accent: #12B886;
+
+        --color-border: #DEE2E6;
+        --color-borderFocus: #228BE6;
+
+        --radius-sm: 4px;
+        --radius-md: 6px;
+        --radius-lg: 8px;
+
+        --danger: #DC3545;
+        --success: #12B886;
       }
 
       * {
@@ -29,8 +40,8 @@
       body {
         margin: 0;
         padding: 0;
-        background: var(--bg-primary);
-        color: var(--text-primary);
+        background: var(--color-bg);
+        color: var(--color-text);
         font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
         -webkit-font-smoothing: antialiased;
       }
@@ -47,7 +58,7 @@
         align-items: flex-end;
         margin-bottom: 32px;
         padding-bottom: 16px;
-        border-bottom: 1px solid var(--border-subtle);
+        border-bottom: 1px solid var(--color-border)subtle);
         gap: 12px;
       }
 
@@ -60,7 +71,7 @@
 
       .subtitle {
         margin-top: 4px;
-        color: var(--text-secondary);
+        color: var(--color-textSecondary);
         font-size: 13px;
         font-family: ui-monospace, monospace;
       }
@@ -71,21 +82,21 @@
       }
 
       button {
-        border: 1px solid var(--border);
+        border: 1px solid var(--color-border);
         border-radius: var(--radius-sm);
-        background: #fff;
-        color: var(--text-primary);
+        background: var(--color-surface);
+        color: var(--color-text);
         cursor: pointer;
         padding: 8px 16px;
         font-size: 13px;
         font-weight: 500;
-        transition: all 0.2s;
+        transition: all 0.15s;
         outline: none;
       }
 
       button:hover:enabled {
-        background: var(--bg-secondary);
-        border-color: #bdc1c6;
+        background: var(--color-surfaceHover);
+        border-color: var(--color-borderFocus);
       }
 
       button:disabled {
@@ -94,14 +105,14 @@
       }
 
       button.primary {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #fff;
+        background: var(--color-primary);
+        border-color: var(--color-primary);
+        color: var(--color-bg);
       }
 
       button.primary:hover:enabled {
-        background: var(--accent-hover);
-        filter: none;
+        background: var(--color-primaryHover);
+        border-color: var(--color-primaryHover);
       }
 
       button.danger {
@@ -121,19 +132,19 @@
         font-size: 18px;
         font-weight: 600;
         margin-bottom: 16px;
-        color: var(--text-primary);
+        color: var(--color-)primary);
       }
 
       .group {
-        border: 1px solid var(--border-subtle);
+        border: 1px solid var(--color-border)subtle);
         border-radius: var(--radius-md);
-        background: #fff;
+        background: var(--color-bg);
         overflow: hidden;
       }
 
       .row {
         padding: 20px;
-        border-top: 1px solid var(--border-subtle);
+        border-top: 1px solid var(--color-border)subtle);
         display: flex;
         flex-direction: column;
         gap: 12px;
@@ -153,12 +164,12 @@
       .row-title {
         font-size: 15px;
         font-weight: 500;
-        color: var(--text-primary);
+        color: var(--color-)primary);
       }
 
       .row-desc {
         margin-top: 4px;
-        color: var(--text-secondary);
+        color: var(--color-)secondary);
         font-size: 13px;
         line-height: 1.5;
         max-width: 560px;
@@ -178,8 +189,8 @@
         min-height: 38px;
         padding: 8px 12px;
         font-size: 14px;
-        color: var(--text-primary);
-        background: var(--bg-secondary);
+        color: var(--color-)primary);
+        background: var(--color-secondary);
         outline: none;
         transition: all 0.2s;
       }
@@ -187,8 +198,8 @@
       .input:focus,
       .select:focus,
       textarea:focus {
-        border-color: var(--accent);
-        background: #fff;
+        border-color: var(--color-primary);
+        background: var(--color-bg);
         box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
       }
 
@@ -210,12 +221,12 @@
         width: 16px;
         height: 16px;
         cursor: pointer;
-        accent-color: var(--accent);
+        accent-color: var(--color-primary);
       }
 
       .checkbox-label {
         font-size: 14px;
-        color: var(--text-primary);
+        color: var(--color-)primary);
         user-select: none;
       }
 
@@ -236,12 +247,12 @@
         padding: 14px;
         border: 1px dashed var(--border);
         border-radius: var(--radius-sm);
-        color: var(--text-secondary);
+        color: var(--color-)secondary);
         font-size: 13px;
       }
 
       .llm-item {
-        border: 1px solid var(--border-subtle);
+        border: 1px solid var(--color-border)subtle);
         border-radius: var(--radius-sm);
         padding: 12px;
       }
@@ -261,7 +272,7 @@
       .llm-meta {
         margin-top: 6px;
         font-size: 12px;
-        color: var(--text-secondary);
+        color: var(--color-)secondary);
         word-break: break-all;
       }
 
@@ -282,7 +293,7 @@
 
       .tag.default {
         background: #e8f0fe;
-        color: var(--accent);
+        color: var(--color-primary);
       }
 
       .tag.active {
@@ -308,7 +319,7 @@
 
       .llm-form {
         margin-top: 12px;
-        border-top: 1px solid var(--border-subtle);
+        border-top: 1px solid var(--color-border)subtle);
         padding-top: 12px;
       }
 
@@ -339,14 +350,14 @@
       .footer {
         margin-top: 40px;
         padding-top: 24px;
-        border-top: 1px solid var(--border-subtle);
+        border-top: 1px solid var(--color-border)subtle);
         display: flex;
         justify-content: space-between;
         align-items: center;
       }
 
       .status {
-        color: var(--text-secondary);
+        color: var(--color-)secondary);
         font-size: 13px;
         font-style: italic;
       }

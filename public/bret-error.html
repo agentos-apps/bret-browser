@@ -6,14 +6,29 @@
     <title>{{PAGE_TITLE}}</title>
     <style>
       :root {
-        --bg-primary: #ffffff;
-        --bg-secondary: #f8f9fa;
-        --text-primary: #202124;
-        --text-secondary: #5f6368;
-        --accent: #1a73e8;
-        --border: #dbdcdd;
-        --radius-md: 12px;
-        --radius-sm: 8px;
+        /* DESIGN-B: 极简现代 */
+        --color-bg: #FFFFFF;
+        --color-surface: #FFFFFF;
+        --color-surfaceAlt: #F8F9FA;
+        --color-surfaceHover: #F1F3F5;
+
+        --color-text: #212121;
+        --color-textSecondary: #6C757D;
+        --color-textMuted: #ADB5BD;
+
+        --color-primary: #228BE6;
+        --color-primaryHover: #1C7ED6;
+        --color-primaryLight: #E7F5FF;
+        --color-accent: #12B886;
+
+        --color-border: #DEE2E6;
+        --color-borderFocus: #228BE6;
+
+        --radius-sm: 4px;
+        --radius-md: 6px;
+        --radius-lg: 8px;
+
+        --danger: #DC3545;
         color-scheme: light;
       }
       * { box-sizing: border-box; }
@@ -22,8 +37,8 @@
         min-height: 100vh;
         padding: 48px 24px;
         font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-        color: var(--text-primary);
-        background: var(--bg-secondary);
+        color: var(--color-)primary);
+        background: var(--color-)secondary);
         display: flex;
         justify-content: center;
         align-items: center;
@@ -32,8 +47,8 @@
       .card {
         width: 100%;
         max-width: 600px;
-        background: #ffffff;
-        border: 1px solid var(--border);
+        background: var(--color-bg);
+        border: 1px solid var(--color-border);
         border-radius: var(--radius-md);
         box-shadow: 0 10px 25px rgba(0,0,0,0.05);
         padding: 40px;
@@ -54,7 +69,7 @@
         margin: 16px 0 0;
         font-size: 15px;
         line-height: 1.6;
-        color: var(--text-secondary);
+        color: var(--color-)secondary);
       }
       .status {
         margin-top: 24px;
@@ -70,12 +85,12 @@
         margin-top: 24px;
         text-align: left;
         padding: 16px;
-        background: var(--bg-secondary);
+        background: var(--color-)secondary);
         border-radius: var(--radius-sm);
-        color: var(--text-secondary);
+        color: var(--color-)secondary);
         font-size: 13px;
         line-height: 1.6;
-        border: 1px solid var(--border);
+        border: 1px solid var(--color-border);
       }
       .actions {
         margin-top: 32px;
@@ -86,10 +101,10 @@
       .btn {
         display: inline-block;
         text-decoration: none;
-        border: 1px solid var(--border);
+        border: 1px solid var(--color-border);
         border-radius: var(--radius-sm);
-        background: #fff;
-        color: var(--text-primary);
+        background: var(--color-bg);
+        color: var(--color-)primary);
         padding: 10px 20px;
         font-size: 14px;
         font-weight: 500;
@@ -97,13 +112,13 @@
         cursor: pointer;
       }
       .btn:hover {
-        background: var(--bg-secondary);
+        background: var(--color-)secondary);
         border-color: #bdc1c6;
       }
       .btn.primary {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #fff;
+        background: var(--color-primary);
+        border-color: var(--color-primary);
+        color: #ffffff;
       }
       .btn.primary:hover {
         background: #1765cc;
