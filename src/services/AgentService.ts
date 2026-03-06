@@ -8,6 +8,7 @@ type StreamChunk = {
   type: 'message' | 'tool_call' | 'done' | 'error';
   content?: string;
   tool_call?: {
+    id?: string;
     tool_name?: string;
     status?: string;
     message?: string;
@@ -24,6 +25,7 @@ export type BackendAgentMessage = {
   content?: string;
   timestamp?: string | number;
   tool_calls?: Array<{
+    id?: string;
     tool_name?: string;
     status?: string;
     message?: string;
@@ -361,16 +363,18 @@ export class AgentService {
       if (data.type === 'tool_call' && data.tool_call) {
         console.log('tool_call', data.tool_call);
         const toolName = (data.tool_call.tool_name || 'tool') as ToolCallName;
-        const existing = this.toolCallMap.get(toolName);
+        const rawCallId = typeof data.tool_call.id === 'string' ? data.tool_call.id.trim() : '';
+        const mapKey = rawCallId ? `id:${rawCallId}` : `name:${toolName}`;
+        const existing = this.toolCallMap.get(mapKey);
         let toolId = existing?.id;
         let sequence = existing?.sequence;
 
         if (!toolId || !sequence) {
           const nextSeq = this.toolCallSeq + 1;
           this.toolCallSeq = nextSeq;
-          toolId = `tool_${toolName}_${nextSeq}`;
+          toolId = rawCallId || `tool_${toolName}_${nextSeq}`;
           sequence = nextSeq;
-          this.toolCallMap.set(toolName, { id: toolId, sequence });
+          this.toolCallMap.set(mapKey, { id: toolId, sequence });
         }
 
         const status = this.mapToolStatus(data.tool_call.status);

@@ -771,7 +771,21 @@ func (e *ElectronEngine) executeElementFallback(ctx context.Context, action mode
 	if !res.Success {
 		return fmt.Errorf("%s", toolErrorMessage(res))
 	}
-	return nil
+
+	value := extractEvaluateResult(res)
+	if result, ok := value.(map[string]interface{}); ok {
+		if succeeded, ok := result["ok"].(bool); ok && succeeded {
+			return nil
+		}
+		if errMsg, ok := result["error"].(string); ok && strings.TrimSpace(errMsg) != "" {
+			return fmt.Errorf("%s", errMsg)
+		}
+		return fmt.Errorf("fallback 执行失败")
+	}
+	if succeeded, ok := value.(bool); ok && succeeded {
+		return nil
+	}
+	return fmt.Errorf("fallback 执行失败")
 }
 
 func (e *ElectronEngine) executeExtractFallback(ctx context.Context, action models.ScriptAction) (interface{}, error) {
@@ -847,15 +861,62 @@ func (e *ElectronEngine) resolveActionElement(ctx context.Context, action models
 	}
 
 	// 兜底：根据可访问性语义信息匹配 snapshot 元素。
-	targetName := strings.TrimSpace(action.Text)
-	if targetName == "" && action.Accessibility != nil {
-		targetName = strings.TrimSpace(action.Accessibility.Name)
-	}
-	if targetName != "" {
-		for _, el := range snapshot.Elements {
-			if strings.EqualFold(strings.TrimSpace(el.Name), targetName) {
-				return el.ID, el.FrameID, "semantic", pageRevision, nil
+	candidates := semanticCandidates(action)
+	if len(candidates) > 0 {
+		// 优先精确匹配
+		for _, target := range candidates {
+			normalizedTarget := normalizeSemanticText(target)
+			if normalizedTarget == "" {
+				continue
 			}
+			for _, el := range snapshot.Elements {
+				if !semanticRoleCompatible(action, el) {
+					continue
+				}
+				if normalizeSemanticText(el.Name) == normalizedTarget {
+					return el.ID, el.FrameID, "semantic", pageRevision, nil
+				}
+			}
+		}
+
+		// 再做模糊匹配（contains 双向匹配），提高动态页面稳健性
+		bestScore := 0
+		bestID := 0
+		bestFrameID := 0
+		for _, el := range snapshot.Elements {
+			if !semanticRoleCompatible(action, el) {
+				continue
+			}
+			elName := normalizeSemanticText(el.Name)
+			if elName == "" {
+				continue
+			}
+			score := 0
+			for _, target := range candidates {
+				targetName := normalizeSemanticText(target)
+				if targetName == "" {
+					continue
+				}
+				if elName == targetName {
+					score = maxInt(score, 100)
+					continue
+				}
+				if strings.Contains(elName, targetName) {
+					score = maxInt(score, 80)
+					continue
+				}
+				if len(elName) >= 2 && strings.Contains(targetName, elName) {
+					score = maxInt(score, 70)
+				}
+			}
+			if score > bestScore {
+				bestScore = score
+				bestID = el.ID
+				bestFrameID = el.FrameID
+			}
+		}
+		if bestScore > 0 && bestID > 0 {
+			return bestID, bestFrameID, "semantic_fuzzy", pageRevision, nil
 		}
 	}
 
@@ -1189,11 +1250,80 @@ func buildElementFallbackScript(action models.ScriptAction) string {
 	xpath := strings.TrimSpace(action.XPath)
 	value := action.Value
 	label := action.Text
+	roleHint := ""
+	if action.Accessibility != nil {
+		roleHint = strings.TrimSpace(strings.ToLower(action.Accessibility.Role))
+	}
+	semanticHintsJSON := toJSONLiteral(semanticCandidates(action))
+	actionType := strings.TrimSpace(strings.ToLower(action.Type))
 
-	common := fmt.Sprintf(`
+	return fmt.Sprintf(`(() => {
 		const selector = %q;
 		const xpath = %q;
-		const pick = () => {
+		const value = %q;
+		const label = %q;
+		const actionType = %q;
+		const roleHint = %q;
+		const pointX = %d;
+		const pointY = %d;
+		const semanticHints = %s;
+
+		const normalize = (text) => (text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+		const isVisible = (el) => {
+			if (!el || !el.isConnected) return false;
+			const style = window.getComputedStyle(el);
+			if (style.display === 'none') return false;
+			if (style.visibility === 'hidden') return false;
+			if (parseFloat(style.opacity || '1') <= 0.01) return false;
+			const rect = el.getBoundingClientRect();
+			return rect.width >= 2 && rect.height >= 2;
+		};
+		const readLabelFor = (el) => {
+			if (!el || !el.id) return '';
+			try {
+				if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+					const linked = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
+					if (linked) return linked.textContent || '';
+				}
+			} catch (_) {}
+			const labels = document.querySelectorAll('label');
+			for (let i = 0; i < labels.length; i += 1) {
+				if (labels[i].htmlFor === el.id) {
+					return labels[i].textContent || '';
+				}
+			}
+			return '';
+		};
+		const collectNames = (el) => {
+			if (!el) return [];
+			const names = [];
+			const attrs = ['aria-label', 'placeholder', 'title', 'name', 'id'];
+			for (const attr of attrs) {
+				const v = el.getAttribute ? (el.getAttribute(attr) || '') : '';
+				if (v) names.push(v);
+			}
+			const labelText = readLabelFor(el);
+			if (labelText) names.push(labelText);
+			const text = (el.textContent || '').trim();
+			if (text) names.push(text);
+			return names;
+		};
+		const rolePass = (el) => {
+			if (!roleHint || roleHint === 'generic') return true;
+			const role = (el.getAttribute && el.getAttribute('role') || '').toLowerCase();
+			const tag = (el.tagName || '').toLowerCase();
+			if (roleHint === 'textbox' || roleHint === 'searchbox') {
+				return role === 'textbox' || tag === 'input' || tag === 'textarea' || el.isContentEditable;
+			}
+			if (roleHint === 'button') {
+				return role === 'button' || tag === 'button' || tag === 'a';
+			}
+			if (roleHint === 'combobox' || roleHint === 'listbox') {
+				return role === 'combobox' || role === 'listbox' || tag === 'select';
+			}
+			return role === roleHint;
+		};
+		const pickBySelector = () => {
 			if (selector && selector !== 'unknown') {
 				try {
 					const el = document.querySelector(selector);
@@ -1208,44 +1338,211 @@ func buildElementFallbackScript(action models.ScriptAction) string {
 			}
 			return null;
 		};
-		const el = pick();
-		if (!el) throw new Error('fallback element not found');`, selector, xpath)
+		const semanticNodes = () => {
+			if (actionType === 'input') {
+				return Array.from(document.querySelectorAll('input:not([type="hidden"]), textarea, select, [role="textbox"], [contenteditable="true"]'));
+			}
+			if (actionType === 'select') {
+				return Array.from(document.querySelectorAll('select, [role="combobox"], [role="listbox"]'));
+			}
+			return Array.from(document.querySelectorAll('button, a, [role="button"], [onclick], [tabindex], li, span, div'));
+		};
+		const pickBySemantic = () => {
+			const normalizedHints = Array.isArray(semanticHints) ? semanticHints.map((v) => normalize(String(v))).filter(Boolean) : [];
+			if (!normalizedHints.length) return null;
+			let best = null;
+			let bestScore = 0;
+			const nodes = semanticNodes();
+			for (const node of nodes) {
+				if (!(node instanceof HTMLElement)) continue;
+				if (!isVisible(node)) continue;
+				if (!rolePass(node)) continue;
+				const names = collectNames(node).map((v) => normalize(v)).filter(Boolean);
+				let score = 0;
+				for (const hint of normalizedHints) {
+					for (const name of names) {
+						if (name === hint) {
+							score = Math.max(score, 100);
+						} else if (name.includes(hint)) {
+							score = Math.max(score, 80);
+						} else if (name.length >= 2 && hint.includes(name)) {
+							score = Math.max(score, 70);
+						}
+					}
+				}
+				const tag = (node.tagName || '').toLowerCase();
+				if (score > 0 && actionType === 'click' && (tag === 'button' || tag === 'a')) {
+					score += 5;
+				}
+				if (score > bestScore) {
+					best = node;
+					bestScore = score;
+				}
+			}
+			return bestScore > 0 ? best : null;
+		};
+		const pickByPoint = () => {
+			if (actionType !== 'click') return null;
+			if (!(pointX >= 0 && pointY >= 0)) return null;
+			let target = null;
+			try {
+				target = document.elementFromPoint(pointX, pointY);
+			} catch (_) {
+				target = null;
+			}
+			if (!target) return null;
+			if (target.closest) {
+				return target.closest('button, a, [role="button"], [onclick], [tabindex], li, span, div') || target;
+			}
+			return target;
+		};
 
-	switch action.Type {
-	case "click":
-		return fmt.Sprintf(`(() => { %s el.click(); return true; })()`, common)
-	case "input":
-		return fmt.Sprintf(`(() => {
-		%s
-		const value = %q;
-		if (el.isContentEditable) {
-			el.textContent = value;
-		} else {
-			el.value = value;
+		try {
+			let el = pickBySelector();
+			if (!el) el = pickBySemantic();
+			if (!el) el = pickByPoint();
+			if (!el) return { ok: false, error: 'fallback element not found' };
+
+			if (typeof el.scrollIntoView === 'function') {
+				el.scrollIntoView({ block: 'center', inline: 'center' });
+			}
+
+			if (actionType === 'click') {
+				const clickable = (el.closest && el.closest('button, a, [role="button"], [onclick], [tabindex], li, span, div')) || el;
+				const eventOpts = { bubbles: true, cancelable: true, view: window };
+				clickable.dispatchEvent(new MouseEvent('mouseover', eventOpts));
+				clickable.dispatchEvent(new MouseEvent('mousedown', eventOpts));
+				clickable.dispatchEvent(new MouseEvent('mouseup', eventOpts));
+				if (typeof clickable.click === 'function') clickable.click();
+				return { ok: true };
+			}
+
+			if (actionType === 'input') {
+				const tag = (el.tagName || '').toLowerCase();
+				const readonly = el.getAttribute && (el.getAttribute('readonly') !== null || el.getAttribute('aria-readonly') === 'true');
+				const disabled = el.getAttribute && (el.getAttribute('disabled') !== null || el.getAttribute('aria-disabled') === 'true');
+				if (readonly) return { ok: false, error: 'input target is readonly' };
+				if (disabled) return { ok: false, error: 'input target is disabled' };
+				if (el.isContentEditable) {
+					el.textContent = value;
+				} else if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+					el.value = value;
+				} else {
+					el.textContent = value;
+				}
+				el.dispatchEvent(new Event('input', { bubbles: true }));
+				el.dispatchEvent(new Event('change', { bubbles: true }));
+				if (typeof el.blur === 'function') el.blur();
+				return { ok: true };
+			}
+
+			if (actionType === 'select') {
+				const tag = (el.tagName || '').toLowerCase();
+				if (tag !== 'select' || !el.options) {
+					return { ok: false, error: 'fallback select target is invalid' };
+				}
+				let target = null;
+				if (value) target = Array.from(el.options).find((opt) => opt.value === value);
+				if (!target && label) target = Array.from(el.options).find((opt) => (opt.label || opt.textContent || '').trim() === label);
+				if (!target) return { ok: false, error: 'fallback select option not found' };
+				el.value = target.value;
+				target.selected = true;
+				el.dispatchEvent(new Event('input', { bubbles: true }));
+				el.dispatchEvent(new Event('change', { bubbles: true }));
+				return { ok: true };
+			}
+
+			return { ok: false, error: 'unsupported fallback action' };
+		} catch (err) {
+			return { ok: false, error: (err && err.message) ? err.message : String(err) };
 		}
-		el.dispatchEvent(new Event('input', { bubbles: true }));
-		el.dispatchEvent(new Event('change', { bubbles: true }));
-		return true;
-	})()`, common, value)
-	case "select":
-		return fmt.Sprintf(`(() => {
-		%s
-		const value = %q;
-		const label = %q;
-		if (!el || !el.options) throw new Error('fallback select target is invalid');
-		let target = null;
-		if (value) target = Array.from(el.options).find((opt) => opt.value === value);
-		if (!target && label) target = Array.from(el.options).find((opt) => (opt.label || opt.textContent || '').trim() === label);
-		if (!target) throw new Error('fallback select option not found');
-		el.value = target.value;
-		target.selected = true;
-		el.dispatchEvent(new Event('input', { bubbles: true }));
-		el.dispatchEvent(new Event('change', { bubbles: true }));
-		return true;
-	})()`, common, value, label)
-	default:
-		return ""
+	})()`,
+		selector,
+		xpath,
+		value,
+		label,
+		actionType,
+		roleHint,
+		action.X,
+		action.Y,
+		semanticHintsJSON,
+	)
+}
+
+func semanticCandidates(action models.ScriptAction) []string {
+	values := make([]string, 0, 8)
+	appendCandidate := func(v string) {
+		cleaned := strings.TrimSpace(v)
+		if cleaned == "" {
+			return
+		}
+		for _, existing := range values {
+			if strings.EqualFold(existing, cleaned) {
+				return
+			}
+		}
+		values = append(values, cleaned)
 	}
+
+	appendCandidate(action.Text)
+	if action.Accessibility != nil {
+		appendCandidate(action.Accessibility.Name)
+	}
+	if action.Intent != nil {
+		appendCandidate(action.Intent.Object)
+	}
+	if action.Context != nil {
+		for _, nearby := range action.Context.NearbyText {
+			appendCandidate(nearby)
+			if len(values) >= 8 {
+				break
+			}
+		}
+	}
+	return values
+}
+
+func semanticRoleCompatible(action models.ScriptAction, el electronSnapshotElement) bool {
+	if action.Accessibility == nil {
+		return true
+	}
+	roleHint := strings.TrimSpace(strings.ToLower(action.Accessibility.Role))
+	if roleHint == "" || roleHint == "generic" {
+		return true
+	}
+
+	elRole := strings.TrimSpace(strings.ToLower(el.Role))
+	elTag := strings.TrimSpace(strings.ToLower(el.TagName))
+	switch roleHint {
+	case "textbox", "searchbox":
+		return elRole == "textbox" || elRole == "searchbox" || elTag == "input" || elTag == "textarea"
+	case "button":
+		return elRole == "button" || elTag == "button" || elTag == "a"
+	case "combobox", "listbox":
+		return elRole == "combobox" || elRole == "listbox" || elTag == "select"
+	default:
+		return elRole == roleHint
+	}
+}
+
+func normalizeSemanticText(v string) string {
+	parts := strings.Fields(strings.ToLower(v))
+	return strings.Join(parts, "")
+}
+
+func maxInt(a, b int) int {
+	if a >= b {
+		return a
+	}
+	return b
+}
+
+func toJSONLiteral(value interface{}) string {
+	bytes, err := json.Marshal(value)
+	if err != nil {
+		return "null"
+	}
+	return string(bytes)
 }
 
 func buildExtractFallbackScript(action models.ScriptAction) string {

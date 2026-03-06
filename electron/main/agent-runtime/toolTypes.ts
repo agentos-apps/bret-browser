@@ -155,6 +155,53 @@ export type BrowserDownloadRecordsToolArgs = {
   limit?: number
 }
 
+export type BrowserScriptRunAction = {
+  type: string
+  timestamp?: number
+  selector?: string
+  xpath?: string
+  value?: string
+  url?: string
+  duration?: number
+  x?: number
+  y?: number
+  text?: string
+  tag_name?: string
+  key?: string
+  js_code?: string
+  variable_name?: string
+  file_paths?: string[]
+  attrs?: Record<string, string>
+  extract_type?: string
+  attribute_name?: string
+  scroll_x?: number
+  scroll_y?: number
+  condition?: {
+    variable?: string
+    operator?: string
+    value?: string
+    enabled?: boolean
+  }
+  accessibility?: {
+    role?: string
+    name?: string
+    value?: string
+  }
+}
+
+export type BrowserScriptRunToolArgs = {
+  scriptId?: string
+  scriptName?: string
+  startUrl?: string
+  actions: BrowserScriptRunAction[]
+  variables?: Record<string, string>
+  options?: {
+    closeOnFinish?: boolean
+    stopOnError?: boolean
+    maxStepRetry?: number
+  }
+}
+
 export type ToolCallName =
   | 'browser_snapshot'
   | 'browser_element_action'
@@ -177,6 +224,7 @@ export type ToolCallName =
   | 'browser_console_messages'
   | 'browser_network_requests'
   | 'browser_download_records'
+  | 'browser_script_run'
   | 'browser_script_list'
   | 'browser_script_get'
   | 'browser_script_upsert'
@@ -205,6 +253,7 @@ export type ToolCallArgsMap = {
   browser_console_messages: BrowserConsoleMessagesToolArgs
   browser_network_requests: BrowserNetworkRequestsToolArgs
   browser_download_records: BrowserDownloadRecordsToolArgs
+  browser_script_run: BrowserScriptRunToolArgs
   browser_script_list: ScriptListToolArgs
   browser_script_get: ScriptGetToolArgs
   browser_script_upsert: ScriptUpsertToolArgs

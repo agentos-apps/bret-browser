@@ -27,9 +27,6 @@ import (
 	localtools "litevar/bret-browser/backend/agent/tools"
 )
 
-// 导入全局工具结果存储
-var toolResultStore = localtools.GlobalToolResultStore
-
 const (
 	maxIterationsSimple  = 10 // 简单任务的最大迭代次数
 	maxIterationsMedium  = 20 // 中等任务的最大迭代次数
@@ -76,6 +73,7 @@ type ChatMessage struct {
 
 // ToolCall 工具调用信息
 type ToolCall struct {
+	ID           string                 `json:"id,omitempty"`
 	ToolName     string                 `json:"tool_name"`
 	Status       string                 `json:"status"` // calling, success, error
 	Message      string                 `json:"message,omitempty"`
@@ -448,8 +446,6 @@ func (am *AgentManager) initMCPTools() error {
 		return fmt.Errorf("failed to list scripts: %w", err)
 	}
 
-	bridgeTools := btools.NewBretBrowserTools(am.callbackRegistry)
-
 	count := 0
 	for _, script := range scripts {
 		if !script.IsMCPCommand || script.MCPCommandName == "" {
@@ -462,12 +458,11 @@ func (am *AgentManager) initMCPTools() error {
 		}
 
 		var tool interfaces.Tool
-		tool = &BridgeScriptTool{
+		tool = &MCPTool{
 			name:        script.MCPCommandName,
 			description: script.MCPCommandDescription,
 			inputSchema: script.MCPInputSchema,
-			script:      script,
-			bridge:      bridgeTools,
+			mcpServer:   am.mcpServer,
 		}
 
 		// 包装工具以添加 instructions 参数和捕获执行结果
@@ -708,6 +703,7 @@ func (am *AgentManager) loadSessionsFromDB() error {
 			toolCalls := make([]*ToolCall, 0, len(dbMsg.ToolCalls))
 			for _, tc := range dbMsg.ToolCalls {
 				toolCall := &ToolCall{
+					ID:           getStringFromMap(tc, "id"),
 					ToolName:     getStringFromMap(tc, "tool_name"),
 					Status:       getStringFromMap(tc, "status"),
 					Message:      getStringFromMap(tc, "message"),
@@ -1382,7 +1378,8 @@ needTools:
 	}
 
 	// 处理流式事件
-	toolCallMap := make(map[string]*ToolCall) // 用于跟踪工具调用状态
+	toolCallMapByID := make(map[string]*ToolCall)   // 优先按 tool call id 跟踪，避免同名工具多次调用串扰
+	toolCallMapByName := make(map[string]*ToolCall) // 兼容无 id 的事件
 
 	for {
 		select {
@@ -1413,9 +1410,15 @@ needTools:
 					continue
 				}
 				tc := event.ToolCall
-				toolCall, exists := toolCallMap[tc.Name]
-				if !exists {
-					logger.Warn(ctx, "[ToolResult Event] Tool call not found in map: %s", tc.Name)
+				var toolCall *ToolCall
+				if tc.ID != "" {
+					toolCall = toolCallMapByID[tc.ID]
+				}
+				if toolCall == nil {
+					toolCall = toolCallMapByName[tc.Name]
+				}
+				if toolCall == nil {
+					logger.Warn(ctx, "[ToolResult Event] Tool call not found in map: name=%s id=%s", tc.Name, tc.ID)
 					continue
 				}
 
@@ -1441,15 +1444,6 @@ needTools:
 						logger.Info(ctx, "[ToolResult Event] Using metadata.result as result")
 					}
 				}
-				// 最后尝试从全局存储中获取（工具包装器会保存结果）
-				if resultData == "" {
-					storedResult := toolResultStore.GetResult(tc.Name)
-					if storedResult != "" {
-						resultData = storedResult
-						logger.Info(ctx, "[ToolResult Event] Using GlobalToolResultStore result (length: %d)", len(resultData))
-					}
-				}
-
 				// 更新工具调用状态和结果
 				switch tc.Status {
 				case "executing":
@@ -1491,9 +1485,16 @@ needTools:
 				tc := event.ToolCall
 
 				// 获取或创建工具调用记录
-				toolCall, exists := toolCallMap[tc.Name]
-				if !exists {
+				var toolCall *ToolCall
+				if tc.ID != "" {
+					toolCall = toolCallMapByID[tc.ID]
+				}
+				if toolCall == nil {
+					toolCall = toolCallMapByName[tc.Name]
+				}
+				if toolCall == nil {
 					toolCall = &ToolCall{
+						ID:        tc.ID,
 						ToolName:  tc.Name,
 						Status:    "calling",
 						Timestamp: time.Now(),
@@ -1528,7 +1529,10 @@ needTools:
 						logger.Warn(ctx, "[ToolCall Event] Arguments is empty")
 					}
 
-					toolCallMap[tc.Name] = toolCall
+					if tc.ID != "" {
+						toolCallMapByID[tc.ID] = toolCall
+					}
+					toolCallMapByName[tc.Name] = toolCall
 					assistantMsg.ToolCalls = append(assistantMsg.ToolCalls, toolCall)
 				}
 				// 发送工具调用状态
@@ -1565,6 +1569,7 @@ processingComplete:
 			tc.ToolName, tc.Status, tc.Instructions, tc.Arguments, len(tc.Result))
 
 		toolCallsData = append(toolCallsData, map[string]interface{}{
+			"id":           tc.ID,
 			"tool_name":    tc.ToolName,
 			"status":       tc.Status,
 			"message":      tc.Message,

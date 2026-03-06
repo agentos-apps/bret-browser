@@ -383,7 +383,6 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
 
   const pushOverlay = useCallback(() => {
     if (!isPanelVisible) {
-      console.log('pushOverlay hideOmnibox');
       window.browserAPI?.hideOmnibox();
       window.browserAPI?.setOverlayBounds(null);
       return;

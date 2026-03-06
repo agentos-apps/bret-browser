@@ -135,6 +135,24 @@ const agentBridge = {
   ensureBackendBridge: (token?: string | null) => ipcRenderer.invoke('agent:ensure-bridge', token),
 }
 
+const TOOLS_PAGE_ALLOWED_TOOLS = new Set(['browser_script_run'])
+
+const toolsAgentBridge = {
+  executeTool: async (toolCall: any) => {
+    const toolName = typeof toolCall?.name === 'string' ? toolCall.name : ''
+    if (!TOOLS_PAGE_ALLOWED_TOOLS.has(toolName)) {
+      return {
+        success: false,
+        error: {
+          type: 'policy',
+          message: `bret://tools 仅允许调用: ${Array.from(TOOLS_PAGE_ALLOWED_TOOLS).join(', ')}`,
+        },
+      }
+    }
+    return ipcRenderer.invoke('agent:tool', toolCall)
+  },
+}
+
 const authBridge = {
   check: () => ipcRenderer.invoke('auth:check'),
   login: (username: string, password: string) =>
@@ -158,6 +176,9 @@ if (currentUrl && isShellViewPage(currentUrl)) {
   contextBridge.exposeInMainWorld('recordingAPI', recordingBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
   contextBridge.exposeInMainWorld('authAPI', authBridge)
-} else if (currentUrl && (isToolsPage(currentUrl) || isSettingsPage(currentUrl))) {
+} else if (currentUrl && isToolsPage(currentUrl)) {
+  contextBridge.exposeInMainWorld('agentAPI', toolsAgentBridge)
+  contextBridge.exposeInMainWorld('authAPI', authBridge)
+} else if (currentUrl && isSettingsPage(currentUrl)) {
   contextBridge.exposeInMainWorld('authAPI', authBridge)
 }

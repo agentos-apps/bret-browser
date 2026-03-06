@@ -356,6 +356,90 @@
         margin-top: 8px;
       }
 
+      .health-pill {
+        display: inline-flex;
+        align-items: center;
+        border-radius: var(--radius-full);
+        font-size: 11px;
+        padding: 2px 8px;
+        border: 1px solid var(--border-subtle);
+        color: var(--text-secondary);
+        background: #f6f7f8;
+      }
+
+      .health-pill.ok {
+        color: var(--success);
+        background: #e6f4ea;
+        border-color: #c7e7d1;
+      }
+
+      .health-pill.fail {
+        color: var(--danger);
+        background: #fce8e6;
+        border-color: #fad2cf;
+      }
+
+      .validation-section {
+        margin-top: 10px;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background: #fafcff;
+        padding: 10px;
+      }
+
+      .validation-head {
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 8px;
+      }
+
+      .validation-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 8px;
+      }
+
+      .validation-result {
+        margin-top: 10px;
+        border-top: 1px solid var(--border-subtle);
+        padding-top: 10px;
+        font-size: 12px;
+      }
+
+      .validation-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 6px 0 10px;
+      }
+
+      .validation-stat {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        padding: 4px 8px;
+        background: #fff;
+      }
+
+      .validation-log {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+
+      .validation-log th,
+      .validation-log td {
+        border-bottom: 1px solid var(--border-subtle);
+        padding: 6px 4px;
+        text-align: left;
+        vertical-align: top;
+      }
+
+      .validation-log th {
+        color: var(--text-secondary);
+        font-weight: 600;
+      }
+
       @media (max-width: 980px) {
         .layout {
           grid-template-columns: 1fr;
@@ -475,6 +559,23 @@
                 </div>
               </div>
 
+              <div class="validation-section">
+                <div class="validation-head">回放验证</div>
+                <div>
+                  <label for="validateVariablesInput">临时变量覆盖（JSON 对象，可选）</label>
+                  <textarea
+                    id="validateVariablesInput"
+                    rows="4"
+                    spellcheck="false"
+                    placeholder='{"keyword":"airpods"}'
+                  ></textarea>
+                </div>
+                <div class="validation-actions">
+                  <button id="validateBtn" type="button" data-action="form-validate">回放验证</button>
+                </div>
+                <div id="validationBox" class="validation-result"></div>
+              </div>
+
               <div class="form-actions">
                 <button type="button" data-action="form-reset">取消</button>
                 <button id="saveBtn" type="button" class="primary" data-action="form-save">保存脚本</button>
@@ -493,8 +594,12 @@
         loading: false,
         saving: false,
         importing: false,
+        validatingScriptId: null,
         search: '',
         activeScriptId: null,
+        validationPanelScriptId: null,
+        validationByScriptId: {},
+        validateVariablesText: '{}',
         formMode: 'create',
         importOpen: false,
         form: createEmptyForm(),
@@ -522,6 +627,9 @@
         mcpNameInput: document.getElementById('mcpNameInput'),
         mcpDescInput: document.getElementById('mcpDescInput'),
         mcpSchemaInput: document.getElementById('mcpSchemaInput'),
+        validateVariablesInput: document.getElementById('validateVariablesInput'),
+        validateBtn: document.getElementById('validateBtn'),
+        validationBox: document.getElementById('validationBox'),
         saveBtn: document.getElementById('saveBtn'),
       }
 
@@ -569,6 +677,47 @@
         } catch {
           return { ok: false, error: 'JSON 解析失败，请检查格式。' }
         }
+      }
+
+      function replacePlaceholders(text, params) {
+        if (typeof text !== 'string' || !text) return text
+        return text.replace(/\$\{([^}]+)\}/g, (_, key) => {
+          if (!params || typeof params !== 'object') return ''
+          const value = params[key]
+          return value === undefined || value === null ? '' : String(value)
+        })
+      }
+
+      function applyVariableReplacements(value, params) {
+        if (typeof value === 'string') {
+          return replacePlaceholders(value, params)
+        }
+        if (Array.isArray(value)) {
+          return value.map((item) => applyVariableReplacements(item, params))
+        }
+        if (value && typeof value === 'object') {
+          const next = {}
+          Object.keys(value).forEach((key) => {
+            next[key] = applyVariableReplacements(value[key], params)
+          })
+          return next
+        }
+        return value
+      }
+
+      function getValidationRecord(scriptId) {
+        if (!scriptId) return null
+        return state.validationByScriptId[scriptId] || null
+      }
+
+      function getValidationHealthText(scriptId) {
+        const record = getValidationRecord(scriptId)
+        if (!record) return '<span class="health-pill">未验证</span>'
+        const timeText = formatTime(record.timestamp)
+        if (record.success) {
+          return `<span class="health-pill ok">验证通过${timeText ? `（${escapeHtml(timeText)}）` : ''}</span>`
+        }
+        return `<span class="health-pill fail">验证失败${timeText ? `（${escapeHtml(timeText)}）` : ''}</span>`
       }
 
       function escapeHtml(value) {
@@ -624,6 +773,48 @@
           throw new Error(message)
         }
         return data
+      }
+
+      function normalizeScriptRunResult(script, result, executedAt) {
+        const metadata = result && typeof result === 'object' ? result.metadata || {} : {}
+        const extractedData =
+          metadata && typeof metadata === 'object' && metadata.extracted_data && typeof metadata.extracted_data === 'object'
+            ? metadata.extracted_data
+            : {}
+        const logs = Array.isArray(extractedData.__action_logs) ? extractedData.__action_logs : []
+        const statsFromMetadata =
+          metadata && typeof metadata === 'object' && metadata.stats && typeof metadata.stats === 'object'
+            ? metadata.stats
+            : null
+
+        const stats = {
+          total:
+            statsFromMetadata && typeof statsFromMetadata.total === 'number'
+              ? statsFromMetadata.total
+              : (Array.isArray(script.actions) ? script.actions.length : logs.length),
+          success:
+            statsFromMetadata && typeof statsFromMetadata.success === 'number'
+              ? statsFromMetadata.success
+              : logs.filter((item) => item && item.success === true).length,
+          failed:
+            statsFromMetadata && typeof statsFromMetadata.failed === 'number'
+              ? statsFromMetadata.failed
+              : logs.filter((item) => item && item.success === false).length,
+        }
+
+        const message =
+          (metadata && typeof metadata.message === 'string' && metadata.message) ||
+          (result && typeof result.extracted_content === 'string' && result.extracted_content) ||
+          ''
+
+        return {
+          success: Boolean(result && result.success),
+          timestamp: executedAt,
+          message,
+          stats,
+          logs,
+          error: result && result.error && typeof result.error.message === 'string' ? result.error.message : '',
+        }
       }
 
       function getFilteredScripts() {
@@ -685,6 +876,8 @@
         state.form = createEmptyForm()
         state.formMode = 'create'
         state.activeScriptId = null
+        state.validationPanelScriptId = null
+        state.validateVariablesText = '{}'
         setError('')
         setNotice('')
         renderAll()
@@ -692,6 +885,8 @@
 
       function selectScript(script) {
         state.activeScriptId = script.id
+        state.validationPanelScriptId = script.id
+        state.validateVariablesText = prettyJson(script.variables || {}, '{}')
         state.formMode = 'edit'
         state.form = {
           id: script.id,
@@ -735,6 +930,8 @@
         els.listBox.innerHTML = filtered
           .map((script) => {
             const activeClass = script.id === state.activeScriptId ? 'item active' : 'item'
+            const validating = state.validatingScriptId === script.id
+            const healthText = getValidationHealthText(script.id)
             const tags = Array.isArray(script.tags)
               ? script.tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join('')
               : ''
@@ -748,8 +945,9 @@
                 }</div>
                 ${tags ? `<div class="item-tags">${tags}</div>` : ''}
                 <div class="item-row">
-                  <div>${script.is_mcp_command ? '<span class="badge">工具已启用</span>' : ''}</div>
+                  <div>${script.is_mcp_command ? '<span class="badge">工具已启用</span>' : ''} ${healthText}</div>
                   <div class="item-actions">
+                    <button type="button" data-action="item-validate" data-id="${escapeHtml(script.id)}" ${validating ? 'disabled' : ''}>${validating ? '验证中...' : '回放验证'}</button>
                     <button type="button" data-action="item-edit" data-id="${escapeHtml(script.id)}">编辑</button>
                     <button type="button" class="danger" data-action="item-delete" data-id="${escapeHtml(script.id)}">删除</button>
                   </div>
@@ -774,6 +972,7 @@
         if (els.mcpNameInput) els.mcpNameInput.value = form.mcpCommandName
         if (els.mcpDescInput) els.mcpDescInput.value = form.mcpCommandDescription
         if (els.mcpSchemaInput) els.mcpSchemaInput.value = form.mcpInputSchemaText
+        if (els.validateVariablesInput) els.validateVariablesInput.value = state.validateVariablesText
         if (els.mcpFields) {
           els.mcpFields.style.display = form.mcpEnabled ? 'block' : 'none'
         }
@@ -785,6 +984,12 @@
           els.saveBtn.textContent = state.saving ? '保存中...' : '保存脚本'
           els.saveBtn.disabled = state.saving
         }
+        if (els.validateBtn) {
+          const activeId = state.activeScriptId || state.validationPanelScriptId
+          const isRunning = activeId && state.validatingScriptId === activeId
+          els.validateBtn.textContent = isRunning ? '验证中...' : '回放验证'
+          els.validateBtn.disabled = Boolean(isRunning)
+        }
       }
 
       function renderImportPanel() {
@@ -792,10 +997,77 @@
         els.importPanel.style.display = state.importOpen ? 'block' : 'none'
       }
 
+      function renderValidationPanel() {
+        if (!els.validationBox) return
+        const scriptId = state.activeScriptId || state.validationPanelScriptId
+        if (!scriptId) {
+          els.validationBox.innerHTML = '<div class="hint">请选择一个脚本后执行回放验证。</div>'
+          return
+        }
+        const script = state.scripts.find((item) => item.id === scriptId)
+        if (!script) {
+          els.validationBox.innerHTML = '<div class="hint">未找到脚本。</div>'
+          return
+        }
+        const record = getValidationRecord(scriptId)
+        if (!record) {
+          els.validationBox.innerHTML = '<div class="hint">尚未验证。点击“回放验证”开始执行。</div>'
+          return
+        }
+
+        const statusText = record.success ? '验证通过' : '验证失败'
+        const statusClass = record.success ? 'health-pill ok' : 'health-pill fail'
+        const logs = Array.isArray(record.logs) ? record.logs : []
+        const logRows = logs.length
+          ? logs
+              .map((item) => {
+                const errorText = item && item.error ? escapeHtml(String(item.error)) : ''
+                return `<tr>
+                  <td>${escapeHtml(String(item && item.index ? item.index : '-'))}</td>
+                  <td>${escapeHtml(String(item && item.type ? item.type : '-'))}</td>
+                  <td>${item && item.success === true ? '成功' : '失败'}</td>
+                  <td>${escapeHtml(String(item && item.match_strategy ? item.match_strategy : '-'))}</td>
+                  <td>${escapeHtml(String(item && item.retry_count !== undefined ? item.retry_count : 0))}</td>
+                  <td>${escapeHtml(String(item && item.page_revision !== undefined ? item.page_revision : 0))}</td>
+                  <td>${errorText || '-'}</td>
+                </tr>`
+              })
+              .join('')
+          : '<tr><td colspan="7">暂无步骤日志</td></tr>'
+
+        els.validationBox.innerHTML = `
+          <div>
+            <span class="${statusClass}">${statusText}</span>
+            <span class="hint" style="margin-left:8px;">最近验证：${escapeHtml(formatTime(record.timestamp) || '-')}</span>
+          </div>
+          <div class="validation-stats">
+            <span class="validation-stat">总步骤：${escapeHtml(String(record.stats && record.stats.total !== undefined ? record.stats.total : 0))}</span>
+            <span class="validation-stat">成功：${escapeHtml(String(record.stats && record.stats.success !== undefined ? record.stats.success : 0))}</span>
+            <span class="validation-stat">失败：${escapeHtml(String(record.stats && record.stats.failed !== undefined ? record.stats.failed : 0))}</span>
+          </div>
+          ${record.message ? `<div class="hint" style="margin-bottom:8px;">${escapeHtml(record.message)}</div>` : ''}
+          <table class="validation-log">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>类型</th>
+                <th>结果</th>
+                <th>匹配策略</th>
+                <th>重试</th>
+                <th>Revision</th>
+                <th>错误</th>
+              </tr>
+            </thead>
+            <tbody>${logRows}</tbody>
+          </table>
+        `
+      }
+
       function renderAll() {
         renderList()
         renderForm()
         renderImportPanel()
+        renderValidationPanel()
       }
 
       async function loadScripts() {
@@ -811,6 +1083,85 @@
           return []
         } finally {
           state.loading = false
+        }
+      }
+
+      async function runPlaybackValidation(scriptId) {
+        const script = state.scripts.find((item) => item.id === scriptId)
+        if (!script) {
+          setError('未找到脚本，无法执行回放验证。')
+          return
+        }
+        if (!window.agentAPI || typeof window.agentAPI.executeTool !== 'function') {
+          setError('当前页面未获取到 agent 工具能力，请重启应用后重试。')
+          return
+        }
+
+        const overrideParsed = parseJson(state.validateVariablesText)
+        if (!overrideParsed.ok) {
+          setError(`变量覆盖解析失败：${overrideParsed.error || ''}`)
+          return
+        }
+        if (overrideParsed.value && typeof overrideParsed.value !== 'object') {
+          setError('变量覆盖必须是 JSON 对象。')
+          return
+        }
+
+        const mergedVariables = {
+          ...(script.variables && typeof script.variables === 'object' ? script.variables : {}),
+          ...(overrideParsed.value || {}),
+        }
+        const preparedActions = applyVariableReplacements(Array.isArray(script.actions) ? script.actions : [], mergedVariables)
+        const preparedStartUrl = replacePlaceholders(String(script.url || ''), mergedVariables)
+
+        state.validatingScriptId = script.id
+        state.validationPanelScriptId = script.id
+        setError('')
+        setNotice('')
+        renderAll()
+
+        try {
+          const result = await window.agentAPI.executeTool({
+            name: 'browser_script_run',
+            args: {
+              scriptId: script.id,
+              scriptName: script.name,
+              startUrl: preparedStartUrl,
+              actions: preparedActions,
+              variables: mergedVariables,
+              options: {
+                closeOnFinish: false,
+                stopOnError: false,
+                maxStepRetry: 3,
+              },
+            },
+          })
+
+          const record = normalizeScriptRunResult(script, result, Date.now())
+          state.validationByScriptId[script.id] = record
+          if (record.success) {
+            setNotice('回放验证完成。')
+          } else {
+            setError(record.error || '回放验证失败。')
+          }
+        } catch (error) {
+          const message = (error && error.message) || '回放验证调用失败。'
+          state.validationByScriptId[script.id] = {
+            success: false,
+            timestamp: Date.now(),
+            message,
+            stats: {
+              total: Array.isArray(script.actions) ? script.actions.length : 0,
+              success: 0,
+              failed: Array.isArray(script.actions) ? script.actions.length : 0,
+            },
+            logs: [],
+            error: message,
+          }
+          setError(message)
+        } finally {
+          state.validatingScriptId = null
+          renderAll()
         }
       }
 
@@ -1149,12 +1500,25 @@
           })
         })
 
+        if (els.validateVariablesInput) {
+          els.validateVariablesInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLTextAreaElement)) return
+            state.validateVariablesText = target.value || '{}'
+          })
+        }
+
         document.addEventListener('click', (event) => {
           const target = event.target
           if (!(target instanceof HTMLElement)) return
 
           const card = target.closest('[data-script-id]')
-          if (card && !target.closest('[data-action="item-edit"]') && !target.closest('[data-action="item-delete"]')) {
+          if (
+            card &&
+            !target.closest('[data-action="item-edit"]') &&
+            !target.closest('[data-action="item-delete"]') &&
+            !target.closest('[data-action="item-validate"]')
+          ) {
             const id = card.getAttribute('data-script-id')
             if (id) {
               const found = state.scripts.find((item) => item.id === id)
@@ -1202,10 +1566,28 @@
             saveForm()
             return
           }
+          if (action === 'form-validate') {
+            const targetId = state.activeScriptId || state.validationPanelScriptId
+            if (!targetId) {
+              setError('请先选择一个脚本。')
+              return
+            }
+            runPlaybackValidation(targetId)
+            return
+          }
           if (action === 'item-edit') {
             const id = actionTarget.getAttribute('data-id')
             const found = state.scripts.find((item) => item.id === id)
             if (found) selectScript(found)
+            return
+          }
+          if (action === 'item-validate') {
+            const id = actionTarget.getAttribute('data-id')
+            const found = state.scripts.find((item) => item.id === id)
+            if (found) {
+              selectScript(found)
+              runPlaybackValidation(found.id)
+            }
             return
           }
           if (action === 'item-delete') {

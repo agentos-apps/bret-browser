@@ -655,13 +655,20 @@ func (h *Handler) DeleteScript(c *gin.Context) {
 func (h *Handler) PlayScript(c *gin.Context) {
 	userID := currentUserID(c)
 	id := c.Param("id")
+	deprecatedMessage := "POST /api/v1/scripts/:id/play 已废弃，请改用 browser_script_run"
+	c.Header("Deprecation", "true")
+	c.Header("Warning", `299 - "POST /api/v1/scripts/:id/play is deprecated, use browser_script_run"`)
 
 	// 检查浏览器是否运行
 	if !h.browserManager.IsRunning() {
 		logger.Info(c, "Browser not running, starting...")
 		if err := h.browserManager.Start(c); err != nil {
 			logger.Error(c.Request.Context(), "Failed to start browser: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "error.playScriptFailed"})
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error":              "error.playScriptFailed",
+				"deprecated":         true,
+				"deprecated_message": deprecatedMessage,
+			})
 			return
 		}
 	}
@@ -669,7 +676,11 @@ func (h *Handler) PlayScript(c *gin.Context) {
 	// 获取脚本
 	script, err := h.db.GetScriptForUser(userID, id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "error.scriptNotFound"})
+		c.JSON(http.StatusNotFound, gin.H{
+			"error":              "error.scriptNotFound",
+			"deprecated":         true,
+			"deprecated_message": deprecatedMessage,
+		})
 		return
 	}
 
@@ -744,8 +755,10 @@ func (h *Handler) PlayScript(c *gin.Context) {
 	if err != nil {
 		logger.Error(c.Request.Context(), "Failed to play script: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":  "error.playScriptFailed",
-			"result": result,
+			"error":              "error.playScriptFailed",
+			"result":             result,
+			"deprecated":         true,
+			"deprecated_message": deprecatedMessage,
 		})
 		return
 	}
@@ -756,9 +769,11 @@ func (h *Handler) PlayScript(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message": "success.scriptPlaybackCompleted",
-		"script":  script.Name,
-		"result":  result,
+		"message":            "success.scriptPlaybackCompleted",
+		"script":             script.Name,
+		"result":             result,
+		"deprecated":         true,
+		"deprecated_message": deprecatedMessage,
 	})
 }
 

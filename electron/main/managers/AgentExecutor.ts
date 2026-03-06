@@ -12,6 +12,7 @@ import {
 import { readPageFromTab } from '../agent-runtime/readPage'
 import { RefStore } from '../agent-runtime/refStore'
 import { ScriptLibrary } from '../agent-runtime/scriptLibrary'
+import { ScriptRunner } from './ScriptRunner'
 import type {
   BrowserDragToolArgs,
   BrowserConsoleMessagesToolArgs,
@@ -21,6 +22,7 @@ import type {
   BrowserHandleDialogToolArgs,
   BrowserDownloadRecordsToolArgs,
   BrowserNetworkRequestsToolArgs,
+  BrowserScriptRunToolArgs,
   BrowserResizeToolArgs,
   BrowserWaitForToolArgs,
   CapturePageToolArgs,
@@ -40,10 +42,14 @@ export class AgentExecutor {
   private dispatchers: ToolDispatchers
   private refStore: RefStore
   private scriptLibrary: ScriptLibrary
+  private scriptRunner: ScriptRunner
 
   constructor(private tabManager: TabManager) {
     this.refStore = new RefStore()
     this.scriptLibrary = new ScriptLibrary()
+    this.scriptRunner = new ScriptRunner((toolName, toolArgs) =>
+      Promise.resolve(this.executeToolByName(toolName, toolArgs as Record<string, unknown>))
+    )
     this.eventBus = new AgentEventBus(
       { tabManager, refStore: this.refStore },
       [new CrashWatchdog(), new SecurityWatchdog(), new DefaultActionWatchdog()]
@@ -64,95 +70,103 @@ export class AgentExecutor {
 
     const toolName: ToolCallName = toolCall.name
     const rawArgs = (toolCall.args || {}) as Record<string, unknown>
-    const args = (rawArgs.args && typeof rawArgs.args === 'object' && !Array.isArray(rawArgs.args))
-      ? rawArgs.args
-      : rawArgs
-    const getArgs = <T extends ToolCallName>() => args as ToolCallArgsMap[T]
+    const args: Record<string, unknown> =
+      (rawArgs.args && typeof rawArgs.args === 'object' && !Array.isArray(rawArgs.args))
+        ? (rawArgs.args as Record<string, unknown>)
+        : rawArgs
 
     const run = (executor: () => Promise<ActionResult> | ActionResult) => {
       return this.trackToolExecution(toolName, args, executor)
     }
 
+    return run(() => this.executeToolByName(toolName, args))
+  }
+
+  private executeToolByName(toolName: ToolCallName, args: Record<string, unknown>): Promise<ActionResult> | ActionResult {
+    const getArgs = <T extends ToolCallName>() => args as ToolCallArgsMap[T]
+
     if (toolName === 'browser_snapshot') {
-      return run(() => this.readPageTool())
+      return this.readPageTool()
     }
     if (toolName === 'browser_element_action') {
-      return run(() => this.dispatchers.dispatchElementAction(getArgs<'browser_element_action'>()))
+      return this.dispatchers.dispatchElementAction(getArgs<'browser_element_action'>())
     }
     if (toolName === 'browser_navigate') {
-      return run(() => this.dispatchers.dispatchNavigate(getArgs<'browser_navigate'>()))
+      return this.dispatchers.dispatchNavigate(getArgs<'browser_navigate'>())
     }
     if (toolName === 'browser_tabs') {
-      return run(() => this.dispatchers.dispatchTabs(getArgs<'browser_tabs'>()))
+      return this.dispatchers.dispatchTabs(getArgs<'browser_tabs'>())
     }
     if (toolName === 'browser_keyboard') {
-      return run(() => this.dispatchers.dispatchKeyboard(getArgs<'browser_keyboard'>()))
+      return this.dispatchers.dispatchKeyboard(getArgs<'browser_keyboard'>())
     }
     if (toolName === 'browser_page_action') {
-      return run(() => this.dispatchers.dispatchPage(getArgs<'browser_page_action'>()))
+      return this.dispatchers.dispatchPage(getArgs<'browser_page_action'>())
     }
     if (toolName === 'browser_visual_action') {
-      return run(() => this.dispatchers.dispatchVisual(getArgs<'browser_visual_action'>()))
+      return this.dispatchers.dispatchVisual(getArgs<'browser_visual_action'>())
     }
     if (toolName === 'browser_take_screenshot') {
-      return run(() => this.capturePage(getArgs<'browser_take_screenshot'>()))
+      return this.capturePage(getArgs<'browser_take_screenshot'>())
     }
     if (toolName === 'browser_get_page_info') {
-      return run(() => this.getPageInfo(getArgs<'browser_get_page_info'>()))
+      return this.getPageInfo(getArgs<'browser_get_page_info'>())
     }
     if (toolName === 'browser_evaluate') {
-      return run(() => this.evaluateScript(getArgs<'browser_evaluate'>()))
+      return this.evaluateScript(getArgs<'browser_evaluate'>())
+    }
+    if (toolName === 'browser_script_run') {
+      return this.scriptRunner.run(getArgs<'browser_script_run'>() as BrowserScriptRunToolArgs)
     }
     if (toolName === 'browser_script_list') {
-      return run(() => this.listScripts())
+      return this.listScripts()
     }
     if (toolName === 'browser_script_get') {
-      return run(() => this.getScript(getArgs<'browser_script_get'>()))
+      return this.getScript(getArgs<'browser_script_get'>())
     }
     if (toolName === 'browser_script_upsert') {
-      return run(() => this.upsertScript(getArgs<'browser_script_upsert'>()))
+      return this.upsertScript(getArgs<'browser_script_upsert'>())
     }
     if (toolName === 'browser_script_delete') {
-      return run(() => this.deleteScript(getArgs<'browser_script_delete'>()))
+      return this.deleteScript(getArgs<'browser_script_delete'>())
     }
     if (toolName === 'browser_script_import') {
-      return run(() => this.importScript(getArgs<'browser_script_import'>()))
+      return this.importScript(getArgs<'browser_script_import'>())
     }
     if (toolName === 'browser_drag') {
-      return run(() => this.dragElement(getArgs<'browser_drag'>()))
+      return this.dragElement(getArgs<'browser_drag'>())
     }
     if (toolName === 'browser_file_upload') {
-      return run(() => this.fileUpload(getArgs<'browser_file_upload'>()))
+      return this.fileUpload(getArgs<'browser_file_upload'>())
     }
     if (toolName === 'browser_fill_form') {
-      return run(() => this.fillForm(getArgs<'browser_fill_form'>()))
+      return this.fillForm(getArgs<'browser_fill_form'>())
     }
     if (toolName === 'browser_extract') {
-      return run(() => this.extractData(getArgs<'browser_extract'>()))
+      return this.extractData(getArgs<'browser_extract'>())
     }
     if (toolName === 'browser_wait_for') {
-      return run(() => this.waitForElement(getArgs<'browser_wait_for'>()))
+      return this.waitForElement(getArgs<'browser_wait_for'>())
     }
     if (toolName === 'browser_resize') {
-      return run(() => this.resizeWindow(getArgs<'browser_resize'>()))
+      return this.resizeWindow(getArgs<'browser_resize'>())
     }
     if (toolName === 'browser_close') {
-      return run(() => this.closeActiveTab())
+      return this.closeActiveTab()
     }
     if (toolName === 'browser_handle_dialog') {
-      return run(() => this.handleDialog(getArgs<'browser_handle_dialog'>()))
+      return this.handleDialog(getArgs<'browser_handle_dialog'>())
     }
     if (toolName === 'browser_console_messages') {
-      return run(() => this.getConsoleMessages(getArgs<'browser_console_messages'>()))
+      return this.getConsoleMessages(getArgs<'browser_console_messages'>())
     }
     if (toolName === 'browser_network_requests') {
-      return run(() => this.getNetworkRequests(getArgs<'browser_network_requests'>()))
+      return this.getNetworkRequests(getArgs<'browser_network_requests'>())
     }
     if (toolName === 'browser_download_records') {
-      return run(() => this.getDownloadRecords(getArgs<'browser_download_records'>()))
+      return this.getDownloadRecords(getArgs<'browser_download_records'>())
     }
-
-    return run(() => this.error('policy', `Unsupported tool: ${toolName}`))
+    return this.error('policy', `Unsupported tool: ${toolName}`)
   }
 
   private async trackToolExecution(

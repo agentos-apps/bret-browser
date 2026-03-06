@@ -39,11 +39,12 @@ type LLMConfig struct {
 }
 
 type BrowserConfig struct {
-	ElectronToolTimeoutMS      int   `json:"electron_tool_timeout_ms,omitempty" toml:"electron_tool_timeout_ms,omitempty"`
-	ElectronRetry              int   `json:"electron_retry,omitempty" toml:"electron_retry,omitempty"`
-	LocatorRetryMax            int   `json:"locator_retry_max,omitempty" toml:"locator_retry_max,omitempty"`
-	LocatorSnapshotRetry       int   `json:"locator_snapshot_retry,omitempty" toml:"locator_snapshot_retry,omitempty"`
-	LocatorEnableXPathFallback *bool `json:"locator_enable_xpath_fallback,omitempty" toml:"locator_enable_xpath_fallback,omitempty"`
+	ElectronToolTimeoutMS      int    `json:"electron_tool_timeout_ms,omitempty" toml:"electron_tool_timeout_ms,omitempty"`
+	ElectronRetry              int    `json:"electron_retry,omitempty" toml:"electron_retry,omitempty"`
+	LocatorRetryMax            int    `json:"locator_retry_max,omitempty" toml:"locator_retry_max,omitempty"`
+	LocatorSnapshotRetry       int    `json:"locator_snapshot_retry,omitempty" toml:"locator_snapshot_retry,omitempty"`
+	LocatorEnableXPathFallback *bool  `json:"locator_enable_xpath_fallback,omitempty" toml:"locator_enable_xpath_fallback,omitempty"`
+	ScriptRunMode              string `json:"script_run_mode,omitempty" toml:"script_run_mode,omitempty"`
 }
 
 func Load(path string) (*Config, error) {
@@ -56,6 +57,7 @@ func Load(path string) (*Config, error) {
 			ElectronRetry:         1,
 			LocatorRetryMax:       2,
 			LocatorSnapshotRetry:  1,
+			ScriptRunMode:         "app",
 		}
 		browserCfg.LocatorEnableXPathFallback = &enableXPathFallback
 		// 如果本地不存在 data 和 log 目录，则创建
@@ -124,6 +126,9 @@ func Load(path string) (*Config, error) {
 	if cfg.Browser.LocatorEnableXPathFallback == nil {
 		enabled := true
 		cfg.Browser.LocatorEnableXPathFallback = &enabled
+	}
+	if cfg.Browser.ScriptRunMode != "backend" && cfg.Browser.ScriptRunMode != "app" {
+		cfg.Browser.ScriptRunMode = "app"
 	}
 	if cfg.Log == nil {
 		cfg.Log = &logger.LoggerConfig{

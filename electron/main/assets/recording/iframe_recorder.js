@@ -27,21 +27,37 @@
 		if (!element || !element.tagName) {
 			return { css: 'unknown', xpath: '//*' };
 		}
-		
+
+		var toXPathLiteral = function(value) {
+			var text = String(value == null ? '' : value);
+			if (text.indexOf('"') === -1) return '"' + text + '"';
+			if (text.indexOf("'") === -1) return "'" + text + "'";
+			var parts = text.split('"');
+			return 'concat("' + parts.join('", \'"\', "') + '")';
+		};
+		var cssEscapeToken = function(value) {
+			var text = String(value == null ? '' : value);
+			if (!text) return '';
+			if (typeof CSS !== 'undefined' && CSS && typeof CSS.escape === 'function') {
+				return CSS.escape(text);
+			}
+			return text.replace(/([ !"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
+		};
+
 		var css = element.tagName.toLowerCase();
 		var xpath = '//' + css;
 		
 		// ID
 		if (element.id) {
-			css = '#' + element.id;
-			xpath = '//*[@id="' + element.id + '"]';
+			css = '#' + cssEscapeToken(element.id);
+			xpath = '//*[@id=' + toXPathLiteral(element.id) + ']';
 			return { css: css, xpath: xpath };
 		}
 		
 		// name
 		if (element.name) {
-			css += '[name="' + element.name + '"]';
-			xpath += '[@name="' + element.name + '"]';
+			css += '[name="' + cssEscapeToken(element.name) + '"]';
+			xpath += '[@name=' + toXPathLiteral(element.name) + ']';
 			return { css: css, xpath: xpath };
 		}
 		
@@ -49,7 +65,10 @@
 		if (element.className && typeof element.className === 'string') {
 			var classes = element.className.trim().split(/\s+/);
 			if (classes.length > 0 && classes[0]) {
-				css += '.' + classes[0];
+				var escapedClass = cssEscapeToken(classes[0]);
+				if (escapedClass) {
+					css += '.' + escapedClass;
+				}
 			}
 		}
 		

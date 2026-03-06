@@ -1591,21 +1591,37 @@ if (window.__browserwingRecorder__) {
 		}
 		
 		try {
+			var toXPathLiteral = function(value) {
+				var text = String(value == null ? '' : value);
+				if (text.indexOf('"') === -1) return '"' + text + '"';
+				if (text.indexOf("'") === -1) return "'" + text + "'";
+				var parts = text.split('"');
+				return 'concat("' + parts.join('", \'"\', "') + '")';
+			};
+			var cssEscapeToken = function(value) {
+				var text = String(value == null ? '' : value);
+				if (!text) return '';
+				if (typeof CSS !== 'undefined' && CSS && typeof CSS.escape === 'function') {
+					return CSS.escape(text);
+				}
+				return text.replace(/([ !"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
+			};
+
 			var css = '';
 			var xpath = '';
 			
 			// 策略1: 优先使用稳定的 ID
 			if (element.id && element.id.length > 0 && !/^[0-9]/.test(element.id)) {
-				css = '#' + element.id;
-				xpath = '//*[@id="' + element.id + '"]';
+				css = '#' + cssEscapeToken(element.id);
+				xpath = '//*[@id=' + toXPathLiteral(element.id) + ']';
 				return { css: css, xpath: xpath };
 			}
 			
 			// 策略2: 使用 name 属性（表单元素常用）
 			if (element.name && element.name.length > 0) {
 				var tagName = element.tagName.toLowerCase();
-				css = tagName + '[name="' + element.name + '"]';
-				xpath = '//' + tagName + '[@name="' + element.name + '"]';
+				css = tagName + '[name="' + cssEscapeToken(element.name) + '"]';
+				xpath = '//' + tagName + '[@name=' + toXPathLiteral(element.name) + ']';
 				return { css: css, xpath: xpath };
 			}
 			
@@ -1615,23 +1631,23 @@ if (window.__browserwingRecorder__) {
 				var attr = stableAttrs[i];
 				var value = element.getAttribute(attr);
 				if (value && value.length > 0) {
-					css = element.tagName.toLowerCase() + '[' + attr + '="' + value + '"]';
-					xpath = '//' + element.tagName.toLowerCase() + '[@' + attr + '="' + value + '"]';
+					css = element.tagName.toLowerCase() + '[' + attr + '="' + cssEscapeToken(value) + '"]';
+					xpath = '//' + element.tagName.toLowerCase() + '[@' + attr + '=' + toXPathLiteral(value) + ']';
 					return { css: css, xpath: xpath };
 				}
 			}
 			
 			// 策略4: 使用 placeholder（输入框常用）
 			if (element.placeholder && element.placeholder.length > 0 && element.placeholder.length < 50) {
-				css = element.tagName.toLowerCase() + '[placeholder="' + element.placeholder + '"]';
-				xpath = '//' + element.tagName.toLowerCase() + '[@placeholder="' + element.placeholder + '"]';
+				css = element.tagName.toLowerCase() + '[placeholder="' + cssEscapeToken(element.placeholder) + '"]';
+				xpath = '//' + element.tagName.toLowerCase() + '[@placeholder=' + toXPathLiteral(element.placeholder) + ']';
 				return { css: css, xpath: xpath };
 			}
 			
 			// 辅助函数：构建完整 XPath 路径（最可靠）
 			var getFullXPath = function(el) {
 				if (el.id && !/^[0-9]/.test(el.id)) {
-					return '//*[@id="' + el.id + '"]';
+					return '//*[@id=' + toXPathLiteral(el.id) + ']';
 				}
 				
 				var path = '';
@@ -1663,7 +1679,7 @@ if (window.__browserwingRecorder__) {
 					
 					// 如果父节点有 ID，就可以停止了
 					if (el.parentNode && el.parentNode.nodeType === 1 && el.parentNode.id && !/^[0-9]/.test(el.parentNode.id)) {
-						path = '//*[@id="' + el.parentNode.id + '"]' + path;
+						path = '//*[@id=' + toXPathLiteral(el.parentNode.id) + ']' + path;
 						break;
 					}
 				}
@@ -1675,11 +1691,12 @@ if (window.__browserwingRecorder__) {
 			var textContent = (element.textContent || element.innerText || '').trim();
 			textContent = textContent.replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim();
 			
-			if (textContent.length > 0 && textContent.length < 30) {
-				var tag = element.tagName.toLowerCase();
-				if (tag === 'button' || tag === 'a' || tag === 'span') {
-					// 检查是否有多个相同文本的元素
-					var textXPath = '//' + tag + '[contains(normalize-space(.), "' + textContent.substring(0, 20) + '")]';
+				if (textContent.length > 0 && textContent.length < 30) {
+					var tag = element.tagName.toLowerCase();
+					if (tag === 'button' || tag === 'a' || tag === 'span') {
+						// 检查是否有多个相同文本的元素
+						var shortText = textContent.substring(0, 20);
+						var textXPath = '//' + tag + '[contains(normalize-space(.), ' + toXPathLiteral(shortText) + ')]';
 					
 					var hasDuplicates = false;
 					try {
@@ -1741,8 +1758,11 @@ if (window.__browserwingRecorder__) {
 				for (var j = 0; j < classes.length && stableClasses.length < 2; j++) {
 					var cls = classes[j];
 					// 排除包含随机字符的类名（长度>15或包含多个大写）
-					if (cls.length > 0 && cls.length < 20 && !/[A-Z]{2,}/.test(cls) && !/[0-9]{4,}/.test(cls)) {
-						stableClasses.push(cls);
+					if (cls.length > 0 && cls.length < 32 && !/[A-Z]{2,}/.test(cls) && !/[0-9]{4,}/.test(cls)) {
+						var escapedCls = cssEscapeToken(cls);
+						if (escapedCls) {
+							stableClasses.push(escapedCls);
+						}
 					}
 				}
 				
@@ -1753,7 +1773,7 @@ if (window.__browserwingRecorder__) {
 			
 			// 添加 type 属性
 			if (element.type) {
-				css += '[type="' + element.type + '"]';
+				css += '[type="' + cssEscapeToken(element.type) + '"]';
 			}
 			
 			// 添加 contenteditable 属性

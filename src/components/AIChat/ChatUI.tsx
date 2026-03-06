@@ -54,8 +54,9 @@ const mapBackendMessage = (raw: BackendAgentMessage): Message => {
     ? raw.tool_calls.map((tool, index) => {
       const base = raw.id || `msg_${Date.now()}_${index}`;
       const toolName = typeof tool.tool_name === 'string' ? tool.tool_name : 'browser_snapshot';
+      const persistedToolId = typeof tool.id === 'string' && tool.id.trim() ? tool.id.trim() : '';
       return {
-        id: `${base}_tool_${index + 1}`,
+        id: persistedToolId || `${base}_tool_${index + 1}`,
         name: toolName as ToolCall['name'],
         status: mapToolStatus(tool.status),
         args: tool.arguments || {},
@@ -594,8 +595,6 @@ export const ChatUI: React.FC = () => {
     }
     setExecutingToolsCount(count);
   }, [messages]);
-
-  console.log('messages', messages);
 
   return (
     <div className="lk-chatkit-root">

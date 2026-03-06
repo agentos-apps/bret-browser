@@ -408,6 +408,8 @@ export const ScriptManagerPanel: React.FC<ScriptManagerPanelProps> = ({ baseUrl,
     setErrorText('');
     setNoticeText('');
 
+    debugger
+
     if (!formMode) {
       setErrorText('请先选择脚本或点击新建脚本。');
       return;

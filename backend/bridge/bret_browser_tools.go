@@ -54,6 +54,7 @@ func (b *BretBrowserTools) RegisterTools(registry *sdktools.Registry) error {
 		{"browser_console_messages", "获取控制台消息"},
 		{"browser_network_requests", "获取网络请求"},
 		{"browser_download_records", "获取下载记录"},
+		{"browser_script_run", "执行录制脚本"},
 		{"browser_script_list", "脚本列表"},
 		{"browser_script_get", "获取脚本"},
 		{"browser_script_upsert", "创建/更新脚本"},
@@ -192,6 +193,14 @@ func (t *ElectronTool) Parameters() map[string]interfaces.ParameterSpec {
 		},
 		"browser_download_records": {
 			"limit": {Type: "number", Description: "返回的最大下载记录数", Required: false},
+		},
+		"browser_script_run": {
+			"scriptId":   {Type: "string", Description: "脚本ID", Required: false},
+			"scriptName": {Type: "string", Description: "脚本名称", Required: false},
+			"startUrl":   {Type: "string", Description: "脚本起始URL", Required: false},
+			"actions":    {Type: "array", Description: "脚本动作数组", Required: true},
+			"variables":  {Type: "object", Description: "脚本变量", Required: false},
+			"options":    {Type: "object", Description: "执行选项", Required: false},
 		},
 	}
 	if specs, ok := paramSpecs[t.name]; ok {
@@ -738,6 +747,56 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 					"description": "返回的最大下载记录数",
 				},
 			},
+		},
+		"browser_script_run": {
+			"type": "object",
+			"properties": map[string]interface{}{
+				"scriptId": map[string]interface{}{
+					"type":        "string",
+					"description": "脚本ID",
+				},
+				"scriptName": map[string]interface{}{
+					"type":        "string",
+					"description": "脚本名称",
+				},
+				"startUrl": map[string]interface{}{
+					"type":        "string",
+					"description": "脚本起始URL",
+				},
+				"actions": map[string]interface{}{
+					"type":        "array",
+					"description": "脚本动作数组",
+					"items": map[string]interface{}{
+						"type": "object",
+					},
+				},
+				"variables": map[string]interface{}{
+					"type":        "object",
+					"description": "脚本变量",
+					"additionalProperties": map[string]interface{}{
+						"type": "string",
+					},
+				},
+				"options": map[string]interface{}{
+					"type":        "object",
+					"description": "执行选项",
+					"properties": map[string]interface{}{
+						"closeOnFinish": map[string]interface{}{
+							"type":        "boolean",
+							"description": "执行完成后关闭页面",
+						},
+						"stopOnError": map[string]interface{}{
+							"type":        "boolean",
+							"description": "失败时是否终止后续步骤",
+						},
+						"maxStepRetry": map[string]interface{}{
+							"type":        "number",
+							"description": "单步骤最大重试次数",
+						},
+					},
+				},
+			},
+			"required": []string{"actions"},
 		},
 	}
 

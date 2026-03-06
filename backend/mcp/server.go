@@ -12,6 +12,7 @@ import (
 	mcpgo "github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
+	btools "litevar/bret-browser/backend/bridge"
 	"litevar/bret-browser/backend/models"
 	"litevar/bret-browser/backend/pkg/logger"
 	"litevar/bret-browser/backend/services/browser"
@@ -27,6 +28,8 @@ type MCPServer struct {
 	mu            sync.RWMutex
 	ctx           context.Context
 	cancel        context.CancelFunc
+	scriptRunMode string
+	appTools      *btools.BretBrowserTools
 
 	// mcp-go server instance
 	mcpServer            *server.MCPServer
@@ -35,7 +38,7 @@ type MCPServer struct {
 }
 
 // NewMCPServer 创建使用 mcp-go 的 MCP 服务器
-func NewMCPServer(storage *storage.BoltDB, browserMgr *browser.Manager) *MCPServer {
+func NewMCPServer(storage *storage.BoltDB, browserMgr *browser.Manager, scriptRunMode string) *MCPServer {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	s := &MCPServer{
@@ -45,6 +48,8 @@ func NewMCPServer(storage *storage.BoltDB, browserMgr *browser.Manager) *MCPServ
 		scriptsByName: make(map[string]*models.Script),
 		ctx:           ctx,
 		cancel:        cancel,
+		scriptRunMode: normalizeScriptRunMode(scriptRunMode),
+		appTools:      btools.NewBretBrowserTools(btools.DefaultCallbackRegistry()),
 	}
 
 	// 创建 mcp-go server
@@ -88,7 +93,7 @@ func (s *MCPServer) StartStreamableHTTPServer(port string) error {
 
 // Start 启动 MCP 服务
 func (s *MCPServer) Start() error {
-	logger.Info(s.ctx, "MCP server started")
+	logger.Info(s.ctx, "MCP server started (script_run_mode=%s)", s.scriptRunMode)
 
 	// 加载所有标记为 MCP 命令的脚本
 	if err := s.loadMCPScripts(); err != nil {
@@ -211,86 +216,19 @@ func (s *MCPServer) createToolHandler(script *models.Script) func(ctx context.Co
 			logger.Info(ctx, "Browser started successfully")
 		}
 
-		// 创建脚本副本并替换占位符
 		scriptToRun := script.Copy()
-
-		// 合并参数：先使用脚本预设变量，再用外部传入的参数覆盖
-		params := make(map[string]string)
-
-		// 1. 首先添加脚本的预设变量
-		if scriptToRun.Variables != nil {
-			for key, value := range scriptToRun.Variables {
-				params[key] = value
-			}
-		}
-
-		// 2. 外部传入的参数会覆盖预设变量
+		argsMap := map[string]interface{}{}
 		if request.Params.Arguments != nil {
-			if argsMap, ok := request.Params.Arguments.(map[string]interface{}); ok {
-				for key, value := range argsMap {
-					params[key] = fmt.Sprintf("%v", value)
-				}
-				for key := range scriptToRun.Variables {
-					if _, ok := params[key]; ok {
-						scriptToRun.Variables[key] = params[key]
-					}
-				}
+			if parsed, ok := request.Params.Arguments.(map[string]interface{}); ok {
+				argsMap = parsed
 			}
 		}
+		s.applyArguments(scriptToRun, argsMap)
 
-		// 替换 URL 中的占位符
-		if urlParam, ok := params["url"]; ok && urlParam != "" {
-			scriptToRun.URL = urlParam
-		} else {
-			scriptToRun.URL = s.replacePlaceholders(scriptToRun.URL, params)
-		}
-
-		// 替换所有 action 中的占位符
-		for i := range scriptToRun.Actions {
-			scriptToRun.Actions[i].Selector = s.replacePlaceholders(scriptToRun.Actions[i].Selector, params)
-			scriptToRun.Actions[i].XPath = s.replacePlaceholders(scriptToRun.Actions[i].XPath, params)
-			scriptToRun.Actions[i].Value = s.replacePlaceholders(scriptToRun.Actions[i].Value, params)
-			scriptToRun.Actions[i].URL = s.replacePlaceholders(scriptToRun.Actions[i].URL, params)
-			scriptToRun.Actions[i].JSCode = s.replacePlaceholders(scriptToRun.Actions[i].JSCode, params)
-
-			for j := range scriptToRun.Actions[i].FilePaths {
-				scriptToRun.Actions[i].FilePaths[j] = s.replacePlaceholders(scriptToRun.Actions[i].FilePaths[j], params)
-			}
-		}
-
-		// 执行脚本（使用当前实例，传空字符串）
-		playResult, page, err := s.browserMgr.PlayScript(ctx, scriptToRun, "")
+		resultData, err := s.executePreparedScript(ctx, scriptToRun)
 		if err != nil {
 			return mcpgo.NewToolResultError(fmt.Sprintf("Failed to execute script: %v", err)), nil
 		}
-
-		// 关闭页面
-		if err := s.browserMgr.CloseActivePage(ctx, page); err != nil {
-			logger.Warn(ctx, "Failed to close page: %v", err)
-		}
-
-		// 调试日志：检查 ExtractedData
-		logger.Info(ctx, "[MCP Script Tool] ExtractedData length: %d", len(playResult.ExtractedData))
-		if len(playResult.ExtractedData) > 0 {
-			logger.Info(ctx, "[MCP Script Tool] ExtractedData keys: %v", getKeysFromMap(playResult.ExtractedData))
-		}
-
-		// 构建返回结果，将 extracted_data 放在 data 字段中以便 Agent 处理
-		resultData := map[string]interface{}{
-			"success": playResult.Success,
-			"message": playResult.Message,
-		}
-
-		// 如果有抓取的数据，将其放在 data 字段中
-		if len(playResult.ExtractedData) > 0 {
-			resultData["data"] = map[string]interface{}{
-				"extracted_data": playResult.ExtractedData,
-			}
-			logger.Info(ctx, "[MCP Script Tool] Added extracted_data to result")
-		} else {
-			logger.Info(ctx, "[MCP Script Tool] No extracted data to return")
-		}
-
 		return mcpgo.NewToolResultJSON(resultData)
 	}
 }
@@ -321,6 +259,169 @@ func (s *MCPServer) replacePlaceholders(text string, params map[string]string) s
 	result = re.ReplaceAllString(result, "")
 
 	return result
+}
+
+func normalizeScriptRunMode(mode string) string {
+	normalized := strings.TrimSpace(strings.ToLower(mode))
+	if normalized == "backend" {
+		return "backend"
+	}
+	return "app"
+}
+
+func (s *MCPServer) applyArguments(scriptToRun *models.Script, args map[string]interface{}) {
+	if scriptToRun == nil {
+		return
+	}
+	params := make(map[string]string)
+	if scriptToRun.Variables != nil {
+		for key, value := range scriptToRun.Variables {
+			params[key] = value
+		}
+	}
+	for key, value := range args {
+		params[key] = fmt.Sprintf("%v", value)
+	}
+	for key := range scriptToRun.Variables {
+		if _, ok := params[key]; ok {
+			scriptToRun.Variables[key] = params[key]
+		}
+	}
+
+	if urlParam, ok := params["url"]; ok && urlParam != "" {
+		scriptToRun.URL = urlParam
+	} else {
+		scriptToRun.URL = s.replacePlaceholders(scriptToRun.URL, params)
+	}
+
+	for i := range scriptToRun.Actions {
+		scriptToRun.Actions[i].Selector = s.replacePlaceholders(scriptToRun.Actions[i].Selector, params)
+		scriptToRun.Actions[i].XPath = s.replacePlaceholders(scriptToRun.Actions[i].XPath, params)
+		scriptToRun.Actions[i].Value = s.replacePlaceholders(scriptToRun.Actions[i].Value, params)
+		scriptToRun.Actions[i].URL = s.replacePlaceholders(scriptToRun.Actions[i].URL, params)
+		scriptToRun.Actions[i].JSCode = s.replacePlaceholders(scriptToRun.Actions[i].JSCode, params)
+		for j := range scriptToRun.Actions[i].FilePaths {
+			scriptToRun.Actions[i].FilePaths[j] = s.replacePlaceholders(scriptToRun.Actions[i].FilePaths[j], params)
+		}
+	}
+}
+
+func (s *MCPServer) executePreparedScript(ctx context.Context, scriptToRun *models.Script) (map[string]interface{}, error) {
+	if s.scriptRunMode == "backend" {
+		return s.executePreparedScriptByBackend(ctx, scriptToRun)
+	}
+	return s.executePreparedScriptByApp(ctx, scriptToRun)
+}
+
+func (s *MCPServer) executePreparedScriptByBackend(ctx context.Context, scriptToRun *models.Script) (map[string]interface{}, error) {
+	playResult, page, err := s.browserMgr.PlayScript(ctx, scriptToRun, "")
+	if err != nil {
+		return nil, err
+	}
+	if err := s.browserMgr.CloseActivePage(ctx, page); err != nil {
+		logger.Warn(ctx, "Failed to close page: %v", err)
+	}
+
+	logger.Info(ctx, "[MCP Script Tool] ExtractedData length: %d", len(playResult.ExtractedData))
+	if len(playResult.ExtractedData) > 0 {
+		logger.Info(ctx, "[MCP Script Tool] ExtractedData keys: %v", getKeysFromMap(playResult.ExtractedData))
+	}
+
+	resultData := map[string]interface{}{
+		"success": playResult.Success,
+		"message": playResult.Message,
+		"data": map[string]interface{}{
+			"extracted_data": playResult.ExtractedData,
+			"script_id":      scriptToRun.ID,
+			"script_name":    scriptToRun.Name,
+		},
+	}
+	return resultData, nil
+}
+
+func (s *MCPServer) executePreparedScriptByApp(ctx context.Context, scriptToRun *models.Script) (map[string]interface{}, error) {
+	if s.appTools == nil {
+		return nil, fmt.Errorf("app tools not initialized")
+	}
+
+	toolResultRaw, err := s.appTools.ExecuteTool(ctx, "browser_script_run", map[string]interface{}{
+		"scriptId":   scriptToRun.ID,
+		"scriptName": scriptToRun.Name,
+		"startUrl":   scriptToRun.URL,
+		"actions":    scriptToRun.Actions,
+		"variables":  scriptToRun.Variables,
+		"options": map[string]interface{}{
+			"closeOnFinish": false,
+			"stopOnError":   false,
+			"maxStepRetry":  3,
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	resultMap, ok := toolResultRaw.(map[string]interface{})
+	if !ok {
+		bytes, marshalErr := json.Marshal(toolResultRaw)
+		if marshalErr != nil {
+			return nil, fmt.Errorf("invalid browser_script_run result: %w", marshalErr)
+		}
+		if unmarshalErr := json.Unmarshal(bytes, &resultMap); unmarshalErr != nil {
+			return nil, fmt.Errorf("invalid browser_script_run result: %w", unmarshalErr)
+		}
+	}
+
+	success, _ := resultMap["success"].(bool)
+	if !success {
+		errMessage := "script execution failed"
+		if errObj, ok := resultMap["error"].(map[string]interface{}); ok {
+			if msg, ok := errObj["message"].(string); ok && msg != "" {
+				errMessage = msg
+			}
+		}
+		if msg, ok := resultMap["extracted_content"].(string); ok && msg != "" {
+			errMessage = msg
+		}
+		return nil, fmt.Errorf("%s", errMessage)
+	}
+
+	metadata, _ := resultMap["metadata"].(map[string]interface{})
+	message := "Script replay completed"
+	if msg, ok := metadata["message"].(string); ok && msg != "" {
+		message = msg
+	} else if msg, ok := resultMap["extracted_content"].(string); ok && msg != "" {
+		message = msg
+	}
+
+	data := map[string]interface{}{
+		"extracted_data": map[string]interface{}{},
+		"script_id":      scriptToRun.ID,
+		"script_name":    scriptToRun.Name,
+	}
+	if metadata != nil {
+		if extractedData, ok := metadata["extracted_data"]; ok {
+			data["extracted_data"] = extractedData
+		}
+		if stats, ok := metadata["stats"]; ok {
+			data["stats"] = stats
+		}
+		if scriptID, ok := metadata["script_id"]; ok {
+			data["script_id"] = scriptID
+		}
+		if scriptName, ok := metadata["script_name"]; ok {
+			data["script_name"] = scriptName
+		}
+	}
+
+	if extractedData, ok := data["extracted_data"].(map[string]interface{}); ok {
+		logger.Info(ctx, "[MCP Script Tool] App __action_logs keys: %v", getKeysFromMap(extractedData))
+	}
+
+	return map[string]interface{}{
+		"success": true,
+		"message": message,
+		"data":    data,
+	}, nil
 }
 
 // RegisterScript 注册脚本为 MCP 命令
@@ -378,9 +479,10 @@ func (s *MCPServer) GetStatus() map[string]interface{} {
 	}
 
 	return map[string]interface{}{
-		"running":       true,
-		"commands":      commands,
-		"command_count": len(s.scripts),
+		"running":         true,
+		"commands":        commands,
+		"command_count":   len(s.scripts),
+		"script_run_mode": s.scriptRunMode,
 	}
 }
 
@@ -407,73 +509,11 @@ func (s *MCPServer) CallTool(ctx context.Context, name string, arguments map[str
 
 	// 创建脚本副本并替换占位符
 	scriptToRun := script.Copy()
-	params := make(map[string]string)
-	for key, value := range scriptToRun.Variables {
-		params[key] = value
-	}
-
-	for key, value := range arguments {
-		params[key] = fmt.Sprintf("%v", value)
-	}
-
-	for key := range scriptToRun.Variables {
-		if _, ok := params[key]; ok {
-			scriptToRun.Variables[key] = params[key]
-		}
-	}
-
-	// 替换占位符
-	if urlParam, ok := params["url"]; ok && urlParam != "" {
-		scriptToRun.URL = urlParam
-	} else {
-		scriptToRun.URL = s.replacePlaceholders(scriptToRun.URL, params)
-	}
-
-	for i := range scriptToRun.Actions {
-		scriptToRun.Actions[i].Selector = s.replacePlaceholders(scriptToRun.Actions[i].Selector, params)
-		scriptToRun.Actions[i].XPath = s.replacePlaceholders(scriptToRun.Actions[i].XPath, params)
-		scriptToRun.Actions[i].Value = s.replacePlaceholders(scriptToRun.Actions[i].Value, params)
-		scriptToRun.Actions[i].URL = s.replacePlaceholders(scriptToRun.Actions[i].URL, params)
-		scriptToRun.Actions[i].JSCode = s.replacePlaceholders(scriptToRun.Actions[i].JSCode, params)
-
-		for j := range scriptToRun.Actions[i].FilePaths {
-			scriptToRun.Actions[i].FilePaths[j] = s.replacePlaceholders(scriptToRun.Actions[i].FilePaths[j], params)
-		}
-	}
-
-	// 执行脚本（使用当前实例，传空字符串）
-	playResult, page, err := s.browserMgr.PlayScript(ctx, scriptToRun, "")
+	s.applyArguments(scriptToRun, arguments)
+	result, err := s.executePreparedScript(ctx, scriptToRun)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute script: %w", err)
 	}
-
-	// 关闭页面
-	if err := s.browserMgr.CloseActivePage(ctx, page); err != nil {
-		logger.Warn(ctx, "Failed to close page: %v", err)
-	}
-
-	// 调试日志：检查 ExtractedData
-	logger.Info(ctx, "[MCP CallTool] ExtractedData length: %d", len(playResult.ExtractedData))
-	if len(playResult.ExtractedData) > 0 {
-		logger.Info(ctx, "[MCP CallTool] ExtractedData keys: %v", getKeysFromMap(playResult.ExtractedData))
-	}
-
-	// 构建返回结果，将 extracted_data 放在 data 字段中以便 Agent 处理
-	result := map[string]interface{}{
-		"success": playResult.Success,
-		"message": playResult.Message,
-	}
-
-	// 如果有抓取的数据，将其放在 data 字段中
-	if len(playResult.ExtractedData) > 0 {
-		result["data"] = map[string]interface{}{
-			"extracted_data": playResult.ExtractedData,
-		}
-		logger.Info(ctx, "[MCP CallTool] Added extracted_data to result in data field")
-	} else {
-		logger.Info(ctx, "[MCP CallTool] No extracted data to return")
-	}
-
 	return result, nil
 }
 

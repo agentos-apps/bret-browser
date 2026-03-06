@@ -113,7 +113,7 @@ func main() {
 	log.Println("✓ Browser manager initialized successfully")
 
 	// 初始化 MCP 服务器 (使用 mcp-go 库)
-	mcpServer := mcp.NewMCPServer(db, browserManager)
+	mcpServer := mcp.NewMCPServer(db, browserManager, cfg.Browser.ScriptRunMode)
 	err = mcpServer.Start()
 	if err != nil {
 		log.Printf("Warning: Failed to start MCP server: %v", err)

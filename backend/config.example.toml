@@ -24,6 +24,7 @@ electron_retry = 1
 locator_retry_max = 2
 locator_snapshot_retry = 1
 locator_enable_xpath_fallback = true
+script_run_mode = "app"  # 脚本回放模式: app(默认) | backend(回滚)
 
 # 资源目录配置
 assets_dir = "./assets"

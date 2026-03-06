@@ -8,6 +8,10 @@
 > 2. 前端录制链路不再调用 `/api/v1/browser/status`、`/api/v1/browser/start`、`/api/v1/browser/record/*`。
 > 3. 后端仅在保存时参与：`POST /api/v1/scripts`。
 > 4. `/api/v1/browser/record/*` 路由与 handler 已删除。
+>
+> 后续演进方案（脚本执行本地化）：
+> - 参考 [`docs/refactor-script-run-local-electron.md`](./refactor-script-run-local-electron.md)
+> - 目标是将 Agent 脚本执行责任下沉到 App（`browser_script_run`），并在 `bret://tools` 增加脚本回放验证能力。
 
 ## 1. 范围与结论
 
