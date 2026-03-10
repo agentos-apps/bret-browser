@@ -90,9 +90,9 @@ export class ScriptRunner {
 
     const scriptId = this.asString(args?.scriptId)
     const scriptName = this.asString(args?.scriptName)
-    const startUrl = this.asString(args?.startUrl)
     const options = this.normalizeOptions(args?.options)
     const variables = this.normalizeVariables(args?.variables)
+    const startUrl = this.resolveTemplate(this.asString(args?.startUrl), variables)
     const startedAt = Date.now()
     const runId = `${startedAt}-${Math.floor(Math.random() * 100000)}`
     const overlayState: ScriptRunOverlaySnapshot | null = options.showOverlayPanel
@@ -172,7 +172,8 @@ export class ScriptRunner {
 
     for (let index = 0; index < actions.length; index += 1) {
       const action = actions[index]
-      const actionType = this.readActionType(action)
+      const resolvedAction = this.resolveActionVariables(action, variables)
+      const actionType = this.readActionType(resolvedAction)
       const isLastStep = index >= actions.length - 1
       const stepOverlay = overlayState?.steps[index]
       if (overlayState && stepOverlay) {
@@ -197,7 +198,7 @@ export class ScriptRunner {
         page_revision: 0,
       }
 
-      const condition = this.readObject(action, 'condition')
+      const condition = this.readObject(resolvedAction, 'condition')
       if (this.conditionEnabled(condition) && !this.evaluateCondition(condition, variables)) {
         logItem.success = true
         logItem.skipped = true
@@ -219,7 +220,7 @@ export class ScriptRunner {
         continue
       }
 
-      const stepResult = await this.executeAction(action, options.maxStepRetry, variables, tabOrder, options)
+      const stepResult = await this.executeAction(resolvedAction, options.maxStepRetry, variables, tabOrder, options)
       logItem.success = stepResult.success
       logItem.retry_count = stepResult.retryCount
       logItem.match_strategy = stepResult.matchStrategy
@@ -276,7 +277,7 @@ export class ScriptRunner {
       }
 
       if (stepResult.extractedValue !== undefined) {
-        const variableName = this.asString(this.readValue(action, 'variable_name', 'variableName')) || `${actionType}_${index + 1}`
+        const variableName = this.asString(this.readValue(resolvedAction, 'variable_name', 'variableName')) || `${actionType}_${index + 1}`
         extractedData[variableName] = stepResult.extractedValue
         variables[variableName] = this.stringifyValue(stepResult.extractedValue)
       }
@@ -1444,7 +1445,62 @@ export class ScriptRunner {
     for (const [key, value] of Object.entries(input)) {
       result[key] = String(value)
     }
-    return result
+    const expanded = { ...result }
+    for (let i = 0; i < 5; i += 1) {
+      let changed = false
+      for (const key of Object.keys(expanded)) {
+        const next = this.resolveTemplate(expanded[key], expanded)
+        if (next !== expanded[key]) {
+          expanded[key] = next
+          changed = true
+        }
+      }
+      if (!changed) break
+    }
+    return expanded
+  }
+
+  private resolveActionVariables(action: BrowserScriptRunAction, variables: Record<string, string>): BrowserScriptRunAction {
+    return this.resolveTemplateValue(action, variables) as BrowserScriptRunAction
+  }
+
+  private resolveTemplateValue(value: unknown, variables: Record<string, string>): unknown {
+    if (typeof value === 'string') {
+      return this.resolveTemplate(value, variables)
+    }
+    if (Array.isArray(value)) {
+      return value.map((item) => this.resolveTemplateValue(item, variables))
+    }
+    if (value && typeof value === 'object') {
+      const next: Record<string, unknown> = {}
+      for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+        next[key] = this.resolveTemplateValue(item, variables)
+      }
+      return next
+    }
+    return value
+  }
+
+  private resolveTemplate(input: string, variables: Record<string, string>): string {
+    if (!input) return ''
+    let output = input
+    const resolveKey = (rawKey: string): string | null => {
+      const key = rawKey.trim()
+      if (!key) return null
+      if (Object.prototype.hasOwnProperty.call(variables, key)) {
+        return variables[key]
+      }
+      return null
+    }
+    output = output.replace(/\$\{([^{}]+)\}/g, (_match, rawKey: string) => {
+      const resolved = resolveKey(rawKey)
+      return resolved === null ? _match : resolved
+    })
+    output = output.replace(/\{\{([^{}]+)\}\}/g, (_match, rawKey: string) => {
+      const resolved = resolveKey(rawKey)
+      return resolved === null ? _match : resolved
+    })
+    return output
   }
 
   private parseElementRef(action: BrowserScriptRunAction): number {
