@@ -92,8 +92,8 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   const FLOAT_PANEL_HEIGHT = 180;
   const CONTROL_PANEL_WIDTH = 340;
   const CONTROL_PANEL_HEIGHT = 760;
-  const PANEL_RIGHT_GAP = 8;
-  const PANEL_TOP_GAP = 8;
+  const PANEL_RIGHT_GAP = 16;
+  const PANEL_TOP_GAP = 78;
 
   const [scriptRecordLoading, setScriptRecordLoading] = useState(false);
   const [stoppingRecording, setStoppingRecording] = useState(false);
