@@ -45,7 +45,7 @@
       }
 
       .page {
-        max-width: 1200px;
+        max-width: 1900px;
         margin: 0 auto;
         padding: 40px 24px;
       }
@@ -182,16 +182,20 @@
       }
 
       .layout {
-        display: grid;
-        grid-template-columns: 1fr 1.15fr;
+        display: flex;
         gap: 16px;
       }
 
       .panel {
+        flex: 1;
         border: 1px solid var(--color-border);
         border-radius: var(--radius-md);
         overflow: hidden;
         background: var(--color-bg);
+      }
+      .panel:first-child {
+        width: 500px;
+        flex: none;
       }
 
       .panel-head {
