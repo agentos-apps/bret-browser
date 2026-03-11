@@ -48,11 +48,13 @@ export function registerOverlayHandlers(context: ManagerContext) {
   // 显示用户菜单
   ipcMain.on('shell:overlay:usermenu:show', (_event, payload) => {
     context.shellViewManager?.sendToOverlay('overlay:usermenu:show', payload)
+    context.shellViewManager?.sendToTop('overlay:usermenu:show', payload)
   })
 
   // 隐藏用户菜单
   ipcMain.on('shell:overlay:usermenu:hide', () => {
     context.shellViewManager?.sendToOverlay('overlay:usermenu:hide')
+    context.shellViewManager?.sendToTop('overlay:usermenu:hide')
   })
 
   // 停止脚本回放

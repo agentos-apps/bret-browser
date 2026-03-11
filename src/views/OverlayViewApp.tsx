@@ -1,9 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { OmniboxOverlayPayload, UserMenuPayload } from '@/components/Browser/omniboxTypes';
-import { OmniboxOverlay } from '@/components/Browser/OmniboxOverlay';
+import { OmniboxOverlay, resolveOmniboxOverlayBounds } from '@/components/Browser/OmniboxOverlay';
 import { ScriptRecordingOverlay } from '@/components/Browser/ScriptRecordingOverlay';
-import { ScriptRunOverlayPanel, type ScriptRunOverlaySnapshot } from '@/components/Browser/ScriptRunOverlayPanel';
-import { UserMenuOverlay } from '@/components/Browser/UserMenuOverlay';
+import {
+  getDefaultScriptRunPosition,
+  resolveScriptRunOverlayBounds,
+  ScriptRunOverlayPanel,
+  type ScriptRunOverlaySnapshot,
+} from '@/components/Browser/ScriptRunOverlayPanel';
+import { resolveUserMenuBounds, UserMenuOverlay } from '@/components/Browser/UserMenuOverlay';
 
 export const OverlayViewApp: React.FC = () => {
   const SCRIPT_RUN_PANEL_SHOW_DELAY_MS = 350;
@@ -14,6 +19,7 @@ export const OverlayViewApp: React.FC = () => {
   const [scriptPanelBounds, setScriptPanelBounds] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [scriptEntryRequestNonce, setScriptEntryRequestNonce] = useState(0);
   const [scriptRunOverlay, setScriptRunOverlay] = useState<ScriptRunOverlaySnapshot | null>(null);
+  const [scriptRunPosition, setScriptRunPosition] = useState<{ x: number; y: number } | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const showDelayTimerRef = useRef<number | null>(null);
   const pendingScriptRunRef = useRef<ScriptRunOverlaySnapshot | null>(null);
@@ -248,11 +254,31 @@ export const OverlayViewApp: React.FC = () => {
   }, [activeGroup, handleRequestClose, omnibox]);
 
   const activeIndex = hoverIndex ?? omnibox?.selectedIndex ?? -1;
+  const omniboxBounds = useMemo(
+    () => (omnibox ? resolveOmniboxOverlayBounds(omnibox, windowMetrics) : null),
+    [omnibox, windowMetrics],
+  );
+  const userMenuBounds = useMemo(
+    () => (userMenu ? resolveUserMenuBounds(userMenu, windowMetrics) : null),
+    [userMenu, windowMetrics],
+  );
+  const scriptRunBounds = useMemo(() => {
+    if (!scriptRunOverlay?.visible || !scriptRunPosition) return null;
+    return resolveScriptRunOverlayBounds(scriptRunPosition, windowMetrics);
+  }, [scriptRunOverlay, scriptRunPosition, windowMetrics]);
 
   useEffect(() => {
     if (!scriptRunVisible) return;
     void closeSidebarForScriptRun();
   }, [closeSidebarForScriptRun, scriptRunVisible]);
+
+  useEffect(() => {
+    if (!scriptRunOverlay?.visible) {
+      setScriptRunPosition(null);
+      return;
+    }
+    setScriptRunPosition((prev) => prev ?? getDefaultScriptRunPosition(windowMetrics));
+  }, [scriptRunOverlay?.runId, scriptRunOverlay?.visible, windowMetrics]);
 
   useEffect(() => {
     scriptGroupActiveRef.current = scriptGroupVisible;
@@ -292,40 +318,55 @@ export const OverlayViewApp: React.FC = () => {
       return;
     }
 
-    const width = Math.max(Math.round(windowMetrics.width || 0), Math.round(window.innerWidth || 0), 1);
-    const height = Math.max(Math.round(windowMetrics.height || 0), Math.round(window.innerHeight || 0), 1);
-    window.browserAPI?.setOverlayBounds({ x: 0, y: 0, width, height });
-    window.browserAPI?.setOverlayInteractive(true);
-  }, [activeGroup, isOverlayActive, scriptPanelBounds, scriptRunVisible, windowMetrics.height, windowMetrics.width]);
+    if (activeGroup === 'script' && scriptRunVisible && scriptRunBounds) {
+      window.browserAPI?.setOverlayBounds(scriptRunBounds);
+      window.browserAPI?.setOverlayInteractive(true);
+      return;
+    }
+
+    if (activeGroup === 'usermenu' && userMenuBounds) {
+      window.browserAPI?.setOverlayBounds(userMenuBounds);
+      window.browserAPI?.setOverlayInteractive(true);
+      return;
+    }
+
+    if (activeGroup === 'omnibox' && omniboxBounds) {
+      window.browserAPI?.setOverlayBounds(omniboxBounds);
+      window.browserAPI?.setOverlayInteractive(true);
+      return;
+    }
+
+    window.browserAPI?.setOverlayBounds(null);
+    window.browserAPI?.setOverlayInteractive(false);
+  }, [
+    activeGroup,
+    isOverlayActive,
+    omniboxBounds,
+    scriptPanelBounds,
+    scriptRunBounds,
+    scriptRunVisible,
+    userMenuBounds,
+  ]);
 
   return (
-    <div className={`relative w-screen h-screen bg-transparent ${overlayRootPointerClass}`}>
+    <div className={`relative w-full h-full bg-transparent ${overlayRootPointerClass}`}>
       {activeGroup === 'omnibox' && omnibox && (
         <OmniboxOverlay
           payload={omnibox}
           activeIndex={activeIndex}
           onHoverIndexChange={setHoverIndex}
           onSelectSuggestion={handleSelectSuggestion}
+          contained
         />
       )}
 
       {activeGroup === 'usermenu' && userMenu && (
-        <>
-          <button
-            type="button"
-            className="absolute inset-0 z-40 w-full h-full bg-transparent pointer-events-auto"
-            onMouseDown={(event) => {
-              event.preventDefault();
-              handleCloseUserMenu();
-            }}
-            aria-label="关闭用户菜单"
-          />
-          <UserMenuOverlay
-            payload={userMenu}
-            onClose={handleCloseUserMenu}
-            onScriptRecordEntry={handleOpenScriptRecordingEntry}
-          />
-        </>
+        <UserMenuOverlay
+          payload={userMenu}
+          onClose={handleCloseUserMenu}
+          onScriptRecordEntry={handleOpenScriptRecordingEntry}
+          contained
+        />
       )}
 
       <ScriptRecordingOverlay
@@ -341,7 +382,10 @@ export const OverlayViewApp: React.FC = () => {
         <ScriptRunOverlayPanel
           state={scriptRunOverlay}
           viewport={windowMetrics}
+          position={scriptRunPosition ?? getDefaultScriptRunPosition(windowMetrics)}
+          onPositionChange={setScriptRunPosition}
           onClose={() => void handleStopScriptRun(scriptRunOverlay.runId)}
+          contained
         />
       )}
     </div>

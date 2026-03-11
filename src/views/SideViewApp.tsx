@@ -57,7 +57,7 @@ export const SideViewApp: React.FC = () => {
   }, []);
 
   return (
-    <div className="w-screen h-screen bg-transparent">
+    <div className="w-screen h-screen bg-transparent bret-app-shell">
       <Sidebar
         width={sidebarWidth}
         isOpen={isSidebarOpen}

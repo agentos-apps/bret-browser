@@ -294,6 +294,53 @@
       .shortcuts > a:nth-child(3) { animation-delay: 0.2s; }
       .shortcuts > a:nth-child(4) { animation-delay: 0.25s; }
       .shortcuts > a:nth-child(5) { animation-delay: 0.3s; }
+
+      :root {
+        --bg: #f3f5f8;
+        --surface: #ffffff;
+        --surface-alt: #f7f9fc;
+        --surface-soft: #eef3fa;
+        --text: #172033;
+        --text-soft: #51607a;
+        --text-faint: #7f8aa3;
+        --line: #d7ddea;
+        --primary: #1f6feb;
+        --shadow: 0 14px 40px rgba(16, 24, 40, 0.08);
+      }
+
+      html, body {
+        background:
+          radial-gradient(circle at top right, rgba(31, 111, 235, 0.12), transparent 22%),
+          linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+        color: var(--text);
+      }
+
+      .container {
+        max-width: 980px;
+        padding: 28px 28px 20px;
+        border-radius: 30px;
+        border: 1px solid rgba(255, 255, 255, 0.76);
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(247, 250, 255, 0.96));
+        box-shadow: var(--shadow);
+        margin-top: -60px;
+      }
+
+      .search-wrapper,
+      .shortcut-icon-wrapper {
+        border-color: var(--line);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.86);
+      }
+
+      .search-wrapper:hover,
+      .search-wrapper:focus-within {
+        background: white;
+      }
+
+      .shortcut-item:hover {
+        background: rgba(238, 243, 250, 0.72);
+        border-radius: 18px;
+      }
     </style>
   </head>
   <body>

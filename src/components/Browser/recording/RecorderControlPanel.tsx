@@ -164,7 +164,7 @@ export const RecorderControlPanel: React.FC<RecorderControlPanelProps> = ({
   return (
     <div
       ref={panelRef}
-      className="absolute z-[2147483647] w-[340px] rounded-xl border border-gray-200 bg-white shadow-[0_10px_25px_-5px_rgba(0,0,0,0.1),0_8px_10px_-6px_rgba(0,0,0,0.05)] overflow-hidden pointer-events-auto"
+      className="absolute z-[2147483647] w-[340px] rounded-xl border border-gray-200 bg-white overflow-hidden pointer-events-auto"
       style={{ left: position.x, top: position.y }}
     >
       <div

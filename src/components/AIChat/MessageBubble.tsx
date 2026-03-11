@@ -112,7 +112,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, eventBus 
     <div className={`lk-message lk-message-${message.role}`} data-message-id={message.id}>
       {/* 头像 */}
       <div className={`lk-avatar lk-avatar-default lk-avatar-${message.role}`}>
-        {isUser ? null : <img src={logoImg} alt="助手" className="lk-avatar-img" />}
+        {isUser ? <span className="lk-avatar-label">U</span> : <img src={logoImg} alt="助手" className="lk-avatar-img" />}
       </div>
 
       {/* 消息内容 */}

@@ -37,8 +37,8 @@
         min-height: 100vh;
         padding: 48px 24px;
         font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-        color: var(--color-)primary);
-        background: var(--color-)secondary);
+        color: var(--color-text);
+        background: var(--color-textSecondary);
         display: flex;
         justify-content: center;
         align-items: center;
@@ -69,7 +69,7 @@
         margin: 16px 0 0;
         font-size: 15px;
         line-height: 1.6;
-        color: var(--color-)secondary);
+        color: var(--color-textSecondary);
       }
       .status {
         margin-top: 24px;
@@ -85,9 +85,9 @@
         margin-top: 24px;
         text-align: left;
         padding: 16px;
-        background: var(--color-)secondary);
+        background: var(--color-textSecondary);
         border-radius: var(--radius-sm);
-        color: var(--color-)secondary);
+        color: var(--color-textSecondary);
         font-size: 13px;
         line-height: 1.6;
         border: 1px solid var(--color-border);
@@ -104,7 +104,7 @@
         border: 1px solid var(--color-border);
         border-radius: var(--radius-sm);
         background: var(--color-bg);
-        color: var(--color-)primary);
+        color: var(--color-text);
         padding: 10px 20px;
         font-size: 14px;
         font-weight: 500;
@@ -112,7 +112,7 @@
         cursor: pointer;
       }
       .btn:hover {
-        background: var(--color-)secondary);
+        background: var(--color-textSecondary);
         border-color: #bdc1c6;
       }
       .btn.primary {
@@ -123,6 +123,66 @@
       .btn.primary:hover {
         background: #1765cc;
         border-color: #1765cc;
+      }
+
+      :root {
+        --bg: #f3f5f8;
+        --surface: #ffffff;
+        --surface-alt: #f7f9fc;
+        --text: #172033;
+        --text-soft: #51607a;
+        --line: #d7ddea;
+        --primary: #1f6feb;
+        --primary-hover: #185bd0;
+        --primary-soft: #e8f0fe;
+        --danger-soft: #fdecea;
+        --shadow: 0 14px 40px rgba(16, 24, 40, 0.08);
+      }
+
+      body {
+        color: var(--text);
+        background:
+          radial-gradient(circle at top right, rgba(31, 111, 235, 0.12), transparent 22%),
+          linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+      }
+
+      .card {
+        border-radius: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.76);
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(247, 250, 255, 0.98));
+        box-shadow: var(--shadow);
+      }
+
+      p,
+      .details {
+        color: var(--text-soft);
+      }
+
+      .status {
+        background: var(--danger-soft);
+      }
+
+      .details {
+        background: var(--surface-alt);
+        border-color: var(--line);
+      }
+
+      .btn {
+        border-color: var(--line);
+      }
+
+      .btn:hover {
+        background: var(--surface-alt);
+      }
+
+      .btn.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+      }
+
+      .btn.primary:hover {
+        background: var(--primary-hover);
+        border-color: var(--primary-hover);
       }
     </style>
   </head>

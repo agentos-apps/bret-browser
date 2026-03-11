@@ -402,6 +402,13 @@
   object-fit: contain;
 }
 
+.lk-avatar-label {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-primary);
+}
+
 .lk-avatar.lk-avatar-default.lk-avatar-user {
   background: var(--color-surfaceHover);
   color: var(--color-textSecondary);
@@ -1576,4 +1583,241 @@
 
 .lk-input-row .lk-input {
   flex: 1;
+}
+
+/* === Bret unified overrides === */
+.lk-chatkit-root {
+  background:
+    radial-gradient(circle at top right, rgba(31, 111, 235, 0.08), transparent 24%),
+    linear-gradient(180deg, rgba(248, 250, 252, 0.96) 0%, rgba(238, 242, 247, 0.92) 100%);
+}
+
+.lk-header {
+  height: 72px;
+  padding: 0 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.76);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(247, 250, 255, 0.92));
+  backdrop-filter: blur(16px);
+}
+
+.lk-header-left {
+  gap: 14px;
+}
+
+.lk-header-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+
+.lk-header-subtitle {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.lk-header-btn {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.74);
+  color: var(--text-soft);
+}
+
+.lk-header-btn:hover {
+  background: var(--surface-alt);
+}
+
+.lk-header-btn.is-active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: #bfd1ff;
+}
+
+.lk-chat-area {
+  padding: 22px 0 14px;
+  background: transparent;
+}
+
+.lk-messages {
+  max-width: 840px;
+  gap: 26px;
+  padding: 0 18px;
+}
+
+.lk-session-panel,
+.lk-attach-dropdown,
+.lk-tooltest-pane,
+.lk-script-pane {
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.97), rgba(247, 250, 255, 0.98));
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(18px);
+}
+
+.lk-session-panel {
+  top: 12px;
+  right: 14px;
+  width: 312px;
+  border-radius: 22px;
+}
+
+.lk-session-header,
+.lk-tooltest-header,
+.lk-script-header {
+  background: rgba(239, 243, 250, 0.9);
+  border-bottom-color: var(--line);
+}
+
+.lk-session-btn,
+.lk-tooltest-btn,
+.lk-script-btn,
+.lk-script-mini-btn {
+  border-color: var(--line);
+  border-radius: 10px;
+}
+
+.lk-session-item {
+  border-radius: 12px;
+}
+
+.lk-session-item:hover {
+  background: rgba(238, 243, 250, 0.9);
+}
+
+.lk-session-item.is-active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.lk-session-item.is-active .lk-session-item-meta {
+  color: rgba(31, 111, 235, 0.68);
+}
+
+.lk-message {
+  gap: 14px;
+}
+
+.lk-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+}
+
+.lk-avatar.lk-avatar-default.lk-avatar-assistant {
+  border-color: rgba(255, 255, 255, 0.76);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(232, 240, 254, 0.8));
+  box-shadow: var(--shadow-sm);
+}
+
+.lk-avatar.lk-avatar-default.lk-avatar-user {
+  border-color: #bfd1ff;
+  background: linear-gradient(135deg, var(--primary-soft), #dce8ff);
+}
+
+.lk-message-bubble-user {
+  background: linear-gradient(135deg, rgba(31, 111, 235, 0.12), rgba(31, 111, 235, 0.06));
+  border: 1px solid #bfd1ff;
+  padding: 12px 16px;
+  border-radius: 20px;
+  border-top-right-radius: 8px;
+}
+
+.lk-message-bubble-assistant {
+  background: transparent;
+}
+
+.lk-message-text pre,
+.lk-code-block-wrapper,
+.lk-tool-result,
+.lk-tooltest-output {
+  border-radius: 14px;
+}
+
+.lk-loading-indicator {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid #bfd1ff;
+  border-radius: 16px;
+}
+
+.lk-message-action-btn:hover {
+  background-color: rgba(238, 243, 250, 0.9);
+}
+
+.lk-input-area {
+  max-width: 100%;
+  padding: 14px 16px 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.7) 24%, rgba(255, 255, 255, 0.92) 100%);
+}
+
+.lk-input-wrapper {
+  padding: 12px 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(247, 250, 255, 0.98));
+  box-shadow: var(--shadow-sm);
+}
+
+.lk-input-wrapper:focus-within {
+  border-color: #bfd1ff;
+  box-shadow: var(--shadow-md);
+}
+
+.lk-input {
+  font-size: 14px;
+}
+
+.lk-send-button,
+.lk-stop-button {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+}
+
+.lk-send-button {
+  background-color: rgba(215, 221, 234, 0.9);
+}
+
+.lk-send-button.lk-send-button-active,
+.lk-stop-button {
+  background: linear-gradient(135deg, var(--primary), var(--primary-hover));
+  box-shadow: 0 10px 20px rgba(31, 111, 235, 0.18);
+}
+
+.lk-tab-chip {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: var(--line);
+  border-radius: 999px;
+}
+
+.lk-tab-chip:hover {
+  background: var(--surface-soft);
+}
+
+.lk-attach-button {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(238, 243, 250, 0.92);
+}
+
+.lk-attach-button:hover:not(:disabled) {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: #bfd1ff;
+}
+
+.lk-run-status {
+  margin: 0 16px;
+  padding: 10px 14px;
+  background: var(--primary-soft);
+  border: 1px solid #bfd1ff;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--primary);
+  font-weight: 600;
 }

@@ -13,7 +13,7 @@ export class ViewLayoutManager {
   private metrics: LayoutMetrics = {
     width: 800,
     height: 600,
-    headerHeight: 80, // Default approximation
+    headerHeight: 105,
     sidebarWidth: 620,
     sidebarOpen: true
   }

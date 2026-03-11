@@ -4,7 +4,7 @@ import { useTabs } from '../hooks/useTabs';
 
 export const TopViewApp: React.FC = () => {
   const { tabs, activeTabId } = useTabs();
-  const [headerHeight, setHeaderHeight] = useState(78);
+  const [headerHeight, setHeaderHeight] = useState(104);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export const TopViewApp: React.FC = () => {
   }, [updateLayout]);
 
   return (
-    <div className="w-screen h-screen bg-transparent">
+    <div className="w-screen h-screen bg-transparent bret-app-shell">
       <Header
         tabs={tabs}
         activeTabId={activeTabId}
@@ -53,4 +53,3 @@ export const TopViewApp: React.FC = () => {
     </div>
   );
 };
-

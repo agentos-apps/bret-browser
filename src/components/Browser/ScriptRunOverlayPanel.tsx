@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 
 export type ScriptRunOverlayStepStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped';
 
@@ -35,7 +35,10 @@ export type ScriptRunOverlaySnapshot = {
 type ScriptRunOverlayPanelProps = {
   state: ScriptRunOverlaySnapshot;
   viewport: { width: number; height: number };
+  position: { x: number; y: number };
+  onPositionChange: (position: { x: number; y: number }) => void;
   onClose: () => void;
+  contained?: boolean;
 };
 
 function formatTime(timestamp?: number): string {
@@ -108,27 +111,56 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({ state, viewport, onClose }) => {
-  const panelWidth = useMemo(() => {
-    const vw = Math.max(Math.round(viewport.width || 0), Math.round(window.innerWidth || 0), 1);
-    return Math.min(460, Math.max(320, vw - 24));
-  }, [viewport.width]);
+export function getScriptRunPanelWidth(viewportWidth: number): number {
+  const vw = Math.max(Math.round(viewportWidth || 0), Math.round(window.innerWidth || 0), 1);
+  return Math.min(440, Math.max(360, Math.round(vw * 0.28)));
+}
 
-  const panelMaxHeight = useMemo(() => {
-    const vh = Math.max(Math.round(viewport.height || 0), Math.round(window.innerHeight || 0), 1);
-    return Math.min(760, Math.max(360, vh - 24));
-  }, [viewport.height]);
+export function getScriptRunPanelMaxHeight(viewportHeight: number): number {
+  const vh = Math.max(Math.round(viewportHeight || 0), Math.round(window.innerHeight || 0), 1);
+  return Math.min(760, Math.max(420, vh - 120));
+}
 
-  const calcDefaultPosition = () => {
-    const vw = Math.max(Math.round(viewport.width || 0), Math.round(window.innerWidth || 0), 1);
-    const rightGap = 12;
-    return {
-      x: Math.max(vw - panelWidth - rightGap, 0),
-      y: 12,
-    };
+export function getDefaultScriptRunPosition(viewport: { width: number; height: number }) {
+  const panelWidth = getScriptRunPanelWidth(viewport.width);
+  const rightGap = 12;
+  const topGap = 105;
+  const vw = Math.max(Math.round(viewport.width || 0), Math.round(window.innerWidth || 0), 1);
+
+  return {
+    x: Math.max(vw - panelWidth - rightGap, 0),
+    y: topGap,
   };
+}
 
-  const [position, setPosition] = useState(calcDefaultPosition);
+export function resolveScriptRunOverlayBounds(
+  position: { x: number; y: number },
+  viewport: { width: number; height: number },
+) {
+  const panelWidth = getScriptRunPanelWidth(viewport.width);
+  const panelHeight = getScriptRunPanelMaxHeight(viewport.height);
+  const vw = Math.max(Math.round(viewport.width || 0), Math.round(window.innerWidth || 0), 1);
+  const vh = Math.max(Math.round(viewport.height || 0), Math.round(window.innerHeight || 0), 1);
+
+  return {
+    x: clamp(position.x, 0, Math.max(vw - panelWidth, 0)),
+    y: clamp(position.y, 0, Math.max(vh - panelHeight, 0)),
+    width: panelWidth,
+    height: panelHeight,
+  };
+}
+
+export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({
+  state,
+  viewport,
+  position,
+  onPositionChange,
+  onClose,
+  contained = false,
+}) => {
+  const panelWidth = useMemo(() => getScriptRunPanelWidth(viewport.width), [viewport.width]);
+
+  const panelMaxHeight = useMemo(() => getScriptRunPanelMaxHeight(viewport.height), [viewport.height]);
   const dragRef = useRef<{
     dragging: boolean;
     startMouseX: number;
@@ -144,17 +176,17 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({ st
   });
 
   useEffect(() => {
-    setPosition(calcDefaultPosition());
-  }, [state.runId, panelWidth, viewport.width, viewport.height]);
+    onPositionChange(getDefaultScriptRunPosition(viewport));
+  }, [onPositionChange, state.runId, viewport.height, viewport.width]);
 
   useEffect(() => {
     const vw = Math.max(Math.round(viewport.width || 0), Math.round(window.innerWidth || 0), 1);
     const vh = Math.max(Math.round(viewport.height || 0), Math.round(window.innerHeight || 0), 1);
-    setPosition((prev) => ({
-      x: clamp(prev.x, 0, Math.max(vw - panelWidth, 0)),
-      y: clamp(prev.y, 0, Math.max(vh - panelMaxHeight, 0)),
-    }));
-  }, [panelMaxHeight, panelWidth, viewport.height, viewport.width]);
+    onPositionChange({
+      x: clamp(position.x, 0, Math.max(vw - panelWidth, 0)),
+      y: clamp(position.y, 0, Math.max(vh - panelMaxHeight, 0)),
+    });
+  }, [onPositionChange, panelMaxHeight, panelWidth, position.x, position.y, viewport.height, viewport.width]);
 
   useEffect(() => {
     const handleMouseMove = (event: MouseEvent) => {
@@ -164,7 +196,7 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({ st
       const vh = Math.max(Math.round(viewport.height || 0), Math.round(window.innerHeight || 0), 1);
       const nextX = drag.startX + (event.clientX - drag.startMouseX);
       const nextY = drag.startY + (event.clientY - drag.startMouseY);
-      setPosition({
+      onPositionChange({
         x: clamp(nextX, 0, Math.max(vw - panelWidth, 0)),
         y: clamp(nextY, 0, Math.max(vh - panelMaxHeight, 0)),
       });
@@ -180,7 +212,7 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({ st
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [panelMaxHeight, panelWidth, viewport.height, viewport.width]);
+  }, [onPositionChange, panelMaxHeight, panelWidth, viewport.height, viewport.width]);
 
   const handleDragStart = (event: React.MouseEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -193,25 +225,26 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({ st
 
   const statusStyle = getPanelStatusStyle(state.status);
   const statusText = getPanelStatusText(state.status);
-  const listMaxHeight = Math.max(panelMaxHeight - 220, 120);
+  const listMaxHeight = Math.max(panelMaxHeight - 220, 160);
+  const bounds = resolveScriptRunOverlayBounds(position, viewport);
 
   return (
     <div
-      className="absolute z-40 rounded-xl border border-slate-200 bg-white shadow-xl pointer-events-auto overflow-hidden"
+      className="absolute z-40 rounded-[24px] border border-white/80 shadow-[var(--shadow-lg)] pointer-events-auto overflow-hidden backdrop-blur-xl bg-[linear-gradient(135deg,rgba(255,255,255,0.97),rgba(247,250,255,0.98))]"
       style={{
-        left: position.x,
-        top: position.y,
-        width: panelWidth,
-        maxHeight: panelMaxHeight,
+        left: contained ? 0 : bounds.x,
+        top: contained ? 0 : bounds.y,
+        width: bounds.width,
+        maxHeight: bounds.height,
       }}
     >
       <div
-        className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3 select-none cursor-move bg-slate-50"
+        className="px-5 py-4 border-b border-[var(--line)] flex items-center justify-between gap-3 select-none cursor-move bg-[rgba(239,243,250,0.86)]"
         onMouseDown={handleDragStart}
       >
         <div className="min-w-0">
-          <p className="text-[14px] font-semibold text-slate-800 truncate">Bret 回放控制面板</p>
-          <p className="text-[12px] text-slate-500 truncate">脚本：{state.scriptName || '未命名脚本'}</p>
+          <p className="text-[14px] font-semibold text-[var(--text)] truncate">Bret 回放控制面板</p>
+          <p className="text-[12px] text-[var(--text-soft)] truncate">脚本：{state.scriptName || '未命名脚本'}</p>
         </div>
         <div className="flex items-center gap-2">
           <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium ${statusStyle}`}>
@@ -219,7 +252,7 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({ st
           </span>
           <button
             type="button"
-            className="h-6 w-6 rounded-md border border-slate-200 text-slate-500 hover:bg-slate-100"
+            className="h-7 w-7 rounded-[10px] border border-[var(--line)] text-[var(--text-soft)] hover:bg-white"
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
@@ -233,9 +266,9 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({ st
         </div>
       </div>
 
-      <div className="px-4 py-3 border-b border-slate-100">
+      <div className="px-5 py-4 border-b border-[var(--line)]">
         <div className="grid grid-cols-4 gap-2 text-center">
-          <div className="rounded bg-slate-50 py-1.5">
+          <div className="rounded-[14px] bg-[rgba(239,243,250,0.86)] py-2">
             <p className="text-[10px] text-slate-500">总步骤</p>
             <p className="text-[13px] font-semibold text-slate-700">{state.total}</p>
           </div>
@@ -252,13 +285,13 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({ st
             <p className="text-[13px] font-semibold text-blue-700">{state.currentStep || '-'}</p>
           </div>
         </div>
-        <p className="mt-2 text-[12px] text-slate-600">{state.message || '-'}</p>
-        <p className="mt-1 text-[11px] text-slate-400">
+        <p className="mt-2 text-[12px] text-[var(--text-soft)]">{state.message || '-'}</p>
+        <p className="mt-1 text-[11px] text-[var(--text-faint)]">
           开始：{formatTime(state.startedAt)} | 更新：{formatTime(state.updatedAt)}
         </p>
       </div>
 
-      <div className="overflow-y-auto px-3 py-3 space-y-2" style={{ maxHeight: listMaxHeight }}>
+      <div className="overflow-y-auto px-4 py-4 space-y-2" style={{ maxHeight: listMaxHeight }}>
         {state.steps.map((step) => {
           const style = getStepStyle(step.status);
           return (

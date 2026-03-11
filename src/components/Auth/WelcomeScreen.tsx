@@ -3,60 +3,77 @@ import logoBg from '@/assets/images/logo_bg.png'
 
 interface WelcomeScreenProps {
   onLogin: () => void
+  onOpenTerms: () => void
+  onOpenPrivacy: () => void
 }
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onLogin }) => {
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onLogin, onOpenTerms, onOpenPrivacy }) => {
   return (
     <div
-      className="w-full h-screen flex flex-col items-center justify-center bg-white overflow-hidden relative"
+      className="w-full h-screen flex flex-col items-center justify-center overflow-hidden relative bret-app-shell"
       style={{ WebkitAppRegion: 'drag' } as any}
     >
-      <div className="text-center max-w-sm px-8 relative z-10 flex flex-col items-center">
-        {/* Logo Section - Minimal */}
-        <div className="mb-10 animate-zoom-in">
-          <div className="w-20 h-20 mx-auto rounded-[var(--radius-lg)] border border-[var(--color-border)] overflow-hidden">
-            <img
-              src={logoBg}
-              alt="Bret Browser Logo"
-              className="w-full h-full object-cover"
-            />
+      <div className="absolute inset-0 pointer-events-none">
+        <div className="absolute left-[-8%] top-[-10%] z-50 h-72 w-72 rounded-full bg-[rgba(31,111,235,0.12)] blur-3xl" />
+        <div className="absolute right-[-10%] bottom-[-18%] z-50 h-80 w-80 rounded-full bg-[rgba(18,128,92,0.1)] blur-3xl" />
+      </div>
+
+      <div className="relative z-10 w-full max-w-[500px] p-6">
+        <div className="relative rounded-[34px] p-[1px] bg-[linear-gradient(180deg,rgba(255,255,255,0.92),rgba(255,255,255,0.48))] shadow-[var(--shadow-lg)]">
+          <div className="text-center relative flex flex-col items-center rounded-[32px] px-8 py-6 bg-[linear-gradient(180deg,rgba(255,255,255,0.94),rgba(247,250,255,0.9)_72%,rgba(232,240,254,0.5)_100%)] backdrop-blur-[20px]">
+            <div className="mb-10 animate-zoom-in">
+              <div className="w-24 h-24 mx-auto rounded-[24px] border border-white/80 overflow-hidden shadow-[var(--shadow-sm)]">
+                <img src={logoBg} alt="Bret Browser Logo" className="w-full h-full object-cover" />
+              </div>
+            </div>
+
+            <div className="space-y-3 mb-12 animate-slide-up [animation-delay:150ms]">
+              <h1 className="text-[32px] font-semibold text-[var(--text)] tracking-[-0.04em]">Bret Browser</h1>
+            </div>
+
+            <div className="space-y-3 mb-16 text-left p-5 py-3 rounded-[20px] animate-slide-up [animation-delay:300ms] w-full bg-white/62 border border-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
+              <div className="flex items-start space-x-3">
+                <div className="mt-2 h-2 w-2 rounded-full bg-[var(--primary)]" />
+                <p className="text-sm text-[var(--text)] leading-6">让 AI 接管琐事，把时间还给创造。</p>
+              </div>
+              <div className="flex items-start space-x-3">
+                <div className="mt-2 h-2 w-2 rounded-full bg-[var(--accent)]" />
+                <p className="text-sm text-[var(--text)] leading-6">一个界面串联全流程，简单而强大。</p>
+              </div>
+            </div>
+
+            <button
+              onClick={onLogin}
+              className="w-full py-3.5 px-6 font-medium rounded-[16px] transition-all duration-150 animate-slide-up [animation-delay:450ms] bret-solid-button"
+              style={{ WebkitAppRegion: 'no-drag' } as any}
+            >
+              立即登录
+            </button>
+
+            <div className="mt-[69px] w-full pt-5 bg-[linear-gradient(180deg,rgba(255,255,255,0),rgba(255,255,255,0.36))] rounded-b-[24px]">
+              <p className="text-xs text-center text-[var(--text-soft)]/80 animate-fade-in [animation-delay:600ms]">
+                登录即表示您同意我们的
+                <button
+                  type="button"
+                  onClick={onOpenTerms}
+                  className="mx-1 border-none bg-transparent p-0 text-[var(--primary)] hover:text-[var(--primary-hover)] transition-colors"
+                  style={{ WebkitAppRegion: 'no-drag' } as any}
+                >
+                  服务条款
+                </button>
+                和
+                <button
+                  type="button"
+                  onClick={onOpenPrivacy}
+                  className="mx-1 border-none bg-transparent p-0 text-[var(--primary)] hover:text-[var(--primary-hover)] transition-colors"
+                  style={{ WebkitAppRegion: 'no-drag' } as any}
+                >
+                  隐私政策
+                </button>
+              </p>
+            </div>
           </div>
         </div>
-
-        {/* Title & Tagline */}
-        <div className="space-y-2 mb-10 animate-slide-up [animation-delay:150ms]">
-          <h1 className="text-2xl font-semibold text-[var(--color-text)] tracking-tight">
-            Bret Browser
-          </h1>
-          <p className="text-[var(--color-textSecondary)] text-sm">
-            AI 驱动的下一代智能浏览器
-          </p>
-        </div>
-
-        {/* Feature List - Minimal Card */}
-        <div className="space-y-3 mb-10 text-left border border-[var(--color-border)] p-5 rounded-[var(--radius-md)] animate-slide-up [animation-delay:300ms] w-full">
-          <div className="flex items-center space-x-3">
-            <div className="w-1 h-1 rounded-full bg-[var(--color-primary)]" />
-            <p className="text-sm text-[var(--color-text)]">深度集成的 AI 助手，随处可用</p>
-          </div>
-          <div className="flex items-center space-x-3">
-            <div className="w-1 h-1 rounded-full bg-[var(--color-accent)]" />
-            <p className="text-sm text-[var(--color-text)]">自动化操作，让 AI 替您完成任务</p>
-          </div>
-        </div>
-
-        {/* Login Button - Primary Blue */}
-        <button
-          onClick={onLogin}
-          className="w-full py-3 px-6 bg-[var(--color-primary)] text-white font-medium rounded-[var(--radius-md)] transition-all duration-150 hover:bg-[var(--color-primaryHover)] active:scale-[0.98] animate-slide-up [animation-delay:450ms]"
-          style={{ WebkitAppRegion: 'no-drag' } as any}
-        >
-          立即登录
-        </button>
-
-        <p className="mt-8 text-xs text-[var(--color-textMuted)] animate-fade-in [animation-delay:600ms]">
-          登录即表示您同意我们的服务条款和隐私政策
-        </p>
       </div>
     </div>
   )

@@ -58,7 +58,7 @@
         align-items: flex-end;
         margin-bottom: 32px;
         padding-bottom: 16px;
-        border-bottom: 1px solid var(--color-border)subtle);
+        border-bottom: 1px solid var(--color-border);
         gap: 12px;
       }
 
@@ -132,11 +132,11 @@
         font-size: 18px;
         font-weight: 600;
         margin-bottom: 16px;
-        color: var(--color-)primary);
+        color: var(--color-text);
       }
 
       .group {
-        border: 1px solid var(--color-border)subtle);
+        border: 1px solid var(--color-border);
         border-radius: var(--radius-md);
         background: var(--color-bg);
         overflow: hidden;
@@ -144,7 +144,7 @@
 
       .row {
         padding: 20px;
-        border-top: 1px solid var(--color-border)subtle);
+        border-top: 1px solid var(--color-border);
         display: flex;
         flex-direction: column;
         gap: 12px;
@@ -164,12 +164,12 @@
       .row-title {
         font-size: 15px;
         font-weight: 500;
-        color: var(--color-)primary);
+        color: var(--color-text);
       }
 
       .row-desc {
         margin-top: 4px;
-        color: var(--color-)secondary);
+        color: var(--color-textSecondary);
         font-size: 13px;
         line-height: 1.5;
         max-width: 560px;
@@ -184,13 +184,13 @@
       .select,
       textarea {
         width: 100%;
-        border: 1px solid var(--border);
+        border: 1px solid var(--color-border);
         border-radius: var(--radius-sm);
         min-height: 38px;
         padding: 8px 12px;
         font-size: 14px;
-        color: var(--color-)primary);
-        background: var(--color-secondary);
+        color: var(--color-text);
+        background: var(--color-surfaceAlt);
         outline: none;
         transition: all 0.2s;
       }
@@ -226,7 +226,7 @@
 
       .checkbox-label {
         font-size: 14px;
-        color: var(--color-)primary);
+        color: var(--color-text);
         user-select: none;
       }
 
@@ -245,14 +245,14 @@
 
       .llm-empty {
         padding: 14px;
-        border: 1px dashed var(--border);
+        border: 1px dashed var(--color-border);
         border-radius: var(--radius-sm);
-        color: var(--color-)secondary);
+        color: var(--color-textSecondary);
         font-size: 13px;
       }
 
       .llm-item {
-        border: 1px solid var(--color-border)subtle);
+        border: 1px solid var(--color-border);
         border-radius: var(--radius-sm);
         padding: 12px;
       }
@@ -272,7 +272,7 @@
       .llm-meta {
         margin-top: 6px;
         font-size: 12px;
-        color: var(--color-)secondary);
+        color: var(--color-textSecondary);
         word-break: break-all;
       }
 
@@ -284,7 +284,7 @@
       }
 
       .tag {
-        border-radius: var(--radius-full);
+        border-radius: 999px;
         font-size: 11px;
         padding: 2px 8px;
         background: #eef1f5;
@@ -319,7 +319,7 @@
 
       .llm-form {
         margin-top: 12px;
-        border-top: 1px solid var(--color-border)subtle);
+        border-top: 1px solid var(--color-border);
         padding-top: 12px;
       }
 
@@ -350,14 +350,14 @@
       .footer {
         margin-top: 40px;
         padding-top: 24px;
-        border-top: 1px solid var(--color-border)subtle);
+        border-top: 1px solid var(--color-border);
         display: flex;
         justify-content: space-between;
         align-items: center;
       }
 
       .status {
-        color: var(--color-)secondary);
+        color: var(--color-textSecondary);
         font-size: 13px;
         font-style: italic;
       }
@@ -376,6 +376,102 @@
           grid-template-columns: 1fr;
         }
       }
+
+      :root {
+        --bg: #f3f5f8;
+        --surface: #ffffff;
+        --surface-alt: #f7f9fc;
+        --surface-soft: #eef3fa;
+        --text: #172033;
+        --text-soft: #51607a;
+        --text-faint: #7f8aa3;
+        --line: #d7ddea;
+        --line-strong: #bbc6d8;
+        --primary: #1f6feb;
+        --primary-hover: #185bd0;
+        --primary-soft: #e8f0fe;
+        --success-soft: #e7f8f2;
+        --danger-soft: #fdecea;
+        --radius-card: 22px;
+        --shadow: 0 14px 40px rgba(16, 24, 40, 0.08);
+      }
+
+      html, body {
+        min-height: 100%;
+        background:
+          radial-gradient(circle at top right, rgba(31, 111, 235, 0.12), transparent 22%),
+          linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+        color: var(--text);
+      }
+
+      .page {
+        max-width: 1200px;
+        padding: 28px 22px 44px;
+      }
+
+      .header,
+      .group,
+      .llm-item,
+      .llm-empty {
+        border-radius: var(--radius-card);
+        border: 1px solid rgba(255, 255, 255, 0.76);
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(247, 250, 255, 0.98));
+        box-shadow: var(--shadow);
+      }
+
+      .header {
+        padding: 24px 26px;
+        margin-bottom: 24px;
+        border-bottom: none;
+        align-items: center;
+      }
+
+      .section-title,
+      .title-group h1,
+      .row-title {
+        color: var(--text);
+      }
+
+      .subtitle,
+      .row-desc,
+      .llm-meta,
+      .status {
+        color: var(--text-soft);
+      }
+
+      .group {
+        overflow: visible;
+      }
+
+      .row {
+        border-top-color: var(--line);
+      }
+
+      button,
+      .input,
+      .select,
+      textarea {
+        border-color: var(--line);
+        border-radius: 12px;
+      }
+
+      button:hover:enabled {
+        background: var(--surface-alt);
+        border-color: var(--line-strong);
+      }
+
+      button.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+      }
+
+      button.primary:hover:enabled {
+        background: var(--primary-hover);
+      }
+
+      .tag.default { background: var(--primary-soft); color: var(--primary); }
+      .tag.active { background: var(--success-soft); color: #12805c; }
+      .tag.inactive { background: var(--danger-soft); color: #c93a2f; }
     </style>
   </head>
   <body>

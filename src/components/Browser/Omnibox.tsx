@@ -531,12 +531,13 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   return (
     <div
       ref={containerRef}
-      className="flex-1 h-[28px] bg-[var(--color-surfaceAlt)] rounded-[var(--radius-lg)] flex items-center px-[14px] relative group no-drag focus-within:bg-white focus-within:border focus-within:border-[var(--color-borderFocus)] transition-all"
+      className="flex-1 h-[40px] bg-white/76 rounded-[16px] flex items-center px-[14px] relative group no-drag border border-[rgba(215,221,234,0.9)]
+       focus-within:bg-white focus-within:border-[var(--primary)] transition-all shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]"
     >
       {activeTab && isInternalUrl(activeTab.url) ? (
-        <img src={imgLogo} className="w-[12px] h-[12px] mr-[8px] opacity-80" alt="Bret" />
+        <img src={imgLogo} className="w-[14px] h-[14px] mr-[8px] opacity-80" alt="Bret" />
       ) : (
-        <img src={imgPadlock} className="w-[8px] h-[10px] mr-[12px] opacity-60" alt="安全连接" />
+        <img src={imgPadlock} className="w-[9px] h-[11px] mr-[12px] opacity-60" alt="安全连接" />
       )}
 
       <div className="relative flex-1 h-full">
@@ -549,7 +550,8 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
 
         <input
           ref={inputRef}
-          className="relative z-10 w-full h-full bg-transparent border-none outline-none text-[var(--color-text)] text-[14px] truncate select-text placeholder:text-[var(--color-textMuted)]"
+          className="relative z-10 w-full h-full bg-transparent border-none outline-none 
+          text-[var(--text)] text-[14px] truncate select-text placeholder:text-[var(--text-faint)] focus:border-transparent focus:shadow-none"
           value={urlInput}
           onChange={handleInputChange}
           onKeyDown={handleNavigate}

@@ -185,6 +185,11 @@ export class TabManager {
       }
     })
 
+    view.webContents.on('focus', () => {
+      if (this.activeTabId !== id) return
+      this.sendToUI('overlay:usermenu:hide')
+    })
+
     view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
       if (!isMainFrame) return
       if (errorCode === -3) return

@@ -177,7 +177,7 @@ export const InputArea: React.FC<InputAreaProps> = ({
           {/* 输入框 */}
           <textarea
             ref={textareaRef}
-            className="lk-input"
+            className="lk-input :focus:border-none :focus:shadow-none"
             placeholder="输入问题或指令…"
             rows={2}
             value={value}

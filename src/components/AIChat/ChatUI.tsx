@@ -598,10 +598,12 @@ export const ChatUI: React.FC = () => {
 
   return (
     <div className="lk-chatkit-root">
-      {/* Header */}
       <div className="lk-header">
         <div className="lk-header-left">
-          <span className="lk-header-title">浏览器助手</span>
+          <div>
+            <span className="lk-header-title">浏览器助手</span>
+            <div className="lk-header-subtitle">读取页面、执行动作、管理脚本</div>
+          </div>
         </div>
         <div className="lk-header-right">
           <button
@@ -678,17 +680,7 @@ export const ChatUI: React.FC = () => {
 
           {/* Agent 执行状态指示器 */}
           {(isLoading || executingToolsCount > 0) && (
-            <div style={{
-              padding: '8px 20px',
-              background: '#f0f9ff',
-              borderTop: '1px solid #bae6fd',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontSize: '12px',
-              color: '#0369a1',
-              fontWeight: 500
-            }}>
+            <div className="lk-run-status">
               <svg className="lk-spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="12" cy="12" r="10" strokeOpacity="0.25"/>
                 <path d="M12 2 A10 10 0 0 1 22 12" strokeLinecap="round"/>

@@ -2,11 +2,26 @@ import React from 'react';
 import type { OmniboxOverlayPayload } from './omniboxTypes';
 import imgLogo from '@/assets/images/logo.png';
 
+export function resolveOmniboxOverlayBounds(
+  payload: OmniboxOverlayPayload,
+  viewport: { width: number; height: number },
+) {
+  const viewportWidth = Math.max(Math.round(viewport.width || 0), 1);
+  const viewportHeight = Math.max(Math.round(viewport.height || 0), 1);
+  const width = Math.min(Math.max(payload.rect.width, 460), 760);
+  const height = Math.min(Math.max(payload.rect.height, 1), 360);
+  const x = Math.min(Math.max(payload.rect.x, 0), Math.max(viewportWidth - width, 0));
+  const y = Math.min(Math.max(payload.rect.y, 0), Math.max(viewportHeight - height, 0));
+
+  return { x, y, width, height };
+}
+
 type OmniboxOverlayProps = {
   payload: OmniboxOverlayPayload;
   activeIndex: number;
   onHoverIndexChange: (index: number | null) => void;
   onSelectSuggestion: (url: string) => void;
+  contained?: boolean;
 };
 
 export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
@@ -14,29 +29,36 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
   activeIndex,
   onHoverIndexChange,
   onSelectSuggestion,
+  contained = false,
 }) => {
+  const bounds = resolveOmniboxOverlayBounds(payload, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+
   return (
     <div
-      className="absolute bg-white border border-[var(--color-border)] rounded-[var(--radius-lg)] overflow-hidden z-20 pointer-events-auto"
+      className="absolute border border-white/80 rounded-[20px] overflow-hidden z-20 pointer-events-auto shadow-[var(--shadow-lg)] backdrop-blur-xl bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(247,250,255,0.98))]"
       style={{
-        left: payload.rect.x,
-        top: payload.rect.y,
-        width: payload.rect.width,
+        left: contained ? 0 : bounds.x,
+        top: contained ? 0 : bounds.y,
+        width: bounds.width,
+        maxHeight: bounds.height,
       }}
       onMouseDown={(e) => e.stopPropagation()}
       onMouseLeave={() => onHoverIndexChange(null)}
     >
-      <div className="py-1">
+      <div className="max-h-[360px] overflow-y-auto py-2">
         {payload.suggestions.map((suggestion, index) => (
           <div
             key={suggestion.id}
-            className={`flex items-center px-4 h-[48px] cursor-pointer transition-colors duration-75 ${
-              index === activeIndex ? 'bg-[var(--color-surfaceHover)]' : 'hover:bg-[var(--color-surfaceHover)]'
+            className={`flex items-center px-4 h-[50px] cursor-pointer transition-colors duration-75 ${
+              index === activeIndex ? 'bg-[var(--primary-soft)]' : 'hover:bg-[var(--surface-soft)]'
             }`}
             onMouseEnter={() => onHoverIndexChange(index)}
             onClick={() => onSelectSuggestion(suggestion.url)}
           >
-            <div className="mr-3 text-[var(--color-textSecondary)] flex-shrink-0">
+            <div className="mr-3 text-[var(--text-soft)] flex-shrink-0">
               {suggestion.url.startsWith('bret://') ||
               /\/new-tab\.html/.test(suggestion.url) ? (
                 <img src={imgLogo} className="w-4 h-4 opacity-80" alt="Bret" />
@@ -67,9 +89,9 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
             </div>
 
             <div className="flex-1 min-w-0 flex flex-col justify-center">
-              <div className="text-[var(--color-text)] text-[14px] truncate leading-tight">{suggestion.label}</div>
+              <div className="text-[var(--text)] text-[14px] truncate leading-tight">{suggestion.label}</div>
               {suggestion.meta && (
-                <div className="text-[var(--color-textSecondary)] text-[12px] truncate leading-tight mt-0.5">{suggestion.meta}</div>
+                <div className="text-[var(--text-soft)] text-[12px] truncate leading-tight mt-0.5">{suggestion.meta}</div>
               )}
             </div>
           </div>

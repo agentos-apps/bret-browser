@@ -3,8 +3,17 @@ import { LoadingScreen } from '../components/Auth/LoadingScreen'
 import { WelcomeScreen } from '../components/Auth/WelcomeScreen'
 import { LoginForm } from '../components/Auth/LoginForm'
 import { RegisterForm } from '../components/Auth/RegisterForm'
+import { TermsOfServiceScreen } from '../components/Auth/TermsOfServiceScreen'
+import { PrivacyPolicyScreen } from '../components/Auth/PrivacyPolicyScreen'
 
-type AuthState = 'loading' | 'welcome' | 'login' | 'register' | 'authenticated'
+type AuthState =
+  | 'loading'
+  | 'welcome'
+  | 'login'
+  | 'register'
+  | 'terms'
+  | 'privacy'
+  | 'authenticated'
 
 interface User {
   id: string
@@ -40,7 +49,13 @@ export const HostViewApp: React.FC = () => {
   }
 
   if (authState === 'welcome') {
-    return <WelcomeScreen onLogin={() => setAuthState('login')} />
+    return (
+      <WelcomeScreen
+        onLogin={() => setAuthState('login')}
+        onOpenTerms={() => setAuthState('terms')}
+        onOpenPrivacy={() => setAuthState('privacy')}
+      />
+    )
   }
 
   if (authState === 'login') {
@@ -57,6 +72,13 @@ export const HostViewApp: React.FC = () => {
     />
   }
 
-  // authenticated - 透明 div,不遮挡浏览器
-  return <div className="w-screen h-screen bg-transparent" />
+  if (authState === 'terms') {
+    return <TermsOfServiceScreen onBack={() => setAuthState('welcome')} />
+  }
+
+  if (authState === 'privacy') {
+    return <PrivacyPolicyScreen onBack={() => setAuthState('welcome')} />
+  }
+
+  return <div className="w-screen h-screen bg-transparent bret-app-shell" />
 }

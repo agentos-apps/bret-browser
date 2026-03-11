@@ -3,57 +3,72 @@
 @tailwind utilities;
 
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
   line-height: 1.5;
   font-weight: 400;
-
   color-scheme: light;
-  background-color: transparent; /* Let Electron handle background if needed, or set to white */
-
+  background-color: transparent;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  /* 设计系统 Token - 颜色 */
-  --color-bg: #FFFFFF;
-  --color-surface: #FFFFFF;
-  --color-surfaceAlt: #F8F9FA;
-  --color-surfaceHover: #F1F3F5;
-  --color-text: #212121;
-  --color-textSecondary: #6C757D;
-  --color-textMuted: #ADB5BD;
-  --color-primary: #228BE6;
-  --color-primaryHover: #1C7ED6;
-  --color-primaryLight: #E7F5FF;
-  --color-accent: #12B886;
-  --color-border: #DEE2E6;
-  --color-borderFocus: #228BE6;
+  --bg: #f3f5f8;
+  --bg-elevated: #eef2f7;
+  --surface: #ffffff;
+  --surface-alt: #f7f9fc;
+  --surface-soft: #eef3fa;
+  --surface-strong: #e9eff8;
+  --text: #172033;
+  --text-soft: #51607a;
+  --text-faint: #7f8aa3;
+  --primary: #1f6feb;
+  --primary-hover: #185bd0;
+  --primary-soft: #e8f0fe;
+  --accent: #12805c;
+  --accent-soft: #e7f8f2;
+  --danger: #c93a2f;
+  --danger-soft: #fdecea;
+  --warn: #9a6400;
+  --warn-soft: #fff4d6;
+  --line: #d7ddea;
+  --line-strong: #bbc6d8;
+  --shadow-sm: 0 6px 16px rgba(16, 24, 40, 0.05);
+  --shadow-md: 0 14px 40px rgba(16, 24, 40, 0.08);
+  --shadow-lg: 0 24px 56px rgba(16, 24, 40, 0.14);
+  --shadow-focus: 0 0 0 4px rgba(31, 111, 235, 0.12);
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
 
-  /* 层级颜色 */
-  --color-shell: #FFFFFF;
-  --color-content: #FFFFFF;
-  --color-tool: #F8F9FA;
-
-  /* 圆角体系 */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-
-  /* 阴影体系 */
-  --shadow-sm: none;
-  --shadow-md: 0 1px 3px rgba(0,0,0,0.04);
-  --shadow-lg: 0 2px 8px rgba(0,0,0,0.06);
-  --shadow-focus: 0 0 0 2px rgba(34,139,230,0.2);
-
-  /* 间距系统 */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-6: 24px;
-  --space-8: 32px;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surfaceAlt: var(--surface-alt);
+  --color-surfaceHover: var(--surface-soft);
+  --color-text: var(--text);
+  --color-textSecondary: var(--text-soft);
+  --color-textMuted: var(--text-faint);
+  --color-primary: var(--primary);
+  --color-primaryHover: var(--primary-hover);
+  --color-primaryLight: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-border: var(--line);
+  --color-borderFocus: var(--primary);
+  --color-shell: rgba(255, 255, 255, 0.8);
+  --color-content: var(--surface);
+  --color-tool: var(--surface-alt);
 }
+
+* {
+  box-sizing: border-box;
+}
+
+/* html {
+  background:
+    radial-gradient(circle at top right, rgba(31, 111, 235, 0.12), transparent 22%),
+    linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+} */
 
 body {
   margin: 0;
@@ -62,6 +77,7 @@ body {
   height: 100vh;
   overflow: hidden;
   background-color: transparent;
+  color: var(--text);
 }
 
 #root {
@@ -69,15 +85,118 @@ body {
   height: 100%;
 }
 
-/* Enable dragging for the header */
+a {
+  color: inherit;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+
+button:hover:enabled {
+  border-color: var(--line-strong);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input,
+textarea,
+select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  outline: none;
+  transition: 0.18s ease;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-focus);
+}
+
+.bret-app-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(circle at top right, rgba(31, 111, 235, 0.1), transparent 24%),
+    linear-gradient(180deg, rgba(248, 250, 252, 0.96) 0%, rgba(238, 242, 247, 0.96) 100%);
+}
+
+.bret-glass-panel {
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(247, 250, 255, 0.96));
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(18px);
+}
+
+.bret-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text-soft);
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.bret-chip-primary {
+  border-color: #bfd1ff;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.bret-section-card {
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(10px);
+}
+
+.bret-solid-button {
+  border-color: var(--primary);
+  background: linear-gradient(135deg, var(--primary), var(--primary-hover));
+  color: #fff;
+  box-shadow: 0 10px 20px rgba(31, 111, 235, 0.16);
+}
+
+.bret-solid-button:hover:enabled {
+  border-color: var(--primary-hover);
+  background: linear-gradient(135deg, var(--primary-hover), #144db5);
+}
+
+.bret-solid-button:active:enabled {
+  transform: scale(0.98);
+}
+
 .draggable-region {
   -webkit-app-region: drag;
 }
 
-/* Disable dragging for interactive elements inside the header */
-.no-drag, 
-.draggable-region input, 
-.draggable-region button, 
+.no-drag,
+.draggable-region input,
+.draggable-region button,
 .draggable-region img.cursor-pointer,
 .draggable-region div.cursor-pointer {
   -webkit-app-region: no-drag;
