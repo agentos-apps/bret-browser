@@ -92,6 +92,7 @@ interface Window {
     selectOmniboxSuggestion: (url: string) => void
     showUserMenu: (payload: UserMenuPayload) => void
     hideUserMenu: () => void
+    stopScriptRun: (runId?: string) => Promise<{ ok: boolean; stopped: boolean; runId: string | null }>
     getRecordingStateSnapshot: () => Promise<OverlayRecordingStateSnapshot | null>
     refreshRecordingState: () => void
     navigate: (id: number, url: string) => void

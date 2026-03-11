@@ -104,6 +104,7 @@ const browserBridge = {
   selectOmniboxSuggestion: (url: string) => ipcRenderer.send('shell:omnibox:select', { url }),
   showUserMenu: (payload: any) => ipcRenderer.send('shell:overlay:usermenu:show', payload),
   hideUserMenu: () => ipcRenderer.send('shell:overlay:usermenu:hide'),
+  stopScriptRun: (runId?: string) => ipcRenderer.invoke('shell:script-run:stop', { runId }),
   getRecordingStateSnapshot: () => ipcRenderer.invoke('shell:recording:state:snapshot'),
   refreshRecordingState: () => ipcRenderer.send('shell:recording:state:refresh'),
   

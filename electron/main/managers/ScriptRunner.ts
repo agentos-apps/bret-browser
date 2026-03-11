@@ -76,11 +76,31 @@ type ScriptRunOverlaySnapshot = {
   steps: ScriptRunOverlayStep[]
 }
 
+type ActiveRunState = {
+  runId: string
+  aborted: boolean
+}
+
 export class ScriptRunner {
+  private activeRunState: ActiveRunState | null = null
+
   constructor(
     private readonly runTool: RunTool,
     private readonly emitOverlayState?: EmitOverlayState
   ) {}
+
+  stop(runId?: string): { ok: boolean; stopped: boolean; runId: string | null } {
+    const activeRun = this.activeRunState
+    if (!activeRun) {
+      return { ok: true, stopped: false, runId: null }
+    }
+    if (runId && activeRun.runId !== runId) {
+      return { ok: true, stopped: false, runId: activeRun.runId }
+    }
+    activeRun.aborted = true
+    this.emitOverlayState?.(null)
+    return { ok: true, stopped: true, runId: activeRun.runId }
+  }
 
   async run(args: BrowserScriptRunToolArgs): Promise<ActionResult> {
     const actions = Array.isArray(args?.actions) ? args.actions : []
@@ -95,6 +115,8 @@ export class ScriptRunner {
     const startUrl = this.resolveTemplate(this.asString(args?.startUrl), variables)
     const startedAt = Date.now()
     const runId = `${startedAt}-${Math.floor(Math.random() * 100000)}`
+    const runState: ActiveRunState = { runId, aborted: false }
+    this.activeRunState = runState
     const overlayState: ScriptRunOverlaySnapshot | null = options.showOverlayPanel
       ? {
           visible: true,
@@ -126,220 +148,248 @@ export class ScriptRunner {
     if (overlayState) {
       this.emitOverlaySnapshot(overlayState)
     }
-
-    if (startUrl) {
-      const navigate = await this.runTool('browser_navigate', {
-        action: 'to',
-        url: startUrl,
-        newTab: options.openInNewTab,
-      })
-      if (!navigate.success) {
-        if (overlayState) {
-          overlayState.status = 'failed'
-          overlayState.message = `起始页面导航失败: ${this.toolError(navigate, '起始页面导航失败')}`
-          overlayState.failedCount = 1
-          overlayState.updatedAt = Date.now()
-          overlayState.finishedAt = overlayState.updatedAt
-          this.emitOverlaySnapshot(overlayState)
-        }
-        return this.error('execution', this.toolError(navigate, '起始页面导航失败'))
-      }
-      const ready = await this.waitForPageReady('起始页面导航', options)
-      if (!ready.ok) {
-        if (overlayState) {
-          overlayState.status = 'failed'
-          overlayState.message = ready.error || '页面加载等待超时'
-          overlayState.failedCount = 1
-          overlayState.updatedAt = Date.now()
-          overlayState.finishedAt = overlayState.updatedAt
-          this.emitOverlaySnapshot(overlayState)
-        }
-        return this.error('timeout', ready.error || '起始页面加载未完成')
-      }
-    }
-
-    const actionLogs: Array<Record<string, unknown>> = []
-    const extractedData: Record<string, unknown> = {}
-    const tabOrder: number[] = []
-    const errors: string[] = []
-    let successCount = 0
-    let failedCount = 0
-
-    const activeTabId = await this.getActiveTabId()
-    if (activeTabId > 0) {
-      tabOrder.push(activeTabId)
-    }
-
-    for (let index = 0; index < actions.length; index += 1) {
-      const action = actions[index]
-      const resolvedAction = this.resolveActionVariables(action, variables)
-      const actionType = this.readActionType(resolvedAction)
-      const isLastStep = index >= actions.length - 1
-      const stepOverlay = overlayState?.steps[index]
-      if (overlayState && stepOverlay) {
-        stepOverlay.status = 'running'
-        stepOverlay.error = undefined
-        stepOverlay.startedAt = Date.now()
-      }
-      if (overlayState) {
-        overlayState.currentStep = index + 1
-        overlayState.message = `正在执行第 ${index + 1}/${actions.length} 步`
-        overlayState.updatedAt = Date.now()
-        this.emitOverlaySnapshot(overlayState)
-      }
-
-      const logItem: Record<string, unknown> = {
-        index: index + 1,
-        label: this.getActionDisplayText(actionType),
-        type: actionType,
-        success: false,
-        retry_count: 0,
-        match_strategy: 'n/a',
-        page_revision: 0,
-      }
-
-      const condition = this.readObject(resolvedAction, 'condition')
-      if (this.conditionEnabled(condition) && !this.evaluateCondition(condition, variables)) {
-        logItem.success = true
-        logItem.skipped = true
-        logItem.match_strategy = 'condition_skip'
-        if (stepOverlay) {
-          stepOverlay.status = 'skipped'
-          stepOverlay.matchStrategy = 'condition_skip'
-          stepOverlay.retryCount = 0
-          stepOverlay.pageRevision = 0
-          stepOverlay.finishedAt = Date.now()
-        }
-        if (overlayState) {
-          overlayState.message = `第 ${index + 1} 步条件不满足，已跳过`
-          overlayState.updatedAt = Date.now()
-          this.emitOverlaySnapshot(overlayState)
-        }
-        actionLogs.push(logItem)
-        await this.applyStepDelay(actionType, isLastStep, options.stepDelayMs)
-        continue
-      }
-
-      const stepResult = await this.executeAction(resolvedAction, options.maxStepRetry, variables, tabOrder, options)
-      logItem.success = stepResult.success
-      logItem.retry_count = stepResult.retryCount
-      logItem.match_strategy = stepResult.matchStrategy
-      logItem.page_revision = stepResult.pageRevision
-      if (stepResult.meta) {
-        Object.assign(logItem, stepResult.meta)
-      }
-      if (stepOverlay) {
-        stepOverlay.retryCount = stepResult.retryCount
-        stepOverlay.matchStrategy = stepResult.matchStrategy
-        stepOverlay.pageRevision = stepResult.pageRevision
-      }
-
-      if (!stepResult.success) {
-        failedCount += 1
-        logItem.error = stepResult.error || '步骤执行失败'
-        if (stepOverlay) {
-          stepOverlay.status = 'failed'
-          stepOverlay.error = String(logItem.error)
-          stepOverlay.finishedAt = Date.now()
-        }
-        if (overlayState) {
-          overlayState.failedCount = failedCount
-          overlayState.message = `第 ${index + 1} 步失败: ${String(logItem.error)}`
-          overlayState.updatedAt = Date.now()
-          this.emitOverlaySnapshot(overlayState)
-        }
-        errors.push(`步骤 ${index + 1} (${actionType}) 失败: ${String(logItem.error)}`)
-        actionLogs.push(logItem)
-        if (options.stopOnError) {
+    try {
+      if (startUrl) {
+        this.throwIfAborted(runState)
+        const navigate = await this.runTool('browser_navigate', {
+          action: 'to',
+          url: startUrl,
+          newTab: options.openInNewTab,
+        })
+        this.throwIfAborted(runState)
+        if (!navigate.success) {
           if (overlayState) {
-            overlayState.message = `执行已中断：第 ${index + 1} 步失败且 stopOnError=true`
+            overlayState.status = 'failed'
+            overlayState.message = `起始页面导航失败: ${this.toolError(navigate, '起始页面导航失败')}`
+            overlayState.failedCount = 1
+            overlayState.updatedAt = Date.now()
+            overlayState.finishedAt = overlayState.updatedAt
+            this.emitOverlaySnapshot(overlayState)
+          }
+          return this.error('execution', this.toolError(navigate, '起始页面导航失败'))
+        }
+        const ready = await this.waitForPageReady('起始页面导航', options, runState)
+        if (!ready.ok) {
+          if (overlayState) {
+            overlayState.status = 'failed'
+            overlayState.message = ready.error || '页面加载等待超时'
+            overlayState.failedCount = 1
+            overlayState.updatedAt = Date.now()
+            overlayState.finishedAt = overlayState.updatedAt
+            this.emitOverlaySnapshot(overlayState)
+          }
+          return this.error('timeout', ready.error || '起始页面加载未完成')
+        }
+      }
+
+      const actionLogs: Array<Record<string, unknown>> = []
+      const extractedData: Record<string, unknown> = {}
+      const tabOrder: number[] = []
+      const errors: string[] = []
+      let successCount = 0
+      let failedCount = 0
+
+      const activeTabId = await this.getActiveTabId()
+      if (activeTabId > 0) {
+        tabOrder.push(activeTabId)
+      }
+
+      for (let index = 0; index < actions.length; index += 1) {
+        this.throwIfAborted(runState)
+        const action = actions[index]
+        const resolvedAction = this.resolveActionVariables(action, variables)
+        const actionType = this.readActionType(resolvedAction)
+        const isLastStep = index >= actions.length - 1
+        const stepOverlay = overlayState?.steps[index]
+        if (overlayState && stepOverlay) {
+          stepOverlay.status = 'running'
+          stepOverlay.error = undefined
+          stepOverlay.startedAt = Date.now()
+        }
+        if (overlayState) {
+          overlayState.currentStep = index + 1
+          overlayState.message = `正在执行第 ${index + 1}/${actions.length} 步`
+          overlayState.updatedAt = Date.now()
+          this.emitOverlaySnapshot(overlayState)
+        }
+
+        const logItem: Record<string, unknown> = {
+          index: index + 1,
+          label: this.getActionDisplayText(actionType),
+          type: actionType,
+          success: false,
+          retry_count: 0,
+          match_strategy: 'n/a',
+          page_revision: 0,
+        }
+
+        const condition = this.readObject(resolvedAction, 'condition')
+        if (this.conditionEnabled(condition) && !this.evaluateCondition(condition, variables)) {
+          logItem.success = true
+          logItem.skipped = true
+          logItem.match_strategy = 'condition_skip'
+          if (stepOverlay) {
+            stepOverlay.status = 'skipped'
+            stepOverlay.matchStrategy = 'condition_skip'
+            stepOverlay.retryCount = 0
+            stepOverlay.pageRevision = 0
+            stepOverlay.finishedAt = Date.now()
+          }
+          if (overlayState) {
+            overlayState.message = `第 ${index + 1} 步条件不满足，已跳过`
             overlayState.updatedAt = Date.now()
             this.emitOverlaySnapshot(overlayState)
           }
-          break
+          actionLogs.push(logItem)
+          await this.applyStepDelay(actionType, isLastStep, options.stepDelayMs, runState)
+          continue
         }
-        await this.applyStepDelay(actionType, isLastStep, options.stepDelayMs)
-        continue
+
+        const stepResult = await this.executeAction(resolvedAction, options.maxStepRetry, variables, tabOrder, options, runState)
+        this.throwIfAborted(runState)
+        logItem.success = stepResult.success
+        logItem.retry_count = stepResult.retryCount
+        logItem.match_strategy = stepResult.matchStrategy
+        logItem.page_revision = stepResult.pageRevision
+        if (stepResult.meta) {
+          Object.assign(logItem, stepResult.meta)
+        }
+        if (stepOverlay) {
+          stepOverlay.retryCount = stepResult.retryCount
+          stepOverlay.matchStrategy = stepResult.matchStrategy
+          stepOverlay.pageRevision = stepResult.pageRevision
+        }
+
+        if (!stepResult.success) {
+          failedCount += 1
+          logItem.error = stepResult.error || '步骤执行失败'
+          if (stepOverlay) {
+            stepOverlay.status = 'failed'
+            stepOverlay.error = String(logItem.error)
+            stepOverlay.finishedAt = Date.now()
+          }
+          if (overlayState) {
+            overlayState.failedCount = failedCount
+            overlayState.message = `第 ${index + 1} 步失败: ${String(logItem.error)}`
+            overlayState.updatedAt = Date.now()
+            this.emitOverlaySnapshot(overlayState)
+          }
+          errors.push(`步骤 ${index + 1} (${actionType}) 失败: ${String(logItem.error)}`)
+          actionLogs.push(logItem)
+          if (options.stopOnError) {
+            if (overlayState) {
+              overlayState.message = `执行已中断：第 ${index + 1} 步失败且 stopOnError=true`
+              overlayState.updatedAt = Date.now()
+              this.emitOverlaySnapshot(overlayState)
+            }
+            break
+          }
+          await this.applyStepDelay(actionType, isLastStep, options.stepDelayMs, runState)
+          continue
+        }
+
+        successCount += 1
+        actionLogs.push(logItem)
+        const stepSkipped = Boolean(stepResult.meta?.skipped)
+        if (stepOverlay) {
+          stepOverlay.status = stepSkipped ? 'skipped' : 'success'
+          stepOverlay.finishedAt = Date.now()
+        }
+        if (overlayState) {
+          overlayState.successCount = successCount
+          overlayState.message = stepSkipped ? `第 ${index + 1} 步已跳过` : `第 ${index + 1} 步执行成功`
+          overlayState.updatedAt = Date.now()
+          this.emitOverlaySnapshot(overlayState)
+        }
+
+        if (stepResult.extractedValue !== undefined) {
+          const variableName = this.asString(this.readValue(resolvedAction, 'variable_name', 'variableName')) || `${actionType}_${index + 1}`
+          extractedData[variableName] = stepResult.extractedValue
+          variables[variableName] = this.stringifyValue(stepResult.extractedValue)
+        }
+
+        if (actionType === 'open_tab') {
+          const tabId = this.asNumber(logItem.tab_id)
+          if (tabId > 0) {
+            tabOrder.push(tabId)
+          }
+        }
+
+        await this.applyStepDelay(actionType, isLastStep, options.stepDelayMs, runState)
       }
 
-      successCount += 1
-      actionLogs.push(logItem)
-      const stepSkipped = Boolean(stepResult.meta?.skipped)
-      if (stepOverlay) {
-        stepOverlay.status = stepSkipped ? 'skipped' : 'success'
-        stepOverlay.finishedAt = Date.now()
+      extractedData.__action_logs = actionLogs
+      const message = failedCount > 0 ? '脚本回放完成，存在失败步骤' : '脚本回放完成'
+      const metadata: Record<string, unknown> = {
+        message,
+        extracted_data: extractedData,
+        stats: {
+          total: actions.length,
+          success: successCount,
+          failed: failedCount,
+        },
+        script_id: scriptId,
+        script_name: scriptName,
+        errors,
       }
+
+      this.throwIfAborted(runState)
+      if (options.closeOnFinish) {
+        await this.runTool('browser_close', {})
+      }
+
       if (overlayState) {
+        overlayState.status = failedCount > 0 ? 'failed' : 'completed'
         overlayState.successCount = successCount
-        overlayState.message = stepSkipped ? `第 ${index + 1} 步已跳过` : `第 ${index + 1} 步执行成功`
+        overlayState.failedCount = failedCount
+        overlayState.currentStep = Math.min(actions.length, overlayState.currentStep || actions.length)
+        overlayState.message = failedCount > 0
+          ? `回放完成：成功 ${successCount} 步，失败 ${failedCount} 步`
+          : `回放完成：共 ${successCount} 步成功`
         overlayState.updatedAt = Date.now()
+        overlayState.finishedAt = overlayState.updatedAt
         this.emitOverlaySnapshot(overlayState)
       }
 
-      if (stepResult.extractedValue !== undefined) {
-        const variableName = this.asString(this.readValue(resolvedAction, 'variable_name', 'variableName')) || `${actionType}_${index + 1}`
-        extractedData[variableName] = stepResult.extractedValue
-        variables[variableName] = this.stringifyValue(stepResult.extractedValue)
-      }
-
-      if (actionType === 'open_tab') {
-        const tabId = this.asNumber(logItem.tab_id)
-        if (tabId > 0) {
-          tabOrder.push(tabId)
+      if (successCount === 0 && failedCount > 0) {
+        return {
+          success: false,
+          error: {
+            type: 'execution',
+            message: '所有步骤均失败',
+          },
+          extracted_content: '所有步骤均失败',
+          metadata,
         }
       }
 
-      await this.applyStepDelay(actionType, isLastStep, options.stepDelayMs)
-    }
-
-    extractedData.__action_logs = actionLogs
-    const message = failedCount > 0 ? '脚本回放完成，存在失败步骤' : '脚本回放完成'
-    const metadata: Record<string, unknown> = {
-      message,
-      extracted_data: extractedData,
-      stats: {
-        total: actions.length,
-        success: successCount,
-        failed: failedCount,
-      },
-      script_id: scriptId,
-      script_name: scriptName,
-      errors,
-    }
-
-    if (options.closeOnFinish) {
-      await this.runTool('browser_close', {})
-    }
-
-    if (overlayState) {
-      overlayState.status = failedCount > 0 ? 'failed' : 'completed'
-      overlayState.successCount = successCount
-      overlayState.failedCount = failedCount
-      overlayState.currentStep = Math.min(actions.length, overlayState.currentStep || actions.length)
-      overlayState.message = failedCount > 0
-        ? `回放完成：成功 ${successCount} 步，失败 ${failedCount} 步`
-        : `回放完成：共 ${successCount} 步成功`
-      overlayState.updatedAt = Date.now()
-      overlayState.finishedAt = overlayState.updatedAt
-      this.emitOverlaySnapshot(overlayState)
-    }
-
-    if (successCount === 0 && failedCount > 0) {
       return {
-        success: false,
-        error: {
-          type: 'execution',
-          message: '所有步骤均失败',
-        },
-        extracted_content: '所有步骤均失败',
+        success: true,
+        extracted_content: message,
         metadata,
       }
-    }
-
-    return {
-      success: true,
-      extracted_content: message,
-      metadata,
+    } catch (error) {
+      if (this.isAbortError(error)) {
+        return {
+          success: false,
+          error: {
+            type: 'execution',
+            message: '脚本回放已停止',
+          },
+          extracted_content: '脚本回放已停止',
+          metadata: {
+            script_id: scriptId,
+            script_name: scriptName,
+            stopped: true,
+            run_id: runId,
+          },
+        }
+      }
+      throw error
+    } finally {
+      if (this.activeRunState === runState) {
+        this.activeRunState = null
+      }
     }
   }
 
@@ -348,7 +398,8 @@ export class ScriptRunner {
     maxRetry: number,
     variables: Record<string, string>,
     tabOrder: number[],
-    options: ScriptRunOptions
+    options: ScriptRunOptions,
+    runState: ActiveRunState
   ): Promise<ScriptStepResult> {
     const actionType = this.readActionType(action)
     const retryable = this.isRetryableAction(actionType)
@@ -362,7 +413,8 @@ export class ScriptRunner {
     }
 
     for (let attempt = 0; attempt <= attempts; attempt += 1) {
-      const step = await this.executeActionOnce(action, variables, tabOrder, options)
+      this.throwIfAborted(runState)
+      const step = await this.executeActionOnce(action, variables, tabOrder, options, runState)
       if (step.success) {
         step.retryCount = attempt
         return step
@@ -370,7 +422,7 @@ export class ScriptRunner {
       finalResult = { ...step, retryCount: attempt }
       if (attempt < attempts) {
         // 动态页面常见渲染抖动，失败重试前做小幅退避等待，提升定位稳定性。
-        await this.sleep(Math.min(1500, 250 * (attempt + 1)))
+        await this.sleep(Math.min(1500, 250 * (attempt + 1)), runState)
       }
     }
     return finalResult
@@ -380,7 +432,8 @@ export class ScriptRunner {
     action: BrowserScriptRunAction,
     variables: Record<string, string>,
     tabOrder: number[],
-    options: ScriptRunOptions
+    options: ScriptRunOptions,
+    runState: ActiveRunState
   ): Promise<ScriptStepResult> {
     const type = this.readActionType(action)
     const fail = (message: string, matchStrategy = 'n/a', pageRevision = 0): ScriptStepResult => ({
@@ -391,12 +444,13 @@ export class ScriptRunner {
       pageRevision,
     })
 
-    if (type === 'navigate') {
+      if (type === 'navigate') {
       const url = this.asString(this.readValue(action, 'url'))
       if (!url) return fail('navigate 缺少 URL')
       const result = await this.runTool('browser_navigate', { action: 'to', url, newTab: false })
+      this.throwIfAborted(runState)
       if (!result.success) return fail(this.toolError(result, 'navigate 执行失败'))
-      const ready = await this.waitForPageReady('navigate', options)
+      const ready = await this.waitForPageReady('navigate', options, runState)
       if (!ready.ok) return fail(ready.error || 'navigate 后页面加载未完成')
       return { success: true, retryCount: 0, matchStrategy: 'n/a', pageRevision: 0 }
     }
@@ -410,8 +464,7 @@ export class ScriptRunner {
       if (ms <= 0) {
         ms = 1000
       }
-      const result = await this.runTool('browser_page_action', { action: 'wait', ms })
-      if (!result.success) return fail(this.toolError(result, 'wait 执行失败'))
+      await this.sleep(ms, runState)
       return { success: true, retryCount: 0, matchStrategy: 'n/a', pageRevision: 0 }
     }
 
@@ -419,8 +472,9 @@ export class ScriptRunner {
       const url = this.asString(this.readValue(action, 'url'))
       if (!url) return fail('open_tab 缺少 URL')
       const result = await this.runTool('browser_tabs', { action: 'new', url })
+      this.throwIfAborted(runState)
       if (!result.success) return fail(this.toolError(result, 'open_tab 执行失败'))
-      const ready = await this.waitForPageReady('open_tab', options)
+      const ready = await this.waitForPageReady('open_tab', options, runState)
       if (!ready.ok) return fail(ready.error || 'open_tab 后页面加载未完成')
       return {
         success: true,
@@ -435,8 +489,9 @@ export class ScriptRunner {
       const activeId = await this.getActiveTabId()
       if (activeId <= 0) return fail('当前没有可切换的活跃标签页')
       const result = await this.runTool('browser_tabs', { action: 'switch', id: activeId })
+      this.throwIfAborted(runState)
       if (!result.success) return fail(this.toolError(result, 'switch_active_tab 执行失败'))
-      const ready = await this.waitForPageReady('switch_active_tab', options)
+      const ready = await this.waitForPageReady('switch_active_tab', options, runState)
       if (!ready.ok) return fail(ready.error || 'switch_active_tab 后页面加载未完成')
       return {
         success: true,
@@ -452,8 +507,9 @@ export class ScriptRunner {
       const tabId = await this.resolveSwitchTabId(rawValue, tabOrder)
       if (tabId <= 0) return fail(`switch_tab 参数无效: ${rawValue}`)
       const result = await this.runTool('browser_tabs', { action: 'switch', id: tabId })
+      this.throwIfAborted(runState)
       if (!result.success) return fail(this.toolError(result, 'switch_tab 执行失败'))
-      const ready = await this.waitForPageReady('switch_tab', options)
+      const ready = await this.waitForPageReady('switch_tab', options, runState)
       if (!ready.ok) return fail(ready.error || 'switch_tab 后页面加载未完成')
       return {
         success: true,
@@ -1365,18 +1421,22 @@ export class ScriptRunner {
     }
   }
 
-  private async applyStepDelay(actionType: string, isLastStep: boolean, stepDelayMs: number): Promise<void> {
+  private async applyStepDelay(
+    actionType: string,
+    isLastStep: boolean,
+    stepDelayMs: number,
+    runState: ActiveRunState
+  ): Promise<void> {
     if (isLastStep) return
     if (stepDelayMs <= 0) return
     if (actionType === 'wait' || actionType === 'sleep') return
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, stepDelayMs)
-    })
+    await this.sleep(stepDelayMs, runState)
   }
 
   private async waitForPageReady(
     reason: string,
-    options: ScriptRunOptions
+    options: ScriptRunOptions,
+    runState: ActiveRunState
   ): Promise<{ ok: true } | { ok: false; error: string }> {
     if (!options.waitForPageReady) return { ok: true }
 
@@ -1387,6 +1447,7 @@ export class ScriptRunner {
     let lastError = ''
 
     while (Date.now() - startedAt <= options.pageReadyTimeoutMs) {
+      this.throwIfAborted(runState)
       const result = await this.runTool('browser_evaluate', {
         script: `(() => ({
           readyState: document.readyState || 'loading',
@@ -1394,6 +1455,7 @@ export class ScriptRunner {
           hasBody: Boolean(document.body)
         }))()`,
       })
+      this.throwIfAborted(runState)
 
       if (!result.success) {
         lastError = this.toolError(result, '读取页面就绪状态失败')
@@ -1421,7 +1483,7 @@ export class ScriptRunner {
         }
       }
 
-      await this.sleep(options.pageReadyPollMs)
+      await this.sleep(options.pageReadyPollMs, runState)
     }
 
     const timeoutSeconds = Math.round(options.pageReadyTimeoutMs / 1000)
@@ -1432,11 +1494,21 @@ export class ScriptRunner {
     }
   }
 
-  private async sleep(ms: number): Promise<void> {
+  private async sleep(ms: number, runState?: ActiveRunState): Promise<void> {
     if (ms <= 0) return
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, ms)
-    })
+    const endAt = Date.now() + ms
+    while (Date.now() < endAt) {
+      if (runState) {
+        this.throwIfAborted(runState)
+      }
+      const remaining = endAt - Date.now()
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, Math.min(remaining, 100))
+      })
+    }
+    if (runState) {
+      this.throwIfAborted(runState)
+    }
   }
 
   private normalizeVariables(input?: Record<string, string>): Record<string, string> {
@@ -1707,6 +1779,16 @@ export class ScriptRunner {
       switch_active_tab: '切换到活跃标签页',
     }
     return actionTextMap[actionType] || `执行 ${actionType || 'unknown'}`
+  }
+
+  private throwIfAborted(runState: ActiveRunState): void {
+    if (this.activeRunState !== runState || runState.aborted) {
+      throw new Error('__script_run_aborted__')
+    }
+  }
+
+  private isAbortError(error: unknown): boolean {
+    return error instanceof Error && error.message === '__script_run_aborted__'
   }
 
   private emitOverlaySnapshot(snapshot: ScriptRunOverlaySnapshot): void {

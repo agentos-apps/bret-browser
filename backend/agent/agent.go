@@ -166,6 +166,7 @@ func (t *BridgeScriptTool) Run(ctx context.Context, input string) (string, error
 func (t *BridgeScriptTool) Parameters() map[string]interfaces.ParameterSpec {
 	params := make(map[string]interfaces.ParameterSpec)
 	properties, _ := t.inputSchema["properties"].(map[string]interface{})
+	requiredSet := readRequiredSchemaFields(t.inputSchema)
 	for name, schema := range properties {
 		schemaMap, ok := schema.(map[string]interface{})
 		if !ok {
@@ -180,6 +181,9 @@ func (t *BridgeScriptTool) Parameters() map[string]interfaces.ParameterSpec {
 		}
 		if reqVal, ok := schemaMap["required"].(bool); ok {
 			spec.Required = reqVal
+		}
+		if requiredSet[name] {
+			spec.Required = true
 		}
 		params[name] = spec
 	}
@@ -310,6 +314,7 @@ func (t *MCPTool) Parameters() map[string]interfaces.ParameterSpec {
 	// 将 inputSchema 转换为 ParameterSpec
 	params := make(map[string]interfaces.ParameterSpec)
 	properties, _ := t.inputSchema["properties"].(map[string]interface{})
+	requiredSet := readRequiredSchemaFields(t.inputSchema)
 	for name, schema := range properties {
 		schemaMap, ok := schema.(map[string]interface{})
 		if !ok {
@@ -329,10 +334,29 @@ func (t *MCPTool) Parameters() map[string]interfaces.ParameterSpec {
 		if reqVal, ok := schemaMap["required"].(bool); ok {
 			spec.Required = reqVal
 		}
+		if requiredSet[name] {
+			spec.Required = true
+		}
 
 		params[name] = spec
 	}
 	return params
+}
+
+func readRequiredSchemaFields(inputSchema map[string]interface{}) map[string]bool {
+	requiredSet := make(map[string]bool)
+	if inputSchema == nil {
+		return requiredSet
+	}
+	requiredList, _ := inputSchema["required"].([]interface{})
+	for _, item := range requiredList {
+		name, ok := item.(string)
+		if !ok || strings.TrimSpace(name) == "" {
+			continue
+		}
+		requiredSet[name] = true
+	}
+	return requiredSet
 }
 
 // AgentInstances 存储不同类型的 Agent 实例

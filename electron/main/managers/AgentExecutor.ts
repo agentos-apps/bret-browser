@@ -91,6 +91,10 @@ export class AgentExecutor {
     return run(() => this.executeToolByName(toolName, args))
   }
 
+  stopScriptRun(runId?: string): { ok: boolean; stopped: boolean; runId: string | null } {
+    return this.scriptRunner.stop(runId)
+  }
+
   private executeToolByName(toolName: ToolCallName, args: Record<string, unknown>): Promise<ActionResult> | ActionResult {
     const getArgs = <T extends ToolCallName>() => args as ToolCallArgsMap[T]
 

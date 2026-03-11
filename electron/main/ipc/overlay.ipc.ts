@@ -55,6 +55,15 @@ export function registerOverlayHandlers(context: ManagerContext) {
     context.shellViewManager?.sendToOverlay('overlay:usermenu:hide')
   })
 
+  // 停止脚本回放
+  ipcMain.handle('shell:script-run:stop', async (_event, payload?: { runId?: string }) => {
+    return context.agentExecutor?.stopScriptRun(payload?.runId) || {
+      ok: false,
+      stopped: false,
+      runId: null,
+    }
+  })
+
   // 获取录制状态快照（首次渲染使用）
   ipcMain.handle('shell:recording:state:snapshot', async () => {
     if (context.recordingStatePublisher) {

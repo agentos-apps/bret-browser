@@ -217,6 +217,15 @@ export const OverlayViewApp: React.FC = () => {
     window.browserAPI?.hideUserMenu();
   }, []);
 
+  const handleStopScriptRun = useCallback(async (runId: string) => {
+    hideAndResetScriptRunOverlay(runId);
+    try {
+      await window.browserAPI?.stopScriptRun(runId);
+    } catch (error) {
+      console.warn('[OverlayViewApp] 停止脚本回放失败', error);
+    }
+  }, [hideAndResetScriptRunOverlay]);
+
   const handleOpenScriptRecordingEntry = useCallback(() => {
     setOmnibox(null);
     setHoverIndex(null);
@@ -332,7 +341,7 @@ export const OverlayViewApp: React.FC = () => {
         <ScriptRunOverlayPanel
           state={scriptRunOverlay}
           viewport={windowMetrics}
-          onClose={() => hideAndResetScriptRunOverlay(scriptRunOverlay.runId)}
+          onClose={() => void handleStopScriptRun(scriptRunOverlay.runId)}
         />
       )}
     </div>

@@ -6,30 +6,28 @@
     <title>Bret://tools</title>
     <style>
       :root {
-        /* DESIGN-B: 极简现代 */
-        --color-bg: #FFFFFF;
-        --color-surface: #FFFFFF;
-        --color-surfaceAlt: #F8F9FA;
-        --color-surfaceHover: #F1F3F5;
-
-        --color-text: #212121;
-        --color-textSecondary: #6C757D;
-        --color-textMuted: #ADB5BD;
-
-        --color-primary: #228BE6;
-        --color-primaryHover: #1C7ED6;
-        --color-primaryLight: #E7F5FF;
-        --color-accent: #12B886;
-
-        --color-border: #DEE2E6;
-        --color-borderFocus: #228BE6;
-
-        --radius-sm: 4px;
-        --radius-md: 6px;
-        --radius-lg: 8px;
-
-        --danger: #DC3545;
-        --success: #12B886;
+        --bg: #f3f5f8;
+        --surface: #ffffff;
+        --surface-alt: #f7f9fc;
+        --surface-strong: #eef2f8;
+        --text: #172033;
+        --text-soft: #51607a;
+        --text-faint: #7f8aa3;
+        --line: #d7ddea;
+        --line-strong: #bbc6d8;
+        --primary: #1f6feb;
+        --primary-soft: #e8f0fe;
+        --success: #12805c;
+        --success-soft: #e7f8f2;
+        --danger: #c93a2f;
+        --danger-soft: #fdecea;
+        --warn: #9a6400;
+        --warn-soft: #fff4d6;
+        --radius-sm: 8px;
+        --radius-md: 14px;
+        --radius-lg: 20px;
+        --shadow: 0 14px 40px rgba(16, 24, 40, 0.08);
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
       }
 
       * {
@@ -40,63 +38,34 @@
       body {
         margin: 0;
         padding: 0;
-        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+        min-height: 100%;
+        background:
+          radial-gradient(circle at top right, rgba(31, 111, 235, 0.12), transparent 22%),
+          linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
         -webkit-font-smoothing: antialiased;
       }
 
-      .page {
-        max-width: 1900px;
-        margin: 0 auto;
-        padding: 40px 24px;
-      }
-
-      .header {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-end;
-        gap: 12px;
-        margin-bottom: 32px;
-        padding-bottom: 16px;
-        border-bottom: 1px solid var(--color-border);
-      }
-
-      .title-group h1 {
-        margin: 0;
-        font-size: 28px;
-        font-weight: 600;
-        letter-spacing: -0.01em;
-      }
-
-      .subtitle {
-        margin-top: 4px;
-        color: var(--color-textSecondary);
-        font-size: 13px;
-        font-family: ui-monospace, monospace;
-      }
-
-      .actions {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
       }
 
       button {
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-        background: var(--color-surface);
-        color: var(--color-text);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+        color: var(--text);
         cursor: pointer;
-        padding: 8px 16px;
-        font-size: 13px;
-        font-weight: 500;
-        transition: all 0.15s;
-        outline: none;
+        transition: 0.18s ease;
       }
 
       button:hover:enabled {
-        background: var(--color-surfaceHover);
-        border-color: var(--color-borderFocus);
+        border-color: var(--line-strong);
+        background: var(--surface-alt);
       }
 
       button:disabled {
@@ -105,336 +74,629 @@
       }
 
       button.primary {
-        background: var(--color-primary);
-        border-color: var(--color-primary);
-        color: var(--color-bg);
+        border-color: var(--primary);
+        background: var(--primary);
+        color: #fff;
       }
 
       button.primary:hover:enabled {
-        background: var(--color-primaryHover);
-        border-color: var(--color-primaryHover);
+        background: #185bd0;
+        border-color: #185bd0;
       }
 
       button.danger {
         color: var(--danger);
       }
 
-      button.danger:hover:enabled {
-        background: #fce8e6;
-        border-color: #f1998e;
+      button.ghost-active {
+        background: var(--primary-soft);
+        color: var(--primary);
+        border-color: #bfd1ff;
+      }
+
+      input,
+      textarea,
+      select {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        color: var(--text);
+        padding: 10px 12px;
+        outline: none;
+        transition: 0.18s ease;
+      }
+
+      input:focus,
+      textarea:focus,
+      select:focus {
+        border-color: var(--primary);
+        box-shadow: 0 0 0 4px rgba(31, 111, 235, 0.12);
+      }
+
+      textarea {
+        resize: vertical;
+        min-height: 84px;
+        font-family: var(--mono);
+      }
+
+      .page {
+        max-width: 1840px;
+        margin: 0 auto;
+        padding: 28px 22px 44px;
+      }
+
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 16px;
+        align-items: end;
+        padding: 24px 26px;
+        border: 1px solid rgba(255, 255, 255, 0.7);
+        border-radius: 26px;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(247, 250, 255, 0.96));
+        box-shadow: var(--shadow);
+      }
+
+      .hero h1 {
+        margin: 0;
+        font-size: 30px;
+        letter-spacing: -0.03em;
+      }
+
+      .subtitle {
+        margin-top: 8px;
+        color: var(--text-soft);
+        line-height: 1.6;
+        font-size: 14px;
+      }
+
+      .hero-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 14px;
+      }
+
+      .pill,
+      .count,
+      .health-pill,
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 999px;
+        padding: 6px 10px;
+        font-size: 12px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.8);
+        color: var(--text-soft);
+      }
+
+      .pill.strong,
+      .chip.primary {
+        background: var(--primary-soft);
+        color: var(--primary);
+        border-color: #bfd1ff;
       }
 
       .toolbar {
-        display: flex;
+        margin-top: 18px;
+        display: grid;
+        grid-template-columns: minmax(260px, 1fr) auto auto;
+        gap: 12px;
         align-items: center;
-        gap: 10px;
-        margin-bottom: 14px;
       }
 
-      .toolbar input {
-        flex: 1;
-        min-width: 220px;
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
       }
 
-      .count {
-        color: var(--color-textSecondary);
-        font-size: 13px;
-        white-space: nowrap;
+      .actions button {
+        padding: 10px 14px;
       }
 
       .alert {
-        border-radius: var(--radius-sm);
-        padding: 10px 12px;
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 12px;
         font-size: 13px;
-        margin-bottom: 12px;
+        line-height: 1.5;
+        border: 1px solid transparent;
       }
 
       .alert.error {
-        color: #a50e0e;
-        background: #fce8e6;
-        border: 1px solid #fad2cf;
+        background: var(--danger-soft);
+        border-color: #f5c9c4;
+        color: #8b251d;
       }
 
       .alert.success {
-        color: #0d652d;
-        background: #e6f4ea;
-        border: 1px solid #c7e7d1;
+        background: var(--success-soft);
+        border-color: #bee8d8;
+        color: #0f6548;
+      }
+
+      .message-stack {
+        position: fixed;
+        top: 18px;
+        right: 18px;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: min(360px, calc(100vw - 24px));
+        pointer-events: none;
+      }
+
+      .message-toast {
+        padding: 12px 14px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.96);
+        box-shadow: 0 18px 36px rgba(16, 24, 40, 0.16);
+        font-size: 13px;
+        line-height: 1.55;
+        color: var(--text);
+        transform: translateY(0);
+        opacity: 1;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+
+      .message-toast.success {
+        border-color: #bee8d8;
+        background: rgba(231, 248, 242, 0.98);
+        color: #0f6548;
+      }
+
+      .message-toast.error {
+        border-color: #f5c9c4;
+        background: rgba(253, 236, 234, 0.98);
+        color: #8b251d;
+      }
+
+      .message-toast.info {
+        border-color: #bfd1ff;
+        background: rgba(232, 240, 254, 0.98);
+        color: #1f4fb6;
+      }
+
+      .message-toast.leaving {
+        opacity: 0;
+        transform: translateY(-6px);
       }
 
       .import-panel {
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        padding: 12px;
-        background: #fbfcff;
-        margin-bottom: 14px;
+        margin-top: 14px;
+        padding: 16px;
+        border-radius: 18px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.82);
+        box-shadow: var(--shadow);
       }
 
-      .import-panel h2 {
-        margin: 0 0 10px;
-        font-size: 15px;
+      .panel-grid {
+        margin-top: 18px;
+        display: grid;
+        grid-template-columns: 380px minmax(0, 1fr);
+        gap: 18px;
+        align-items: start;
       }
 
-      .import-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        margin-top: 10px;
-      }
-
-      .layout {
-        display: flex;
-        gap: 16px;
+      .panel-grid.editor-collapsed {
+        grid-template-columns: minmax(0, 1fr);
       }
 
       .panel {
-        flex: 1;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.65);
+        box-shadow: var(--shadow);
         overflow: hidden;
-        background: var(--color-bg);
-      }
-      .panel:first-child {
-        width: 500px;
-        flex: none;
       }
 
       .panel-head {
-        padding: 12px 14px;
-        border-bottom: 1px solid var(--color-border);
-        background: var(--color-surfaceAlt);
-        font-size: 14px;
-        font-weight: 600;
+        padding: 18px 20px 14px;
+        border-bottom: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(248, 250, 254, 0.96), rgba(241, 245, 251, 0.96));
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .panel-desc {
+        margin-top: 5px;
+        color: var(--text-soft);
+        font-size: 13px;
+        line-height: 1.5;
       }
 
       .panel-body {
-        padding: 12px;
+        padding: 18px;
       }
 
       .list {
-        max-height: calc(100vh - 280px);
-        overflow: auto;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 12px;
+        max-height: calc(100vh - 290px);
+        overflow: auto;
+        padding-right: 4px;
       }
 
       .list-empty {
-        padding: 24px 8px;
-        color: var(--color-textSecondary);
+        border: 1px dashed var(--line);
+        border-radius: 18px;
+        padding: 26px 16px;
         text-align: center;
-        font-size: 13px;
+        color: var(--text-soft);
+        background: var(--surface-alt);
       }
 
       .item {
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-        padding: 10px 12px;
+        border: 1px solid #dbe3f0;
+        border-radius: 18px;
+        padding: 14px;
+        background: linear-gradient(180deg, #fff, #fbfcfe);
         cursor: pointer;
-        transition: all 0.15s;
       }
 
       .item:hover {
-        border-color: #b7caef;
+        border-color: #bed0f6;
+        transform: translateY(-1px);
       }
 
       .item.active {
-        border-color: var(--color-primary);
-        background: #eef4ff;
+        border-color: #8cb0f7;
+        background: linear-gradient(180deg, #ffffff, #eef4ff);
       }
 
       .item-title {
-        font-size: 14px;
-        font-weight: 600;
+        font-size: 15px;
+        font-weight: 700;
       }
 
       .item-desc,
       .item-meta {
-        margin-top: 4px;
-        color: var(--color-textSecondary);
+        margin-top: 6px;
         font-size: 12px;
-        line-height: 1.45;
-        word-break: break-all;
+        color: var(--text-soft);
+        line-height: 1.5;
+        word-break: break-word;
       }
 
-      .item-tags {
-        margin-top: 6px;
+      .item-tags,
+      .tag-row,
+      .step-tags {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
       }
 
-      .tag {
-        font-size: 11px;
-        color: #4e5865;
-        padding: 2px 8px;
-        border-radius: var(--radius-full);
-        background: #eef1f5;
+      .item-tags {
+        margin-top: 8px;
       }
 
-      .item-row {
-        margin-top: 8px;
+      .tag,
+      .step-type {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        padding: 4px 9px;
+        font-size: 11px;
+        background: #eef3fb;
+        color: var(--text-soft);
+        border: 1px solid #d9e3f4;
+      }
+
+      .tag.warn,
+      .step-type.warn {
+        background: var(--warn-soft);
+        color: var(--warn);
+        border-color: #f0d28b;
+      }
+
+      .tag.success,
+      .step-type.success {
+        background: var(--success-soft);
+        color: var(--success);
+        border-color: #bee8d8;
+      }
+
+      .step-type.primary {
+        background: var(--primary-soft);
+        color: var(--primary);
+        border-color: #bfd1ff;
+      }
+
+      .item-row,
+      .section-toolbar,
+      .step-toolbar,
+      .toggle-row,
+      .form-actions,
+      .import-actions,
+      .json-toggle-row {
         display: flex;
+        align-items: center;
         justify-content: space-between;
         gap: 8px;
-        align-items: center;
+        flex-wrap: wrap;
       }
 
-      .badge {
-        font-size: 11px;
-        border-radius: var(--radius-full);
-        background: #e8f0fe;
-        color: var(--color-primary);
-        padding: 2px 8px;
-      }
-
-      .item-actions {
+      .item-actions,
+      .compact-actions {
         display: flex;
+        align-items: center;
         gap: 6px;
+        flex-wrap: wrap;
       }
 
-      .item-actions button {
-        padding: 4px 8px;
+      .item-actions button,
+      .compact-actions button {
+        padding: 6px 10px;
         font-size: 12px;
       }
 
       .form-grid {
         display: grid;
+        gap: 18px;
+      }
+
+      .section {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 16px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 254, 0.98));
+      }
+
+      .section-title {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .section-subtitle,
+      .hint {
+        margin-top: 6px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--text-soft);
+      }
+
+      .fields-grid {
+        display: grid;
+        gap: 12px;
+      }
+
+      .fields-grid.two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .field label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text);
+      }
+
+      .field code,
+      .inline-code {
+        font-family: var(--mono);
+      }
+
+      .variable-list,
+      .steps-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .variable-item {
+        display: grid;
+        grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .variable-key {
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--surface-strong);
+        border: 1px solid var(--line);
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--text-soft);
+      }
+
+      .step-card {
+        border: 1px solid #dbe3f0;
+        border-radius: 18px;
+        padding: 14px;
+        background: linear-gradient(180deg, #fff, #fbfcfe);
+      }
+
+      .step-head {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: start;
+      }
+
+      .step-index {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--surface-strong);
+        border: 1px solid var(--line);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .step-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .step-title strong {
+        font-size: 14px;
+      }
+
+      .step-summary,
+      .semantic-box,
+      .validation-stat,
+      .overview-card {
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: var(--surface-alt);
+      }
+
+      .step-summary {
+        margin-top: 10px;
+        padding: 10px 12px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--text-soft);
+      }
+
+      .step-body {
+        margin-top: 12px;
+        display: grid;
+        gap: 12px;
+      }
+
+      .condition-box {
+        border: 1px dashed #c7d2e8;
+        border-radius: 14px;
+        padding: 12px;
+        background: rgba(240, 245, 255, 0.5);
+      }
+
+      .semantic-box {
+        padding: 12px;
+      }
+
+      .semantic-box summary {
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text-soft);
+      }
+
+      .semantic-box pre,
+      .json-preview pre,
+      .validation-log-wrap pre {
+        margin: 10px 0 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-size: 12px;
+        line-height: 1.6;
+        font-family: var(--mono);
+      }
+
+      .overview-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 10px;
       }
 
-      label {
+      .overview-card {
+        padding: 12px;
+      }
+
+      .overview-card strong {
         display: block;
         font-size: 13px;
-        margin-bottom: 6px;
-        color: var(--color-text);
-        font-weight: 500;
       }
 
-      input,
-      textarea {
-        width: 100%;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-        padding: 8px 12px;
-        font-size: 14px;
-        color: var(--color-text);
-        background: var(--color-surfaceAlt);
-        outline: none;
-        transition: all 0.2s;
-      }
-
-      input:focus,
-      textarea:focus {
-        border-color: var(--color-primary);
-        background: var(--color-bg);
-        box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
-      }
-
-      textarea {
-        resize: vertical;
-        min-height: 90px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-      }
-
-      .hint {
+      .overview-card span {
+        display: block;
         margin-top: 5px;
-        color: var(--color-textSecondary);
+        font-size: 12px;
+        color: var(--text-soft);
+      }
+
+      .json-preview {
+        margin-top: 10px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px;
+        background: #f8fbff;
+      }
+
+      .scan-list {
+        margin-top: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .scan-empty {
+        margin-top: 10px;
+        border: 1px dashed var(--line);
+        border-radius: 14px;
+        padding: 14px 12px;
+        color: var(--text-soft);
+        background: var(--surface-alt);
         font-size: 12px;
       }
 
-      .divider {
-        height: 1px;
-        background: var(--color-border);
-        margin: 4px 0;
+      .validation-section {
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 16px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 254, 0.98));
       }
 
-      .toggle-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-
-      .toggle-btn {
-        border-radius: var(--radius-full);
-        padding: 5px 12px;
-      }
-
-      .toggle-btn.active {
-        background: var(--color-primary);
-        border-color: var(--color-primary);
-        color: #ffffff;
-      }
-
-      .form-actions {
+      .validation-actions {
+        margin-top: 10px;
         display: flex;
         justify-content: flex-end;
-        gap: 8px;
-        margin-top: 8px;
       }
 
-      .health-pill {
-        display: inline-flex;
-        align-items: center;
-        border-radius: var(--radius-full);
-        font-size: 11px;
-        padding: 2px 8px;
-        border: 1px solid var(--color-border);
-        color: var(--color-textSecondary);
-        background: #f6f7f8;
+      .validation-result {
+        margin-top: 12px;
+      }
+
+      .validation-stats {
+        margin: 10px 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .validation-stat {
+        padding: 8px 10px;
+        font-size: 12px;
       }
 
       .health-pill.ok {
         color: var(--success);
-        background: #e6f4ea;
-        border-color: #c7e7d1;
+        background: var(--success-soft);
+        border-color: #bee8d8;
       }
 
       .health-pill.fail {
         color: var(--danger);
-        background: #fce8e6;
-        border-color: #fad2cf;
+        background: var(--danger-soft);
+        border-color: #f5c9c4;
       }
 
-      .validation-section {
-        margin-top: 10px;
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-        background: #fafcff;
-        padding: 10px;
-      }
-
-      .validation-head {
-        font-size: 13px;
-        font-weight: 600;
-        margin-bottom: 8px;
-      }
-
-      .validation-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        margin-top: 8px;
-      }
-
-      .validation-result {
-        margin-top: 10px;
-        border-top: 1px solid var(--color-border);
-        padding-top: 10px;
-        font-size: 12px;
-      }
-
-      .validation-stats {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin: 6px 0 10px;
-      }
-
-      .validation-stat {
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-sm);
-        padding: 4px 8px;
-        background: var(--color-bg);
+      .validation-log-wrap {
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: 14px;
       }
 
       .validation-log {
@@ -445,139 +707,281 @@
 
       .validation-log th,
       .validation-log td {
-        border-bottom: 1px solid var(--color-border);
-        padding: 6px 4px;
+        border-bottom: 1px solid var(--line);
+        padding: 8px 10px;
         text-align: left;
         vertical-align: top;
       }
 
       .validation-log th {
-        color: var(--color-textSecondary);
-        font-weight: 600;
+        background: #f6f9ff;
+        color: var(--text-soft);
       }
 
-      @media (max-width: 980px) {
-        .layout {
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        padding: 4px 8px;
+        font-size: 11px;
+        color: var(--primary);
+        background: var(--primary-soft);
+        border: 1px solid #bfd1ff;
+      }
+
+      .muted {
+        color: var(--text-faint);
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      @media (max-width: 1240px) {
+        .panel-grid {
           grid-template-columns: 1fr;
         }
+
         .list {
           max-height: none;
+        }
+      }
+
+      @media (max-width: 920px) {
+        .hero,
+        .toolbar {
+          grid-template-columns: 1fr;
+        }
+
+        .actions {
+          justify-content: flex-start;
+        }
+
+        .fields-grid.two,
+        .overview-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .variable-item,
+        .step-head {
+          grid-template-columns: 1fr;
         }
       }
     </style>
   </head>
   <body>
+    <div id="messageHost" class="message-stack" aria-live="polite" aria-atomic="true"></div>
     <main class="page">
-      <header class="header">
-        <div class="title-group">
+      <section class="hero">
+        <div>
           <h1>工具管理</h1>
-          <div class="subtitle">bret://tools</div>
+
         </div>
         <div class="actions">
           <button type="button" data-action="reload">刷新</button>
           <button type="button" data-action="import-file">导入文件</button>
           <button type="button" data-action="import-text">粘贴导入</button>
           <button type="button" class="primary" data-action="new">新建脚本</button>
+          <input id="fileInput" type="file" accept=".json,application/json" hidden />
         </div>
-        <input id="fileInput" type="file" accept=".json,application/json" hidden />
-      </header>
+      </section>
 
       <div class="toolbar">
-        <input id="searchInput" type="text" placeholder="搜索脚本名称 / 描述 / URL" />
+        <input id="searchInput" type="text" placeholder="搜索脚本名称 / 描述 / URL / 标签" />
         <span id="countText" class="count">共 0 条</span>
+        <span id="activeModeText" class="count">编辑模式：结构化</span>
       </div>
 
-      <div id="errorBox" class="alert error" style="display:none;"></div>
-      <div id="noticeBox" class="alert success" style="display:none;"></div>
+      <div id="errorBox" class="alert error hidden"></div>
+      <div id="noticeBox" class="alert success hidden"></div>
 
-      <section id="importPanel" class="import-panel" style="display:none;">
-        <h2>粘贴导入</h2>
+      <section id="importPanel" class="import-panel hidden">
+        <div class="section-toolbar">
+          <div>
+            <h2 class="panel-title">粘贴导入</h2>
+            <div class="panel-desc">支持 `{ scripts: [...] }` 或直接粘贴脚本数组。遇到重复 ID 时可选择覆盖。</div>
+          </div>
+        </div>
         <textarea
           id="importText"
-          rows="6"
+          rows="8"
           spellcheck="false"
           placeholder="支持 scripts 数组或脚本数组 JSON"
         ></textarea>
-        <div id="importErrorBox" class="alert error" style="display:none;margin-top:10px;margin-bottom:0;"></div>
-        <div class="import-actions">
+        <div id="importErrorBox" class="alert error hidden"></div>
+        <div class="import-actions" style="margin-top:12px;">
           <button type="button" data-action="import-cancel">取消</button>
           <button type="button" class="primary" data-action="import-confirm">确认导入</button>
         </div>
       </section>
 
-      <section class="layout">
-        <div class="panel">
-          <div class="panel-head">脚本列表</div>
+      <section id="panelGrid" class="panel-grid editor-collapsed">
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">脚本列表</h2>
+          </div>
           <div class="panel-body">
+            <div id="listOverview" class="overview-grid" style="margin-bottom:14px;"></div>
             <div id="listBox" class="list"></div>
           </div>
-        </div>
+        </section>
 
-        <div class="panel">
-          <div id="formTitle" class="panel-head">创建脚本</div>
+        <section id="editorPanel" class="panel hidden">
+          <div class="panel-head">
+            <div class="section-toolbar">
+              <div>
+                <h2 id="formTitle" class="panel-title">创建脚本</h2>
+                <div class="panel-desc">优先使用结构化模式编辑步骤；如果脚本字段比较特殊，可以切换到 JSON 模式直接处理原始数组。</div>
+              </div>
+              <div class="compact-actions">
+                <button type="button" id="visualModeBtn" class="ghost-active" data-action="editor-visual">结构化模式</button>
+                <button type="button" id="jsonModeBtn" data-action="editor-json">JSON 模式</button>
+              </div>
+            </div>
+          </div>
+
           <div class="panel-body">
             <div class="form-grid">
-              <div>
-                <label for="nameInput">脚本名称 *</label>
-                <input id="nameInput" type="text" />
-              </div>
-              <div>
-                <label for="descriptionInput">脚本描述</label>
-                <input id="descriptionInput" type="text" placeholder="简单描述脚本用途" />
-              </div>
-              <div>
-                <label for="urlInput">起始 URL *</label>
-                <input id="urlInput" type="text" placeholder="https://example.com" />
-              </div>
-              <div>
-                <label for="tagsInput">标签（逗号分隔）</label>
-                <input id="tagsInput" type="text" placeholder="登录, 数据抓取" />
-              </div>
-              <div>
-                <label for="actionsInput">脚本步骤（JSON 数组）*</label>
-                <textarea id="actionsInput" rows="8" spellcheck="false"></textarea>
-                <div class="hint">步骤结构请参考录制脚本格式，至少包含 1 条动作。</div>
-              </div>
-              <div>
-                <label for="variablesInput">预设变量（JSON 对象）</label>
-                <textarea id="variablesInput" rows="4" spellcheck="false" placeholder='{"username":"demo"}'></textarea>
-              </div>
-
-              <div class="divider"></div>
-
-              <div>
-                <label>作为工具供 LLM 调用</label>
-                <div class="toggle-row">
-                  <button id="mcpToggle" type="button" class="toggle-btn">未启用</button>
-                  <span class="hint">启用后，LLM 可将该脚本作为额外工具调用。</span>
+              <section class="section">
+                <div class="section-toolbar">
+                  <div>
+                    <h3 class="section-title">基础信息</h3>
+                    <div class="section-subtitle">名称、URL、标签会直接影响脚本检索与调用体验。</div>
+                  </div>
                 </div>
-              </div>
+                <div class="fields-grid two" style="margin-top:12px;">
+                  <div class="field">
+                    <label for="nameInput">脚本名称 *</label>
+                    <input id="nameInput" type="text" placeholder="例如：登录后台并进入报表页" />
+                  </div>
+                  <div class="field">
+                    <label for="urlInput">起始 URL *</label>
+                    <input id="urlInput" type="text" placeholder="https://example.com/login" />
+                  </div>
+                </div>
+                <div class="fields-grid" style="margin-top:12px;">
+                  <div class="field">
+                    <label for="descriptionInput">脚本描述</label>
+                    <textarea id="descriptionInput" rows="3" placeholder="描述脚本的业务场景、前置条件、输出结果"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="tagsInput">标签（逗号分隔）</label>
+                    <input id="tagsInput" type="text" placeholder="登录, 报表, 导出" />
+                  </div>
+                </div>
+              </section>
 
-              <div id="mcpFields" style="display:none;">
-                <div style="display:grid;gap:10px;">
+              <section class="section">
+                <div class="section-toolbar">
                   <div>
-                    <label for="mcpNameInput">工具命令名称 *</label>
-                    <input id="mcpNameInput" type="text" placeholder="如: run_login_flow" />
+                    <h3 class="section-title">脚本变量</h3>
+                    <div class="section-subtitle">变量可在 URL、选择器、输入值、JS 代码、文件路径中通过 <span class="inline-code">${变量名}</span> 引用。</div>
                   </div>
-                  <div>
-                    <label for="mcpDescInput">工具命令描述</label>
-                    <input id="mcpDescInput" type="text" placeholder="描述该工具能完成的任务" />
+                  <div class="compact-actions">
+                    <button type="button" data-action="variable-add">新增变量</button>
                   </div>
+                </div>
+                <div id="variablesList" class="variable-list" style="margin-top:12px;"></div>
+                <div class="json-preview">
+                  <div class="section-toolbar">
+                    <strong style="font-size:12px;">变量 JSON 预览</strong>
+                    <button type="button" data-action="variables-format">格式化</button>
+                  </div>
+                  <textarea id="variablesInput" rows="5" spellcheck="false" placeholder='{"username":"demo"}' style="margin-top:10px;"></textarea>
+                </div>
+              </section>
+
+              <section class="section">
+                <div class="section-toolbar">
                   <div>
+                    <h3 class="section-title">脚本步骤</h3>
+                    <div class="section-subtitle">当前已按步骤类型展开字段。适合逐步核对选择器、输入值、提取变量、上传文件和条件执行。</div>
+                  </div>
+                  <div class="compact-actions">
+                    <select id="addActionSelect" style="width:auto;min-width:170px;">
+                      <option value="">新增步骤...</option>
+                    </select>
+                    <button type="button" data-action="action-add">添加</button>
+                    <button type="button" data-action="actions-format">格式化 JSON</button>
+                  </div>
+                </div>
+
+                <div id="actionOverview" class="overview-grid" style="margin-top:12px;"></div>
+
+                <div id="visualEditor" style="margin-top:12px;">
+                  <div id="stepsList" class="steps-list"></div>
+                </div>
+
+                <div id="jsonEditor" class="hidden" style="margin-top:12px;">
+                  <div class="json-toggle-row">
+                    <div class="hint">原始 JSON 模式适合处理本页未覆盖的高级字段。切回结构化模式时会重新解析。</div>
+                    <button type="button" data-action="actions-apply-json">应用到结构化编辑器</button>
+                  </div>
+                  <textarea id="actionsInput" rows="16" spellcheck="false" placeholder="请输入脚本步骤 JSON 数组" style="margin-top:10px;"></textarea>
+                </div>
+              </section>
+
+              <section class="section">
+                <div class="section-toolbar">
+                  <div>
+                    <h3 class="section-title">MCP 工具配置</h3>
+                    <div class="section-subtitle">启用后，该脚本可被 LLM 作为额外工具调用。命令名建议保持稳定、语义明确。</div>
+                  </div>
+                  <button id="mcpToggle" type="button">未启用</button>
+                </div>
+                <div id="mcpFields" class="hidden" style="margin-top:12px;">
+                  <div class="fields-grid two">
+                    <div class="field">
+                      <label for="mcpNameInput">工具命令名称 *</label>
+                      <input id="mcpNameInput" type="text" placeholder="run_login_and_export" />
+                    </div>
+                    <div class="field">
+                      <label for="mcpDescInput">工具命令描述</label>
+                      <input id="mcpDescInput" type="text" placeholder="登录系统并导出日报表" />
+                    </div>
+                  </div>
+                  <div class="field" style="margin-top:12px;">
                     <label for="mcpSchemaInput">输入参数（JSON Schema，可选）</label>
                     <textarea
                       id="mcpSchemaInput"
-                      rows="6"
+                      rows="7"
                       spellcheck="false"
                       placeholder='{"type":"object","properties":{"keyword":{"type":"string"}}}'
                     ></textarea>
                   </div>
                 </div>
-              </div>
+              </section>
 
-              <div class="validation-section">
-                <div class="validation-head">回放验证</div>
-                <div>
+              <section class="section">
+                <div class="section-toolbar">
+                  <div>
+                    <h3 class="section-title">脚本变量扫描</h3>
+                    <div class="section-subtitle">自动扫描步骤、起始 URL、JS 和文件路径中的 <span class="inline-code">${变量名}</span>，用于补齐 MCP 参数定义。</div>
+                  </div>
+                  <div class="compact-actions">
+                    <button type="button" data-action="scan-generate-schema">一键生成 Schema</button>
+                    <button type="button" data-action="scan-sync-variables">补齐缺失变量</button>
+                  </div>
+                </div>
+                <div id="scanSummary" class="hint" style="margin-top:12px;"></div>
+                <div id="scanList" class="scan-list"></div>
+                <div class="json-preview">
+                  <div class="section-toolbar">
+                    <strong style="font-size:12px;">建议的 MCP 参数 Schema</strong>
+                    <button type="button" data-action="scan-copy-schema">写入 MCP 配置</button>
+                  </div>
+                  <textarea id="scanSchemaPreview" rows="8" spellcheck="false" readonly style="margin-top:10px;"></textarea>
+                </div>
+              </section>
+
+              <section class="validation-section">
+                <div class="section-toolbar">
+                  <div>
+                    <h3 class="section-title">回放验证</h3>
+                    <div class="section-subtitle">直接调用 `browser_script_run`。会把脚本预设变量与此处临时变量合并后执行。</div>
+                  </div>
+                </div>
+                <div class="field" style="margin-top:12px;">
                   <label for="validateVariablesInput">临时变量覆盖（JSON 对象，可选）</label>
                   <textarea
                     id="validateVariablesInput"
@@ -590,7 +994,7 @@
                   <button id="validateBtn" type="button" data-action="form-validate">回放验证</button>
                 </div>
                 <div id="validationBox" class="validation-result"></div>
-              </div>
+              </section>
 
               <div class="form-actions">
                 <button type="button" data-action="form-reset">取消</button>
@@ -598,12 +1002,36 @@
               </div>
             </div>
           </div>
-        </div>
+        </section>
       </section>
     </main>
 
     <script>
       const DEFAULT_BACKEND_BASE_URL = 'http://127.0.0.1:8080'
+
+      const ACTION_TYPES = [
+        { value: 'click', label: '点击', category: '基础' },
+        { value: 'input', label: '输入', category: '基础' },
+        { value: 'select', label: '选择', category: '基础' },
+        { value: 'navigate', label: '页面跳转', category: '基础' },
+        { value: 'wait', label: '等待元素', category: '等待' },
+        { value: 'sleep', label: '固定延时', category: '等待' },
+        { value: 'scroll', label: '滚动页面', category: '等待' },
+        { value: 'extract_text', label: '提取文本', category: '提取' },
+        { value: 'extract_html', label: '提取 HTML', category: '提取' },
+        { value: 'extract_attribute', label: '提取属性', category: '提取' },
+        { value: 'execute_js', label: '执行 JS', category: '高级' },
+        { value: 'upload_file', label: '上传文件', category: '高级' },
+        { value: 'keyboard', label: '键盘操作', category: '高级' },
+        { value: 'open_tab', label: '新开标签页', category: '标签页' },
+        { value: 'switch_tab', label: '切换标签页', category: '标签页' },
+        { value: 'switch_active_tab', label: '切换到活跃标签页', category: '标签页' },
+      ]
+
+      const ACTION_TYPE_LABELS = ACTION_TYPES.reduce((acc, item) => {
+        acc[item.value] = item.label
+        return acc
+      }, {})
 
       const state = {
         scripts: [],
@@ -617,27 +1045,45 @@
         validationByScriptId: {},
         validateVariablesText: '{}',
         formMode: 'create',
+        editorOpen: false,
         importOpen: false,
+        actionEditorMode: 'visual',
         form: createEmptyForm(),
       }
 
       const els = {
         searchInput: document.getElementById('searchInput'),
         countText: document.getElementById('countText'),
+        activeModeText: document.getElementById('activeModeText'),
+        panelGrid: document.getElementById('panelGrid'),
+        editorPanel: document.getElementById('editorPanel'),
         errorBox: document.getElementById('errorBox'),
         noticeBox: document.getElementById('noticeBox'),
+        messageHost: document.getElementById('messageHost'),
         importPanel: document.getElementById('importPanel'),
         importText: document.getElementById('importText'),
         importErrorBox: document.getElementById('importErrorBox'),
         fileInput: document.getElementById('fileInput'),
         listBox: document.getElementById('listBox'),
+        listOverview: document.getElementById('listOverview'),
         formTitle: document.getElementById('formTitle'),
+        visualModeBtn: document.getElementById('visualModeBtn'),
+        jsonModeBtn: document.getElementById('jsonModeBtn'),
+        visualEditor: document.getElementById('visualEditor'),
+        jsonEditor: document.getElementById('jsonEditor'),
         nameInput: document.getElementById('nameInput'),
         descriptionInput: document.getElementById('descriptionInput'),
         urlInput: document.getElementById('urlInput'),
         tagsInput: document.getElementById('tagsInput'),
         actionsInput: document.getElementById('actionsInput'),
+        actionOverview: document.getElementById('actionOverview'),
+        addActionSelect: document.getElementById('addActionSelect'),
+        stepsList: document.getElementById('stepsList'),
+        variablesList: document.getElementById('variablesList'),
         variablesInput: document.getElementById('variablesInput'),
+        scanSummary: document.getElementById('scanSummary'),
+        scanList: document.getElementById('scanList'),
+        scanSchemaPreview: document.getElementById('scanSchemaPreview'),
         mcpToggle: document.getElementById('mcpToggle'),
         mcpFields: document.getElementById('mcpFields'),
         mcpNameInput: document.getElementById('mcpNameInput'),
@@ -649,6 +1095,8 @@
         saveBtn: document.getElementById('saveBtn'),
       }
 
+      let messageSeed = 0
+
       function createEmptyForm() {
         return {
           id: undefined,
@@ -656,12 +1104,22 @@
           description: '',
           url: '',
           tagsText: '',
+          actions: [],
           actionsText: '[]',
-          variablesText: '',
+          variables: {},
+          variablesText: '{}',
           mcpEnabled: false,
           mcpCommandName: '',
           mcpCommandDescription: '',
           mcpInputSchemaText: '',
+        }
+      }
+
+      function clone(value) {
+        try {
+          return JSON.parse(JSON.stringify(value))
+        } catch {
+          return value
         }
       }
 
@@ -672,6 +1130,15 @@
         } catch {
           return fallback
         }
+      }
+
+      function escapeHtml(value) {
+        return String(value || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
       }
 
       function formatTime(value) {
@@ -695,6 +1162,130 @@
         }
       }
 
+      function normalizeCondition(condition) {
+        if (!condition || typeof condition !== 'object') return null
+        return {
+          variable: String(condition.variable || ''),
+          operator: String(condition.operator || '='),
+          value: String(condition.value || ''),
+          enabled: Boolean(condition.enabled),
+        }
+      }
+
+      function normalizeAction(action, index) {
+        const raw = action && typeof action === 'object' ? clone(action) : {}
+        const normalized = {
+          type: String(raw.type || 'click'),
+          timestamp: typeof raw.timestamp === 'number' ? raw.timestamp : Date.now() + index,
+          selector: String(raw.selector || ''),
+          xpath: String(raw.xpath || ''),
+          value: raw.value === undefined || raw.value === null ? '' : String(raw.value),
+          url: String(raw.url || ''),
+          duration: typeof raw.duration === 'number' ? raw.duration : 1000,
+          x: typeof raw.x === 'number' ? raw.x : 0,
+          y: typeof raw.y === 'number' ? raw.y : 0,
+          text: String(raw.text || ''),
+          tag_name: String(raw.tag_name || ''),
+          attrs: raw.attrs && typeof raw.attrs === 'object' ? raw.attrs : {},
+          key: String(raw.key || 'enter'),
+          extract_type: String(raw.extract_type || ''),
+          attribute_name: String(raw.attribute_name || ''),
+          js_code: String(raw.js_code || ''),
+          variable_name: String(raw.variable_name || ''),
+          extracted_data: String(raw.extracted_data || ''),
+          file_paths: Array.isArray(raw.file_paths) ? raw.file_paths.map((item) => String(item)) : [],
+          file_names: Array.isArray(raw.file_names) ? raw.file_names.map((item) => String(item)) : [],
+          description: String(raw.description || ''),
+          multiple: Boolean(raw.multiple),
+          accept: String(raw.accept || ''),
+          remark: String(raw.remark || ''),
+          scroll_x: typeof raw.scroll_x === 'number' ? raw.scroll_x : 0,
+          scroll_y: typeof raw.scroll_y === 'number' ? raw.scroll_y : 0,
+          condition: normalizeCondition(raw.condition),
+          intent: raw.intent && typeof raw.intent === 'object' ? raw.intent : undefined,
+          accessibility: raw.accessibility && typeof raw.accessibility === 'object' ? raw.accessibility : undefined,
+          context: raw.context && typeof raw.context === 'object' ? raw.context : undefined,
+          evidence: raw.evidence && typeof raw.evidence === 'object' ? raw.evidence : undefined,
+        }
+
+        if (!normalized.extract_type && normalized.type.startsWith('extract_')) {
+          normalized.extract_type = normalized.type.replace('extract_', '')
+        }
+
+        return normalized
+      }
+
+      function normalizeActions(actions) {
+        return Array.isArray(actions) ? actions.map((item, index) => normalizeAction(item, index)) : []
+      }
+
+      function normalizeVariables(value) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+        const next = {}
+        Object.keys(value).forEach((key) => {
+          next[key] = value[key] === undefined || value[key] === null ? '' : String(value[key])
+        })
+        return next
+      }
+
+      function syncSerializedFields() {
+        state.form.variables = normalizeVariables(state.form.variables)
+        state.form.actions = normalizeActions(state.form.actions)
+        state.form.variablesText = prettyJson(state.form.variables, '{}')
+        state.form.actionsText = prettyJson(state.form.actions, '[]')
+      }
+
+      function buildActionDraft(type) {
+        const base = normalizeAction({ type, timestamp: Date.now() }, 0)
+        if (type === 'extract_text' || type === 'extract_html' || type === 'extract_attribute') {
+          base.variable_name = `data_${state.form.actions.length}`
+        }
+        if (type === 'extract_attribute') {
+          base.attribute_name = 'href'
+        }
+        if (type === 'execute_js') {
+          base.js_code = 'return document.title;'
+          base.variable_name = `result_${state.form.actions.length}`
+        }
+        if (type === 'sleep') {
+          base.duration = 1000
+        }
+        if (type === 'switch_tab') {
+          base.value = '0'
+        }
+        if (type === 'keyboard') {
+          base.key = 'enter'
+        }
+        return base
+      }
+
+      function getActionTypeMeta(type) {
+        return ACTION_TYPES.find((item) => item.value === type) || { label: type || '未知类型', category: '自定义' }
+      }
+
+      function getActionSummary(action) {
+        const meta = getActionTypeMeta(action.type)
+        if (action.type === 'click') return action.selector || action.xpath || action.description || '点击指定元素'
+        if (action.type === 'input') return `${action.selector || action.xpath || '目标元素'} ← ${action.value || '未填写输入值'}`
+        if (action.type === 'select') return `${action.selector || action.xpath || '目标选择框'} ← ${action.value || '未填写选项值'}`
+        if (action.type === 'navigate' || action.type === 'open_tab') return action.url || '未填写 URL'
+        if (action.type === 'wait') return action.selector || action.xpath || '等待目标元素出现'
+        if (action.type === 'sleep') return `固定等待 ${action.duration || 0} ms`
+        if (action.type === 'scroll') return `滚动到 X=${action.scroll_x || 0}, Y=${action.scroll_y || 0}`
+        if (action.type === 'extract_text' || action.type === 'extract_html') return `${meta.label} → ${action.variable_name || '未命名变量'}`
+        if (action.type === 'extract_attribute') return `${action.attribute_name || '属性'} → ${action.variable_name || '未命名变量'}`
+        if (action.type === 'execute_js') return `${action.variable_name || '未命名变量'} ← JS 执行结果`
+        if (action.type === 'upload_file') return `${action.selector || action.xpath || '上传控件'} ← ${action.file_paths && action.file_paths.length ? `${action.file_paths.length} 个文件` : '未填写文件路径'}`
+        if (action.type === 'keyboard') return `${action.key || 'enter'} ${action.selector ? `@ ${action.selector}` : ''}`.trim()
+        if (action.type === 'switch_tab') return `切换到第 ${action.value || 0} 个标签页`
+        if (action.type === 'switch_active_tab') return '切换到当前活跃标签页'
+        return '请补充该步骤详情'
+      }
+
+      function createOverviewCard(title, value, desc) {
+        return `<div class="overview-card"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(value)}</span><span class="muted">${escapeHtml(desc)}</span></div>`
+      }
+
       function replacePlaceholders(text, params) {
         if (typeof text !== 'string' || !text) return text
         return text.replace(/\$\{([^}]+)\}/g, (_, key) => {
@@ -705,12 +1296,8 @@
       }
 
       function applyVariableReplacements(value, params) {
-        if (typeof value === 'string') {
-          return replacePlaceholders(value, params)
-        }
-        if (Array.isArray(value)) {
-          return value.map((item) => applyVariableReplacements(item, params))
-        }
+        if (typeof value === 'string') return replacePlaceholders(value, params)
+        if (Array.isArray(value)) return value.map((item) => applyVariableReplacements(item, params))
         if (value && typeof value === 'object') {
           const next = {}
           Object.keys(value).forEach((key) => {
@@ -721,28 +1308,76 @@
         return value
       }
 
-      function getValidationRecord(scriptId) {
-        if (!scriptId) return null
-        return state.validationByScriptId[scriptId] || null
+      function collectTemplateVariablesFromString(text, bucket) {
+        if (typeof text !== 'string' || !text) return
+        const patterns = [/\$\{([^{}]+)\}/g, /\{\{([^{}]+)\}\}/g]
+        patterns.forEach((regex) => {
+          let match = regex.exec(text)
+          while (match) {
+            const name = String(match[1] || '').trim()
+            if (name) bucket.add(name)
+            match = regex.exec(text)
+          }
+        })
       }
 
-      function getValidationHealthText(scriptId) {
-        const record = getValidationRecord(scriptId)
-        if (!record) return '<span class="health-pill">未验证</span>'
-        const timeText = formatTime(record.timestamp)
-        if (record.success) {
-          return `<span class="health-pill ok">验证通过${timeText ? `（${escapeHtml(timeText)}）` : ''}</span>`
+      function collectTemplateVariables(value, bucket) {
+        if (typeof value === 'string') {
+          collectTemplateVariablesFromString(value, bucket)
+          return
         }
-        return `<span class="health-pill fail">验证失败${timeText ? `（${escapeHtml(timeText)}）` : ''}</span>`
+        if (Array.isArray(value)) {
+          value.forEach((item) => collectTemplateVariables(item, bucket))
+          return
+        }
+        if (value && typeof value === 'object') {
+          Object.values(value).forEach((item) => collectTemplateVariables(item, bucket))
+        }
       }
 
-      function escapeHtml(value) {
-        return String(value || '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#39;')
+      function getDetectedTemplateVariables() {
+        const names = new Set()
+        collectTemplateVariables(state.form.url, names)
+        collectTemplateVariables(state.form.actions || [], names)
+        return Array.from(names).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+      }
+
+      function buildSuggestedMcpSchema() {
+        const variableNames = getDetectedTemplateVariables()
+        const properties = {}
+        variableNames.forEach((name) => {
+          const defaultValue = state.form.variables && Object.prototype.hasOwnProperty.call(state.form.variables, name)
+            ? state.form.variables[name]
+            : ''
+          const label = /name/i.test(name)
+            ? '名称'
+            : /url|link/i.test(name)
+              ? '地址'
+              : /keyword|query|search/i.test(name)
+                ? '关键词'
+                : /phone|mobile|tel/i.test(name)
+                  ? '手机号'
+                  : /email/i.test(name)
+                    ? '邮箱'
+                    : /code|otp|captcha/i.test(name)
+                      ? '验证码'
+                      : /password|pwd/i.test(name)
+                        ? '密码'
+                        : '变量值'
+          const description = defaultValue
+            ? `脚本变量 ${name}，默认值：${defaultValue}`
+            : `脚本变量 ${name}，用于动态注入${label}`
+          properties[name] = {
+            type: 'string',
+            description,
+          }
+        })
+
+        return {
+          type: 'object',
+          properties,
+          required: variableNames,
+        }
       }
 
       function getBaseUrl() {
@@ -760,9 +1395,8 @@
         const tokenGetter = window.authAPI && typeof window.authAPI.getToken === 'function'
           ? window.authAPI.getToken
           : null
-        if (!tokenGetter) {
-          throw new Error('当前页面未获取到鉴权能力，请重启应用后重试。')
-        }
+        if (!tokenGetter) throw new Error('当前页面未获取到鉴权能力，请重启应用后重试。')
+
         const token = await tokenGetter()
         if (token) headers.Authorization = `Bearer ${token}`
 
@@ -789,6 +1423,21 @@
           throw new Error(message)
         }
         return data
+      }
+
+      function getValidationRecord(scriptId) {
+        if (!scriptId) return null
+        return state.validationByScriptId[scriptId] || null
+      }
+
+      function getValidationHealthText(scriptId) {
+        const record = getValidationRecord(scriptId)
+        if (!record) return '<span class="health-pill">未验证</span>'
+        const timeText = formatTime(record.timestamp)
+        if (record.success) {
+          return `<span class="health-pill ok">验证通过${timeText ? ` · ${escapeHtml(timeText)}` : ''}</span>`
+        }
+        return `<span class="health-pill fail">验证失败${timeText ? ` · ${escapeHtml(timeText)}` : ''}</span>`
       }
 
       function normalizeScriptRunResult(script, result, executedAt) {
@@ -837,10 +1486,12 @@
         const query = String(state.search || '').trim().toLowerCase()
         if (!query) return state.scripts
         return state.scripts.filter((script) => {
+          const tagsText = Array.isArray(script.tags) ? script.tags.join(' ') : ''
           return (
             String(script.name || '').toLowerCase().includes(query) ||
             String(script.description || '').toLowerCase().includes(query) ||
-            String(script.url || '').toLowerCase().includes(query)
+            String(script.url || '').toLowerCase().includes(query) ||
+            tagsText.toLowerCase().includes(query)
           )
         })
       }
@@ -853,39 +1504,97 @@
       function setError(text) {
         if (!els.errorBox) return
         if (!text) {
-          els.errorBox.style.display = 'none'
+          els.errorBox.classList.add('hidden')
           els.errorBox.textContent = ''
           return
         }
-        els.errorBox.style.display = 'block'
+        els.errorBox.classList.remove('hidden')
         els.errorBox.textContent = String(text)
       }
 
       function setNotice(text) {
         if (!els.noticeBox) return
         if (!text) {
-          els.noticeBox.style.display = 'none'
+          els.noticeBox.classList.add('hidden')
           els.noticeBox.textContent = ''
           return
         }
-        els.noticeBox.style.display = 'block'
+        els.noticeBox.classList.remove('hidden')
         els.noticeBox.textContent = String(text)
+      }
+
+      function showMessage(text, type = 'info', duration = 2600) {
+        if (!text || !els.messageHost) return
+
+        const toast = document.createElement('div')
+        const id = `message-${Date.now()}-${messageSeed += 1}`
+        toast.id = id
+        toast.className = `message-toast ${type}`
+        toast.textContent = String(text)
+        els.messageHost.appendChild(toast)
+
+        const removeToast = () => {
+          toast.classList.add('leaving')
+          window.setTimeout(() => {
+            if (toast.parentNode) toast.parentNode.removeChild(toast)
+          }, 220)
+        }
+
+        window.setTimeout(removeToast, Math.max(1200, duration))
       }
 
       function setImportError(text) {
         if (!els.importErrorBox) return
         if (!text) {
-          els.importErrorBox.style.display = 'none'
+          els.importErrorBox.classList.add('hidden')
           els.importErrorBox.textContent = ''
           return
         }
-        els.importErrorBox.style.display = 'block'
+        els.importErrorBox.classList.remove('hidden')
         els.importErrorBox.textContent = String(text)
+      }
+
+      function setActionEditorMode(mode) {
+        state.actionEditorMode = mode === 'json' ? 'json' : 'visual'
+        if (state.actionEditorMode === 'json') {
+          state.form.actionsText = prettyJson(state.form.actions, '[]')
+        }
+        renderForm()
       }
 
       function setForm(nextForm) {
         state.form = { ...state.form, ...nextForm }
+        if (Object.prototype.hasOwnProperty.call(nextForm, 'actions')) {
+          state.form.actions = normalizeActions(state.form.actions)
+          state.form.actionsText = prettyJson(state.form.actions, '[]')
+        }
+        if (Object.prototype.hasOwnProperty.call(nextForm, 'variables')) {
+          state.form.variables = normalizeVariables(state.form.variables)
+          state.form.variablesText = prettyJson(state.form.variables, '{}')
+        }
         renderForm()
+      }
+
+      function setEditorOpen(open) {
+        state.editorOpen = Boolean(open)
+        if (els.editorPanel) els.editorPanel.classList.toggle('hidden', !state.editorOpen)
+        if (els.panelGrid) els.panelGrid.classList.toggle('editor-collapsed', !state.editorOpen)
+        if (els.activeModeText) {
+          els.activeModeText.classList.toggle('hidden', !state.editorOpen)
+        }
+      }
+
+      function openCreateForm() {
+        state.form = createEmptyForm()
+        state.formMode = 'create'
+        state.activeScriptId = null
+        state.validationPanelScriptId = null
+        state.validateVariablesText = '{}'
+        state.actionEditorMode = 'visual'
+        setEditorOpen(true)
+        setError('')
+        setNotice('')
+        renderAll()
       }
 
       function resetForm() {
@@ -894,12 +1603,15 @@
         state.activeScriptId = null
         state.validationPanelScriptId = null
         state.validateVariablesText = '{}'
+        state.actionEditorMode = 'visual'
+        setEditorOpen(false)
         setError('')
         setNotice('')
         renderAll()
       }
 
-      function selectScript(script) {
+      function selectScript(script, options = {}) {
+        const openEditor = Object.prototype.hasOwnProperty.call(options, 'openEditor') ? Boolean(options.openEditor) : true
         state.activeScriptId = script.id
         state.validationPanelScriptId = script.id
         state.validateVariablesText = prettyJson(script.variables || {}, '{}')
@@ -910,13 +1622,17 @@
           description: script.description || '',
           url: script.url || '',
           tagsText: Array.isArray(script.tags) ? script.tags.join(', ') : '',
+          actions: normalizeActions(script.actions || []),
           actionsText: prettyJson(script.actions || [], '[]'),
-          variablesText: prettyJson(script.variables || undefined, ''),
+          variables: normalizeVariables(script.variables || {}),
+          variablesText: prettyJson(script.variables || {}, '{}'),
           mcpEnabled: Boolean(script.is_mcp_command),
           mcpCommandName: script.mcp_command_name || '',
           mcpCommandDescription: script.mcp_command_description || '',
-          mcpInputSchemaText: prettyJson(script.mcp_input_schema || undefined, ''),
+          mcpInputSchemaText: prettyJson(script.mcp_input_schema || {}, ''),
         }
+        state.actionEditorMode = 'visual'
+        setEditorOpen(openEditor)
         setError('')
         setNotice('')
         renderAll()
@@ -931,71 +1647,391 @@
         return []
       }
 
+      function renderListOverview() {
+        if (!els.listOverview) return
+        const scripts = getFilteredScripts()
+        const mcpCount = scripts.filter((item) => item && item.is_mcp_command).length
+        const validatedCount = scripts.filter((item) => state.validationByScriptId[item.id]).length
+        els.listOverview.innerHTML = [
+          createOverviewCard('当前结果', `${scripts.length} 条脚本`, '已应用搜索过滤'),
+          createOverviewCard('MCP 已启用', `${mcpCount} 条`, '可被 LLM 调用'),
+          createOverviewCard('已验证', `${validatedCount} 条`, '当前页面内缓存'),
+        ].join('')
+      }
+
       function renderList() {
         if (!els.listBox) return
         const filtered = getFilteredScripts()
-        if (els.countText) {
-          els.countText.textContent = `共 ${filtered.length} 条`
-        }
+        if (els.countText) els.countText.textContent = `共 ${filtered.length} 条`
+        renderListOverview()
 
         if (!filtered.length) {
           els.listBox.innerHTML = '<div class="list-empty">暂无脚本，请先创建或从后端导入。</div>'
           return
         }
 
-        els.listBox.innerHTML = filtered
-          .map((script) => {
-            const activeClass = script.id === state.activeScriptId ? 'item active' : 'item'
-            const validating = state.validatingScriptId === script.id
-            const healthText = getValidationHealthText(script.id)
-            const tags = Array.isArray(script.tags)
-              ? script.tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join('')
-              : ''
-            return `
-              <article class="${activeClass}" data-script-id="${escapeHtml(script.id)}">
-                <div class="item-title">${escapeHtml(script.name || '未命名脚本')}</div>
-                <div class="item-desc">${escapeHtml(script.description || '暂无描述')}</div>
-                <div class="item-meta">${escapeHtml(script.url ? `URL: ${script.url}` : '未设置 URL')}</div>
-                <div class="item-meta">${escapeHtml(`步骤: ${(script.actions || []).length}`)}${
-                  script.updated_at ? escapeHtml(` · 更新: ${formatTime(script.updated_at)}`) : ''
-                }</div>
-                ${tags ? `<div class="item-tags">${tags}</div>` : ''}
-                <div class="item-row">
-                  <div>${script.is_mcp_command ? '<span class="badge">工具已启用</span>' : ''} ${healthText}</div>
-                  <div class="item-actions">
-                    <button type="button" data-action="item-validate" data-id="${escapeHtml(script.id)}" ${validating ? 'disabled' : ''}>${validating ? '验证中...' : '回放验证'}</button>
-                    <button type="button" data-action="item-edit" data-id="${escapeHtml(script.id)}">编辑</button>
-                    <button type="button" class="danger" data-action="item-delete" data-id="${escapeHtml(script.id)}">删除</button>
-                  </div>
+        els.listBox.innerHTML = filtered.map((script) => {
+          const activeClass = script.id === state.activeScriptId ? 'item active' : 'item'
+          const validating = state.validatingScriptId === script.id
+          const tags = Array.isArray(script.tags)
+            ? script.tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join('')
+            : ''
+      
+          return `
+            <article class="${activeClass}" data-script-id="${escapeHtml(script.id)}">
+              <div class="item-title">${escapeHtml(script.name || '未命名脚本')}</div>
+              <div class="item-desc">${escapeHtml(script.description || '暂无描述')}</div>
+              <div class="item-meta">${escapeHtml(script.url ? `起始 URL: ${script.url}` : '未设置 URL')}</div>
+              <div class="item-meta">${escapeHtml(`步骤: ${(script.actions || []).length}`)}${script.updated_at ? escapeHtml(` · 更新: ${formatTime(script.updated_at)}`) : ''}</div>
+              ${tags ? `<div class="item-tags">${tags}</div>` : ''}
+              <div class="item-row" style="margin-top:10px;">
+                <div>
+                  ${script.is_mcp_command ? '<span class="badge">MCP 已启用</span>' : ''}
+                  ${getValidationHealthText(script.id)}
                 </div>
-              </article>
-            `
-          })
+                <div class="item-actions">
+                  <button type="button" data-action="item-validate" data-id="${escapeHtml(script.id)}" ${validating ? 'disabled' : ''}>${validating ? '验证中...' : '回放验证'}</button>
+                  <button type="button" data-action="item-edit" data-id="${escapeHtml(script.id)}">编辑</button>
+                  <button type="button" class="danger" data-action="item-delete" data-id="${escapeHtml(script.id)}">删除</button>
+                </div>
+              </div>
+            </article>
+          `
+        }).join('')
+      }
+
+      function renderVariablesEditor() {
+        if (!els.variablesList) return
+        const entries = Object.entries(state.form.variables || {})
+        if (!entries.length) {
+          els.variablesList.innerHTML = '<div class="list-empty" style="padding:20px 12px;">暂无变量。点击“新增变量”，或直接编辑下方 JSON。</div>'
+          return
+        }
+        els.variablesList.innerHTML = entries.map(([key, value]) => `
+          <div class="variable-item">
+            <input type="text" data-variable-name="${escapeHtml(key)}" value="${escapeHtml(key)}" placeholder="变量名，例如 keyword" />
+            <input type="text" data-variable-value="${escapeHtml(key)}" value="${escapeHtml(value)}" placeholder="默认值" />
+            <button type="button" class="danger" data-action="variable-delete" data-name="${escapeHtml(key)}">删除</button>
+          </div>
+        `).join('')
+      }
+
+      function renderVariableScan() {
+        const scanNames = getDetectedTemplateVariables()
+        const schema = buildSuggestedMcpSchema()
+
+        if (els.scanSchemaPreview) {
+          els.scanSchemaPreview.value = prettyJson(schema, '{\n  "type": "object"\n}')
+        }
+
+        if (els.scanSummary) {
+          if (!scanNames.length) {
+            els.scanSummary.textContent = '当前未扫描到脚本变量。'
+          } else {
+            const definedCount = scanNames.filter((name) => Object.prototype.hasOwnProperty.call(state.form.variables || {}, name)).length
+            const missingCount = scanNames.length - definedCount
+            els.scanSummary.textContent = `共检测到 ${scanNames.length} 个脚本变量，已定义 ${definedCount} 个，未定义 ${missingCount} 个。`
+          }
+        }
+
+        if (!els.scanList) return
+        if (!scanNames.length) {
+          els.scanList.innerHTML = '<div class="scan-empty">在起始 URL、步骤值、选择器、JS 代码或文件路径中写入 <code>${变量名}</code> 后，这里会自动显示。</div>'
+          return
+        }
+
+        els.scanList.innerHTML = scanNames.map((name) => {
+          const exists = Object.prototype.hasOwnProperty.call(state.form.variables || {}, name)
+          const value = exists ? state.form.variables[name] : ''
+          return `
+            <span class="tag ${exists ? 'success' : 'warn'}">
+              ${escapeHtml(name)}
+              <span class="muted">${escapeHtml(exists ? `已定义${value ? `: ${value}` : ''}` : '未定义')}</span>
+            </span>
+          `
+        }).join('')
+      }
+
+      function buildField(label, controlHtml, hint) {
+        return `
+          <div class="field">
+            <label>${escapeHtml(label)}</label>
+            ${controlHtml}
+            ${hint ? `<div class="hint">${hint}</div>` : ''}
+          </div>
+        `
+      }
+
+      function buildInputField(index, field, label, value, placeholder, hint, extraAttrs) {
+        return buildField(
+          label,
+          `<input type="text" data-step-field="${escapeHtml(field)}" data-step-index="${index}" value="${escapeHtml(value || '')}" placeholder="${escapeHtml(placeholder || '')}" ${extraAttrs || ''} />`,
+          hint || ''
+        )
+      }
+
+      function buildNumberField(index, field, label, value, placeholder, hint, min, step) {
+        return buildField(
+          label,
+          `<input type="number" data-step-field="${escapeHtml(field)}" data-step-index="${index}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder || '')}" ${min !== undefined ? `min="${min}"` : ''} ${step !== undefined ? `step="${step}"` : ''} />`,
+          hint || ''
+        )
+      }
+
+      function buildTextareaField(index, field, label, value, placeholder, rows, hint) {
+        return buildField(
+          label,
+          `<textarea data-step-field="${escapeHtml(field)}" data-step-index="${index}" rows="${rows || 4}" spellcheck="false" placeholder="${escapeHtml(placeholder || '')}">${escapeHtml(value || '')}</textarea>`,
+          hint || ''
+        )
+      }
+
+      function buildSelectField(index, field, label, value, options, hint) {
+        const html = options.map((item) => `<option value="${escapeHtml(item.value)}" ${item.value === value ? 'selected' : ''}>${escapeHtml(item.label)}</option>`).join('')
+        return buildField(
+          label,
+          `<select data-step-field="${escapeHtml(field)}" data-step-index="${index}">${html}</select>`,
+          hint || ''
+        )
+      }
+
+      function buildConditionEditor(action, index, availableVariables) {
+        const enabled = Boolean(action.condition && action.condition.enabled)
+        const condition = enabled ? action.condition : { variable: '', operator: '=', value: '', enabled: false }
+        const variableOptions = ['<option value="">选择变量</option>']
+          .concat(availableVariables.map((name) => `<option value="${escapeHtml(name)}" ${name === condition.variable ? 'selected' : ''}>${escapeHtml(name)}</option>`))
           .join('')
+        return `
+          <div class="condition-box">
+            <div class="toggle-row">
+              <strong style="font-size:12px;">条件执行</strong>
+              <label class="chip">
+                <input type="checkbox" data-action="step-condition-toggle" data-step-index="${index}" ${enabled ? 'checked' : ''} style="width:auto;" />
+                启用
+              </label>
+            </div>
+            ${enabled ? `
+              <div class="fields-grid two" style="margin-top:10px;">
+                <div class="field">
+                  <label>变量</label>
+                  <select data-step-condition-field="variable" data-step-index="${index}">${variableOptions}</select>
+                </div>
+                <div class="field">
+                  <label>操作符</label>
+                  <select data-step-condition-field="operator" data-step-index="${index}">
+                    ${['=', '!=', '>', '<', '>=', '<=', 'in', 'not_in', 'contains', 'not_contains', 'exists', 'not_exists']
+                      .map((item) => `<option value="${item}" ${condition.operator === item ? 'selected' : ''}>${item}</option>`)
+                      .join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="field" style="margin-top:10px;">
+                <label>比较值</label>
+                <input type="text" data-step-condition-field="value" data-step-index="${index}" value="${escapeHtml(condition.value || '')}" ${condition.operator === 'exists' || condition.operator === 'not_exists' ? 'disabled' : ''} placeholder="例如：admin" />
+                <div class="hint">示例：当变量 username = admin 时执行此步骤。</div>
+              </div>
+            ` : '<div class="hint" style="margin-top:8px;">未启用时，该步骤会始终执行。</div>'}
+          </div>
+        `
+      }
+
+      function buildSemanticDetails(action) {
+        const semantic = {}
+        if (action.intent) semantic.intent = action.intent
+        if (action.accessibility) semantic.accessibility = action.accessibility
+        if (action.context) semantic.context = action.context
+        if (action.evidence) semantic.evidence = action.evidence
+        if (!Object.keys(semantic).length) return ''
+        return `
+          <details class="semantic-box">
+            <summary>录制语义信息（只读）</summary>
+            <pre>${escapeHtml(prettyJson(semantic, '{}'))}</pre>
+          </details>
+        `
+      }
+
+      function renderStepFields(action, index) {
+        const availableVariables = Object.keys(state.form.variables || {})
+        state.form.actions.slice(0, index).forEach((item) => {
+          if (item && item.variable_name) availableVariables.push(item.variable_name)
+        })
+        const uniqueAvailable = Array.from(new Set(availableVariables.filter(Boolean)))
+
+        const genericSelectorFields = `
+          <div class="fields-grid two">
+            ${buildInputField(index, 'selector', 'CSS 选择器', action.selector, '例如：button[type="submit"]')}
+            ${buildInputField(index, 'xpath', 'XPath', action.xpath, '例如：//button[contains(text(), "登录")]')}
+          </div>
+        `
+
+        let html = ''
+
+        if (!['sleep', 'wait', 'execute_js', 'upload_file', 'scroll', 'keyboard', 'open_tab', 'switch_tab', 'switch_active_tab'].includes(action.type)) {
+          html += genericSelectorFields
+        }
+
+        if (action.type === 'upload_file') {
+          html += genericSelectorFields
+          html += `<div class="fields-grid">${buildTextareaField(index, 'file_paths', '文件路径列表', (action.file_paths || []).join('\n'), '/path/to/file1.jpg\\n/path/to/file2.png', 5, '每行一个路径，支持变量占位符。')}</div>`
+          html += `<div class="fields-grid two">${buildInputField(index, 'description', '人类描述', action.description, '例如：上传身份证正反面')} ${buildInputField(index, 'accept', 'accept 类型', action.accept, '.jpg,.png')}</div>`
+        }
+
+        if (action.type === 'input' || action.type === 'select' || action.type === 'switch_tab') {
+          html += `<div class="fields-grid">${buildInputField(index, 'value', action.type === 'switch_tab' ? '标签页索引' : '输入值 / 选项值', action.value, action.type === 'switch_tab' ? '0' : '例如：admin')}</div>`
+        }
+
+        if (action.type === 'navigate' || action.type === 'open_tab') {
+          html += `<div class="fields-grid">${buildInputField(index, 'url', '目标 URL', action.url, 'https://example.com/page')}</div>`
+        }
+
+        if (action.type === 'wait') {
+          html += `<div class="fields-grid">${buildInputField(index, 'description', '等待说明', action.description, '例如：等待登录按钮出现', '如后续需要，可用描述解释为何等待该元素。')}</div>`
+        }
+
+        if (action.type === 'sleep') {
+          html += `<div class="fields-grid">${buildNumberField(index, 'duration', '固定等待时长（毫秒）', action.duration || 1000, '1000', '适合处理动画、接口回填或页面稳定等待。', 0, 100)}</div>`
+        }
+
+        if (action.type === 'scroll') {
+          html += `<div class="fields-grid two">${buildNumberField(index, 'scroll_x', '横向滚动 X', action.scroll_x || 0, '0', '', 0, 1)}${buildNumberField(index, 'scroll_y', '纵向滚动 Y', action.scroll_y || 0, '0', '', 0, 1)}</div>`
+        }
+
+        if (action.type === 'extract_text' || action.type === 'extract_html' || action.type === 'extract_attribute') {
+          html += `<div class="fields-grid two">${buildInputField(index, 'variable_name', '保存到变量', action.variable_name, '例如：result_0', '后续步骤条件或 JS 中可复用该变量。')}${action.type === 'extract_attribute' ? buildInputField(index, 'attribute_name', '属性名', action.attribute_name, 'href / src / data-id') : ''}</div>`
+        }
+
+        if (action.type === 'execute_js') {
+          html += `<div class="fields-grid">${buildTextareaField(index, 'js_code', 'JavaScript 代码', action.js_code, 'return document.title;', 8, '脚本会在页面上下文执行，返回值可写入变量。')}</div>`
+          html += `<div class="fields-grid">${buildInputField(index, 'variable_name', '返回值变量名', action.variable_name, '例如：page_title')}</div>`
+        }
+
+        if (action.type === 'keyboard') {
+          html += `<div class="fields-grid two">${buildSelectField(index, 'key', '按键', action.key || 'enter', [
+            { value: 'enter', label: 'Enter（回车）' },
+            { value: 'tab', label: 'Tab（切换焦点）' },
+            { value: 'backspace', label: 'Backspace（删除）' },
+            { value: 'ctrl+a', label: 'Ctrl+A（全选）' },
+            { value: 'ctrl+c', label: 'Ctrl+C（复制）' },
+            { value: 'ctrl+v', label: 'Ctrl+V（粘贴）' },
+          ])}${buildInputField(index, 'selector', '目标选择器（可选）', action.selector, '例如：input[name="keyword"]')}</div>`
+          html += `<div class="fields-grid">${buildInputField(index, 'description', '按键说明', action.description, '例如：提交登录表单')}</div>`
+        }
+
+        if (action.type === 'switch_active_tab') {
+          html += `<div class="hint">该步骤不需要额外字段，会在运行时切换到当前活跃标签页。</div>`
+        }
+
+        if (!html) {
+          html = '<div class="hint">当前步骤暂无额外字段，请根据需要补充备注或条件执行。</div>'
+        }
+
+        const extraRemark = buildInputField(index, 'remark', '步骤备注', action.remark, '例如：点击后页面会跳转到报表中心')
+        return `
+          <div class="step-body">
+            ${html}
+            ${extraRemark}
+            ${buildConditionEditor(action, index, uniqueAvailable)}
+            ${buildSemanticDetails(action)}
+          </div>
+        `
+      }
+
+      function renderActionOverview() {
+        if (!els.actionOverview) return
+        const actions = state.form.actions || []
+        const extractCount = actions.filter((item) => String(item.type || '').startsWith('extract_')).length
+        const conditionCount = actions.filter((item) => item.condition && item.condition.enabled).length
+        els.actionOverview.innerHTML = [
+          createOverviewCard('总步骤数', `${actions.length} 步`, '保存时将写入 actions 数组'),
+          createOverviewCard('提取步骤', `${extractCount} 步`, '会产出变量或提取结果'),
+          createOverviewCard('条件步骤', `${conditionCount} 步`, '仅满足条件时执行'),
+        ].join('')
+      }
+
+      function renderStepsList() {
+        if (!els.stepsList) return
+        const actions = state.form.actions || []
+        if (!actions.length) {
+          els.stepsList.innerHTML = '<div class="list-empty">暂无步骤。请选择一个步骤类型后点击“添加”，或者切换到 JSON 模式粘贴原始 actions。</div>'
+          return
+        }
+
+        els.stepsList.innerHTML = actions.map((action, index) => {
+          const meta = getActionTypeMeta(action.type)
+          return `
+            <article class="step-card">
+              <div class="step-head">
+                <div class="step-index">${index + 1}</div>
+                <div>
+                  <div class="step-title">
+                    <strong>${escapeHtml(meta.label)}</strong>
+                    <span class="step-type primary">${escapeHtml(meta.category)}</span>
+                    <span class="step-type">${escapeHtml(action.type)}</span>
+                    ${action.variable_name ? `<span class="step-type">变量：${escapeHtml(action.variable_name)}</span>` : ''}
+                  </div>
+                  <div class="step-summary">${escapeHtml(getActionSummary(action))}</div>
+                </div>
+                <div class="step-toolbar">
+                  <button type="button" data-action="step-move-up" data-step-index="${index}" ${index === 0 ? 'disabled' : ''}>上移</button>
+                  <button type="button" data-action="step-move-down" data-step-index="${index}" ${index === actions.length - 1 ? 'disabled' : ''}>下移</button>
+                  <button type="button" data-action="step-duplicate" data-step-index="${index}">复制</button>
+                  <button type="button" class="danger" data-action="step-delete" data-step-index="${index}">删除</button>
+                </div>
+              </div>
+              ${renderStepFields(action, index)}
+            </article>
+          `
+        }).join('')
+      }
+
+      function renderMcpFields() {
+        if (!els.mcpFields || !els.mcpToggle) return
+        els.mcpFields.classList.toggle('hidden', !state.form.mcpEnabled)
+        els.mcpToggle.textContent = state.form.mcpEnabled ? '已启用' : '未启用'
+        els.mcpToggle.className = state.form.mcpEnabled ? 'ghost-active' : ''
+      }
+
+      function syncJsonPreviewFields() {
+        syncSerializedFields()
+        if (els.actionsInput && document.activeElement !== els.actionsInput) {
+          els.actionsInput.value = state.form.actionsText
+        }
+        if (els.variablesInput && document.activeElement !== els.variablesInput) {
+          els.variablesInput.value = state.form.variablesText
+        }
       }
 
       function renderForm() {
-        const form = state.form
+        syncJsonPreviewFields()
+
+        setEditorOpen(state.editorOpen)
+
         if (els.formTitle) {
           els.formTitle.textContent = state.formMode === 'create' ? '创建脚本' : '编辑脚本'
         }
-        if (els.nameInput) els.nameInput.value = form.name
-        if (els.descriptionInput) els.descriptionInput.value = form.description
-        if (els.urlInput) els.urlInput.value = form.url
-        if (els.tagsInput) els.tagsInput.value = form.tagsText
-        if (els.actionsInput) els.actionsInput.value = form.actionsText
-        if (els.variablesInput) els.variablesInput.value = form.variablesText
-        if (els.mcpNameInput) els.mcpNameInput.value = form.mcpCommandName
-        if (els.mcpDescInput) els.mcpDescInput.value = form.mcpCommandDescription
-        if (els.mcpSchemaInput) els.mcpSchemaInput.value = form.mcpInputSchemaText
+        if (els.nameInput) els.nameInput.value = state.form.name
+        if (els.descriptionInput) els.descriptionInput.value = state.form.description
+        if (els.urlInput) els.urlInput.value = state.form.url
+        if (els.tagsInput) els.tagsInput.value = state.form.tagsText
+        if (els.actionsInput) els.actionsInput.value = state.form.actionsText
+        if (els.variablesInput) els.variablesInput.value = state.form.variablesText
+        if (els.mcpNameInput) els.mcpNameInput.value = state.form.mcpCommandName
+        if (els.mcpDescInput) els.mcpDescInput.value = state.form.mcpCommandDescription
+        if (els.mcpSchemaInput) els.mcpSchemaInput.value = state.form.mcpInputSchemaText
         if (els.validateVariablesInput) els.validateVariablesInput.value = state.validateVariablesText
-        if (els.mcpFields) {
-          els.mcpFields.style.display = form.mcpEnabled ? 'block' : 'none'
-        }
-        if (els.mcpToggle) {
-          els.mcpToggle.className = form.mcpEnabled ? 'toggle-btn active' : 'toggle-btn'
-          els.mcpToggle.textContent = form.mcpEnabled ? '已启用' : '未启用'
-        }
+
+        if (els.visualModeBtn) els.visualModeBtn.className = state.actionEditorMode === 'visual' ? 'ghost-active' : ''
+        if (els.jsonModeBtn) els.jsonModeBtn.className = state.actionEditorMode === 'json' ? 'ghost-active' : ''
+        if (els.visualEditor) els.visualEditor.classList.toggle('hidden', state.actionEditorMode !== 'visual')
+        if (els.jsonEditor) els.jsonEditor.classList.toggle('hidden', state.actionEditorMode !== 'json')
+        if (els.activeModeText) els.activeModeText.textContent = `编辑模式：${state.actionEditorMode === 'visual' ? '结构化' : 'JSON'}`
+
+        renderVariablesEditor()
+        renderVariableScan()
+        renderActionOverview()
+        renderStepsList()
+        renderMcpFields()
+
         if (els.saveBtn) {
           els.saveBtn.textContent = state.saving ? '保存中...' : '保存脚本'
           els.saveBtn.disabled = state.saving
@@ -1010,7 +2046,7 @@
 
       function renderImportPanel() {
         if (!els.importPanel) return
-        els.importPanel.style.display = state.importOpen ? 'block' : 'none'
+        els.importPanel.classList.toggle('hidden', !state.importOpen)
       }
 
       function renderValidationPanel() {
@@ -1031,55 +2067,73 @@
           return
         }
 
-        const statusText = record.success ? '验证通过' : '验证失败'
-        const statusClass = record.success ? 'health-pill ok' : 'health-pill fail'
         const logs = Array.isArray(record.logs) ? record.logs : []
         const logRows = logs.length
-          ? logs
-              .map((item) => {
-                const errorText = item && item.error ? escapeHtml(String(item.error)) : ''
-                return `<tr>
-                  <td>${escapeHtml(String(item && item.index ? item.index : '-'))}</td>
+          ? logs.map((item) => {
+              const errorText = item && item.error ? escapeHtml(String(item.error)) : '-'
+              return `
+                <tr>
+                  <td>${escapeHtml(String(item && item.index !== undefined ? item.index : '-'))}</td>
                   <td>${escapeHtml(String(item && item.type ? item.type : '-'))}</td>
                   <td>${item && item.success === true ? '成功' : '失败'}</td>
                   <td>${escapeHtml(String(item && item.match_strategy ? item.match_strategy : '-'))}</td>
                   <td>${escapeHtml(String(item && item.retry_count !== undefined ? item.retry_count : 0))}</td>
                   <td>${escapeHtml(String(item && item.page_revision !== undefined ? item.page_revision : 0))}</td>
-                  <td>${errorText || '-'}</td>
-                </tr>`
-              })
-              .join('')
+                  <td>${errorText}</td>
+                </tr>
+              `
+            }).join('')
           : '<tr><td colspan="7">暂无步骤日志</td></tr>'
 
         els.validationBox.innerHTML = `
-          <div>
-            <span class="${statusClass}">${statusText}</span>
-            <span class="hint" style="margin-left:8px;">最近验证：${escapeHtml(formatTime(record.timestamp) || '-')}</span>
+          <div class="toggle-row">
+            <div>${record.success ? '<span class="health-pill ok">验证通过</span>' : '<span class="health-pill fail">验证失败</span>'}</div>
+            <div class="hint">最近执行：${escapeHtml(formatTime(record.timestamp) || '-')}</div>
           </div>
           <div class="validation-stats">
-            <span class="validation-stat">总步骤：${escapeHtml(String(record.stats && record.stats.total !== undefined ? record.stats.total : 0))}</span>
-            <span class="validation-stat">成功：${escapeHtml(String(record.stats && record.stats.success !== undefined ? record.stats.success : 0))}</span>
-            <span class="validation-stat">失败：${escapeHtml(String(record.stats && record.stats.failed !== undefined ? record.stats.failed : 0))}</span>
+            <div class="validation-stat">总步骤：${escapeHtml(String(record.stats && record.stats.total !== undefined ? record.stats.total : 0))}</div>
+            <div class="validation-stat">成功：${escapeHtml(String(record.stats && record.stats.success !== undefined ? record.stats.success : 0))}</div>
+            <div class="validation-stat">失败：${escapeHtml(String(record.stats && record.stats.failed !== undefined ? record.stats.failed : 0))}</div>
           </div>
-          ${record.message ? `<div class="hint" style="margin-bottom:8px;">${escapeHtml(record.message)}</div>` : ''}
-          <table class="validation-log">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>类型</th>
-                <th>结果</th>
-                <th>匹配策略</th>
-                <th>重试</th>
-                <th>Revision</th>
-                <th>错误</th>
-              </tr>
-            </thead>
-            <tbody>${logRows}</tbody>
-          </table>
+          ${record.message ? `<div class="hint" style="margin-bottom:10px;">${escapeHtml(record.message)}</div>` : ''}
+          <div class="validation-log-wrap">
+            <table class="validation-log">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>类型</th>
+                  <th>结果</th>
+                  <th>匹配策略</th>
+                  <th>重试</th>
+                  <th>Revision</th>
+                  <th>错误</th>
+                </tr>
+              </thead>
+              <tbody>${logRows}</tbody>
+            </table>
+          </div>
         `
       }
 
+      function renderActionSelectOptions() {
+        if (!els.addActionSelect) return
+        const groups = {}
+        ACTION_TYPES.forEach((item) => {
+          if (!groups[item.category]) groups[item.category] = []
+          groups[item.category].push(item)
+        })
+
+        els.addActionSelect.innerHTML = ['<option value="">新增步骤...</option>']
+          .concat(Object.keys(groups).map((category) => `
+            <optgroup label="${escapeHtml(category)}">
+              ${groups[category].map((item) => `<option value="${escapeHtml(item.value)}">${escapeHtml(item.label)}</option>`).join('')}
+            </optgroup>
+          `))
+          .join('')
+      }
+
       function renderAll() {
+        renderActionSelectOptions()
         renderList()
         renderForm()
         renderImportPanel()
@@ -1100,6 +2154,246 @@
         } finally {
           state.loading = false
         }
+      }
+
+      function updateActionField(index, field, value) {
+        const actions = clone(state.form.actions)
+        if (!actions[index]) return
+
+        if (field === 'duration' || field === 'scroll_x' || field === 'scroll_y' || field === 'x' || field === 'y') {
+          actions[index][field] = Number(value) || 0
+        } else if (field === 'file_paths') {
+          actions[index][field] = String(value || '')
+            .split('\n')
+            .map((item) => item.trim())
+            .filter(Boolean)
+        } else {
+          actions[index][field] = value
+        }
+        state.form.actions = normalizeActions(actions)
+        syncJsonPreviewFields()
+        renderVariableScan()
+      }
+
+      function updateConditionField(index, field, value) {
+        const actions = clone(state.form.actions)
+        if (!actions[index]) return
+        const current = normalizeCondition(actions[index].condition) || { variable: '', operator: '=', value: '', enabled: true }
+        current[field] = value
+        if ((field === 'operator') && (value === 'exists' || value === 'not_exists')) {
+          current.value = ''
+        }
+        actions[index].condition = current
+        state.form.actions = normalizeActions(actions)
+        syncJsonPreviewFields()
+      }
+
+      function toggleCondition(index, enabled) {
+        const actions = clone(state.form.actions)
+        if (!actions[index]) return
+        actions[index].condition = enabled
+          ? normalizeCondition(actions[index].condition) || { variable: '', operator: '=', value: '', enabled: true }
+          : { variable: '', operator: '=', value: '', enabled: false }
+        actions[index].condition.enabled = enabled
+        setForm({ actions })
+      }
+
+      function addVariable() {
+        const base = state.form.variables || {}
+        let seed = Object.keys(base).length + 1
+        let name = `var_${seed}`
+        while (base[name]) {
+          seed += 1
+          name = `var_${seed}`
+        }
+        const next = { ...base, [name]: '' }
+        setForm({ variables: next })
+        showMessage(`已新增变量 ${name}。`, 'success')
+      }
+
+      function deleteVariable(name) {
+        const next = { ...(state.form.variables || {}) }
+        delete next[name]
+        setForm({ variables: next })
+        showMessage(`已删除变量 ${name || ''}。`, 'info')
+      }
+
+      function updateVariable(name, value) {
+        state.form.variables = normalizeVariables({ ...(state.form.variables || {}), [name]: value })
+        syncJsonPreviewFields()
+        renderVariableScan()
+      }
+
+      function renameVariable(oldName, nextName) {
+        const sourceName = String(oldName || '').trim()
+        const targetName = String(nextName || '').trim()
+        if (!sourceName) return
+        if (!targetName) {
+          showMessage('变量名不能为空。', 'error')
+          renderForm()
+          return
+        }
+        if (sourceName === targetName) return
+
+        const current = { ...(state.form.variables || {}) }
+        if (!Object.prototype.hasOwnProperty.call(current, sourceName)) {
+          renderForm()
+          return
+        }
+        if (Object.prototype.hasOwnProperty.call(current, targetName)) {
+          showMessage(`变量名 ${targetName} 已存在。`, 'error')
+          renderForm()
+          return
+        }
+
+        const value = current[sourceName]
+        delete current[sourceName]
+        current[targetName] = value
+        state.form.variables = normalizeVariables(current)
+        state.form.actions = normalizeActions((state.form.actions || []).map((action) => {
+          const nextAction = applyVariableReplacements(action, { [sourceName]: `\${${targetName}}` })
+          if (nextAction && nextAction.condition && nextAction.condition.variable === sourceName) {
+            nextAction.condition.variable = targetName
+          }
+          return nextAction
+        }))
+        const parsedSchema = parseJson(state.form.mcpInputSchemaText)
+        if (parsedSchema.ok && parsedSchema.value && typeof parsedSchema.value === 'object' && !Array.isArray(parsedSchema.value)) {
+          const schema = clone(parsedSchema.value)
+          if (schema.properties && typeof schema.properties === 'object' && schema.properties[sourceName]) {
+            schema.properties[targetName] = schema.properties[sourceName]
+            delete schema.properties[sourceName]
+          }
+          if (Array.isArray(schema.required)) {
+            schema.required = schema.required.map((item) => item === sourceName ? targetName : item)
+          }
+          state.form.mcpInputSchemaText = prettyJson(schema, state.form.mcpInputSchemaText || '')
+        }
+        syncJsonPreviewFields()
+        renderForm()
+        showMessage(`已将变量 ${sourceName} 重命名为 ${targetName}。`, 'success')
+      }
+
+      function addActionFromSelect() {
+        if (!els.addActionSelect || !els.addActionSelect.value) {
+          setError('请先选择要新增的步骤类型。')
+          showMessage('请先选择要新增的步骤类型。', 'error')
+          return
+        }
+        const type = els.addActionSelect.value
+        const meta = getActionTypeMeta(type)
+        const next = clone(state.form.actions)
+        next.push(buildActionDraft(type))
+        els.addActionSelect.value = ''
+        setForm({ actions: next })
+        setActionEditorMode('visual')
+        showMessage(`已添加步骤：${meta.label}。`, 'success')
+      }
+
+      function duplicateAction(index) {
+        const next = clone(state.form.actions)
+        if (!next[index]) return
+        next.splice(index + 1, 0, normalizeAction(next[index], index + 1))
+        setForm({ actions: next })
+        showMessage(`已复制第 ${index + 1} 步。`, 'success')
+      }
+
+      function deleteAction(index) {
+        const next = clone(state.form.actions)
+        if (!next[index]) return
+        const meta = getActionTypeMeta(next[index].type)
+        next.splice(index, 1)
+        setForm({ actions: next })
+        showMessage(`已删除第 ${index + 1} 步：${meta.label}。`, 'info')
+      }
+
+      function moveAction(index, direction) {
+        const target = direction === 'up' ? index - 1 : index + 1
+        const next = clone(state.form.actions)
+        if (!next[index] || target < 0 || target >= next.length) return
+        const temp = next[index]
+        next[index] = next[target]
+        next[target] = temp
+        setForm({ actions: next })
+        showMessage(`第 ${index + 1} 步已${direction === 'up' ? '上移' : '下移'}。`, 'info')
+      }
+
+      function applyActionsJson() {
+        const parsed = parseJson(els.actionsInput ? els.actionsInput.value : '')
+        if (!parsed.ok) {
+          setError(parsed.error || '脚本步骤 JSON 解析失败。')
+          showMessage(parsed.error || '脚本步骤 JSON 解析失败。', 'error')
+          return false
+        }
+        if (!Array.isArray(parsed.value)) {
+          setError('脚本步骤必须是 JSON 数组。')
+          showMessage('脚本步骤必须是 JSON 数组。', 'error')
+          return false
+        }
+        setForm({ actions: normalizeActions(parsed.value), actionsText: prettyJson(parsed.value, '[]') })
+        setNotice('已将 JSON 应用到结构化编辑器。')
+        showMessage('脚本步骤 JSON 已应用到结构化编辑器。', 'success')
+        return true
+      }
+
+      function applyVariablesJson() {
+        const parsed = parseJson(els.variablesInput ? els.variablesInput.value : '')
+        if (!parsed.ok) {
+          setError(parsed.error || '变量 JSON 解析失败。')
+          showMessage(parsed.error || '变量 JSON 解析失败。', 'error')
+          return false
+        }
+        if (parsed.value !== undefined && (typeof parsed.value !== 'object' || Array.isArray(parsed.value))) {
+          setError('变量必须是 JSON 对象。')
+          showMessage('变量必须是 JSON 对象。', 'error')
+          return false
+        }
+        setForm({ variables: normalizeVariables(parsed.value || {}) })
+        showMessage('变量 JSON 已同步。', 'success')
+        return true
+      }
+
+      function syncDetectedVariables() {
+        const detectedNames = getDetectedTemplateVariables()
+        if (!detectedNames.length) {
+          showMessage('当前未扫描到脚本变量。', 'info')
+          return
+        }
+        const next = { ...(state.form.variables || {}) }
+        let addedCount = 0
+        detectedNames.forEach((name) => {
+          if (!Object.prototype.hasOwnProperty.call(next, name)) {
+            next[name] = ''
+            addedCount += 1
+          }
+        })
+        setForm({ variables: next })
+        showMessage(addedCount > 0 ? `已补齐 ${addedCount} 个缺失变量。` : '脚本变量已全部存在。', addedCount > 0 ? 'success' : 'info')
+      }
+
+      function applySuggestedSchemaToMcp() {
+        const detectedNames = getDetectedTemplateVariables()
+        if (!detectedNames.length) {
+          showMessage('当前未扫描到脚本变量，未生成 Schema。', 'info')
+          return
+        }
+
+        const schema = buildSuggestedMcpSchema()
+        state.form.mcpEnabled = true
+        if (!String(state.form.mcpCommandName || '').trim()) {
+          const fallbackName = String(state.form.name || 'script')
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9\u4e00-\u9fa5]+/gi, '_')
+            .replace(/^_+|_+$/g, '')
+          state.form.mcpCommandName = fallbackName || `script_${Date.now()}`
+        }
+        if (!String(state.form.mcpCommandDescription || '').trim()) {
+          state.form.mcpCommandDescription = state.form.description || `执行脚本：${state.form.name || state.form.mcpCommandName}`
+        }
+        state.form.mcpInputSchemaText = prettyJson(schema, '{\n  "type": "object"\n}')
+        renderForm()
+        showMessage(`已生成并写入 MCP 参数 Schema，共 ${detectedNames.length} 个字段。`, 'success', 3200)
       }
 
       async function runPlaybackValidation(scriptId) {
@@ -1160,8 +2454,10 @@
           state.validationByScriptId[script.id] = record
           if (record.success) {
             setNotice('回放验证完成。')
+            showMessage('回放验证完成。', 'success')
           } else {
             setError(record.error || '回放验证失败。')
+            showMessage(record.error || '回放验证失败。', 'error')
           }
         } catch (error) {
           const message = (error && error.message) || '回放验证调用失败。'
@@ -1178,6 +2474,7 @@
             error: message,
           }
           setError(message)
+          showMessage(message, 'error')
         } finally {
           state.validatingScriptId = null
           renderAll()
@@ -1192,12 +2489,12 @@
         try {
           await request(`/scripts/${scriptId}`, { method: 'DELETE' })
           setNotice('脚本已删除。')
-          if (state.activeScriptId === scriptId) {
-            resetForm()
-          }
+          showMessage('脚本已删除。', 'success')
+          if (state.activeScriptId === scriptId) resetForm()
           await loadScripts()
         } catch (error) {
           setError((error && error.message) || '删除脚本失败。')
+          showMessage((error && error.message) || '删除脚本失败。', 'error')
         }
       }
 
@@ -1216,9 +2513,7 @@
         }
 
         const schemaParsed = parseJson(form.mcpInputSchemaText)
-        if (!schemaParsed.ok) {
-          throw new Error(schemaParsed.error || '输入参数 JSON 解析失败。')
-        }
+        if (!schemaParsed.ok) throw new Error(schemaParsed.error || '输入参数 JSON 解析失败。')
         if (schemaParsed.value && typeof schemaParsed.value !== 'object') {
           throw new Error('输入参数必须是 JSON 对象。')
         }
@@ -1238,6 +2533,9 @@
         setError('')
         setNotice('')
 
+        if (state.actionEditorMode === 'json' && !applyActionsJson()) return
+        if (!applyVariablesJson()) return
+
         if (!state.formMode) {
           setError('请先选择脚本或点击新建脚本。')
           return
@@ -1256,24 +2554,8 @@
           setError('起始 URL 不能为空。')
           return
         }
-
-        const actionsParsed = parseJson(form.actionsText)
-        if (!actionsParsed.ok) {
-          setError(actionsParsed.error || '脚本步骤 JSON 解析失败。')
-          return
-        }
-        if (!Array.isArray(actionsParsed.value) || actionsParsed.value.length === 0) {
+        if (!Array.isArray(form.actions) || form.actions.length === 0) {
           setError('请至少提供 1 条脚本步骤。')
-          return
-        }
-
-        const variablesParsed = parseJson(form.variablesText)
-        if (!variablesParsed.ok) {
-          setError(variablesParsed.error || '变量 JSON 解析失败。')
-          return
-        }
-        if (variablesParsed.value && typeof variablesParsed.value !== 'object') {
-          setError('变量必须是 JSON 对象。')
           return
         }
 
@@ -1290,9 +2572,9 @@
             name: form.name.trim(),
             description: form.description.trim(),
             url: form.url.trim(),
-            actions: actionsParsed.value,
+            actions: form.actions,
             tags,
-            variables: variablesParsed.value,
+            variables: form.variables,
           }
 
           let scriptId = form.id
@@ -1312,11 +2594,10 @@
             })
           }
 
-          if (scriptId) {
-            await syncMcpConfig(scriptId, wasMcp)
-          }
+          if (scriptId) await syncMcpConfig(scriptId, wasMcp)
 
           setNotice('脚本保存成功。')
+          showMessage('脚本保存成功。', 'success', 3200)
           const nextScripts = await loadScripts()
           if (scriptId) {
             const refreshed = nextScripts.find((item) => item.id === scriptId)
@@ -1327,7 +2608,9 @@
             }
           }
         } catch (error) {
-          setError((error && error.message) || '保存脚本失败。')
+          const message = (error && error.message) || '保存脚本失败。'
+          setError(message)
+          showMessage(message, 'error', 3600)
         } finally {
           state.saving = false
           renderForm()
@@ -1367,9 +2650,7 @@
               if (raw.variables !== undefined) updatePayload.variables = raw.variables
               if (raw.is_mcp_command !== undefined) updatePayload.is_mcp_command = Boolean(raw.is_mcp_command)
               if (raw.mcp_command_name !== undefined) updatePayload.mcp_command_name = raw.mcp_command_name
-              if (raw.mcp_command_description !== undefined) {
-                updatePayload.mcp_command_description = raw.mcp_command_description
-              }
+              if (raw.mcp_command_description !== undefined) updatePayload.mcp_command_description = raw.mcp_command_description
               if (raw.mcp_input_schema !== undefined) updatePayload.mcp_input_schema = raw.mcp_input_schema
 
               await request(`/scripts/${raw.id}`, {
@@ -1395,9 +2676,7 @@
             if (raw.variables !== undefined) createPayload.variables = raw.variables
             if (raw.is_mcp_command !== undefined) createPayload.is_mcp_command = Boolean(raw.is_mcp_command)
             if (raw.mcp_command_name !== undefined) createPayload.mcp_command_name = raw.mcp_command_name
-            if (raw.mcp_command_description !== undefined) {
-              createPayload.mcp_command_description = raw.mcp_command_description
-            }
+            if (raw.mcp_command_description !== undefined) createPayload.mcp_command_description = raw.mcp_command_description
             if (raw.mcp_input_schema !== undefined) createPayload.mcp_input_schema = raw.mcp_input_schema
 
             await request('/scripts', {
@@ -1413,11 +2692,12 @@
         }
 
         await loadScripts()
-        if (failCount === 0) {
-          setNotice(`导入成功，共 ${successCount} 条。`)
-        } else {
-          setNotice(`导入完成，成功 ${successCount} 条，失败 ${failCount} 条。`)
-        }
+        setNotice(failCount === 0 ? `导入成功，共 ${successCount} 条。` : `导入完成，成功 ${successCount} 条，失败 ${failCount} 条。`)
+        showMessage(
+          failCount === 0 ? `导入成功，共 ${successCount} 条。` : `导入完成，成功 ${successCount} 条，失败 ${failCount} 条。`,
+          failCount === 0 ? 'success' : 'info',
+          3200
+        )
         state.importing = false
       }
 
@@ -1435,7 +2715,6 @@
         if (duplicates.length > 0) {
           overwrite = window.confirm(`检测到 ${duplicates.length} 条脚本 ID 重复，是否覆盖？取消则创建副本。`)
         }
-
         await performImport(list, overwrite)
       }
 
@@ -1477,7 +2756,7 @@
         }
       }
 
-      function bindFormEvents() {
+      function bindStaticEvents() {
         if (els.searchInput) {
           els.searchInput.addEventListener('input', (event) => {
             const target = event.target
@@ -1487,38 +2766,71 @@
           })
         }
 
-        if (els.fileInput) {
-          els.fileInput.addEventListener('change', onImportFileChange)
-        }
+        if (els.fileInput) els.fileInput.addEventListener('change', onImportFileChange)
 
-        if (els.mcpToggle) {
-          els.mcpToggle.addEventListener('click', () => {
-            setForm({ mcpEnabled: !state.form.mcpEnabled })
-          })
-        }
-
-        const inputMap = [
-          ['nameInput', 'name'],
-          ['descriptionInput', 'description'],
-          ['urlInput', 'url'],
-          ['tagsInput', 'tagsText'],
-          ['actionsInput', 'actionsText'],
-          ['variablesInput', 'variablesText'],
-          ['mcpNameInput', 'mcpCommandName'],
-          ['mcpDescInput', 'mcpCommandDescription'],
-          ['mcpSchemaInput', 'mcpInputSchemaText'],
-        ]
-
-        inputMap.forEach(([elKey, formKey]) => {
-          const el = els[elKey]
-          if (!el) return
-          el.addEventListener('input', (event) => {
+        if (els.nameInput) {
+          els.nameInput.addEventListener('input', (event) => {
             const target = event.target
-            if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return
-            setForm({ [formKey]: target.value })
+            if (!(target instanceof HTMLInputElement)) return
+            state.form.name = target.value
           })
-        })
-
+        }
+        if (els.descriptionInput) {
+          els.descriptionInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLTextAreaElement)) return
+            state.form.description = target.value
+          })
+        }
+        if (els.urlInput) {
+          els.urlInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLInputElement)) return
+            state.form.url = target.value
+          })
+        }
+        if (els.tagsInput) {
+          els.tagsInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLInputElement)) return
+            state.form.tagsText = target.value
+          })
+        }
+        if (els.variablesInput) {
+          els.variablesInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLTextAreaElement)) return
+            state.form.variablesText = target.value
+          })
+        }
+        if (els.actionsInput) {
+          els.actionsInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLTextAreaElement)) return
+            state.form.actionsText = target.value
+          })
+        }
+        if (els.mcpNameInput) {
+          els.mcpNameInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLInputElement)) return
+            state.form.mcpCommandName = target.value
+          })
+        }
+        if (els.mcpDescInput) {
+          els.mcpDescInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLInputElement)) return
+            state.form.mcpCommandDescription = target.value
+          })
+        }
+        if (els.mcpSchemaInput) {
+          els.mcpSchemaInput.addEventListener('input', (event) => {
+            const target = event.target
+            if (!(target instanceof HTMLTextAreaElement)) return
+            state.form.mcpInputSchemaText = target.value
+          })
+        }
         if (els.validateVariablesInput) {
           els.validateVariablesInput.addEventListener('input', (event) => {
             const target = event.target
@@ -1526,6 +2838,79 @@
             state.validateVariablesText = target.value || '{}'
           })
         }
+        if (els.mcpToggle) {
+          els.mcpToggle.addEventListener('click', () => {
+            state.form.mcpEnabled = !state.form.mcpEnabled
+            renderMcpFields()
+          })
+        }
+      }
+
+      function bindDelegatedEvents() {
+        document.addEventListener('input', (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLElement)) return
+
+          if (target instanceof HTMLInputElement && target.dataset.variableValue) {
+            updateVariable(target.dataset.variableValue, target.value)
+            return
+          }
+
+          if ((target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && target.dataset.stepField !== undefined) {
+            updateActionField(Number(target.dataset.stepIndex), target.dataset.stepField, target.value)
+            return
+          }
+
+          if ((target instanceof HTMLInputElement || target instanceof HTMLSelectElement) && target.dataset.stepConditionField !== undefined) {
+            updateConditionField(Number(target.dataset.stepIndex), target.dataset.stepConditionField, target.value)
+          }
+        })
+
+        document.addEventListener('focusout', (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLElement)) return
+
+          if (
+            (target instanceof HTMLInputElement && target.dataset.variableValue) ||
+            (target instanceof HTMLInputElement && target.dataset.variableName) ||
+            ((target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) &&
+              (target.dataset.stepField !== undefined || target.dataset.stepConditionField !== undefined))
+          ) {
+            if (target instanceof HTMLInputElement && target.dataset.variableName) {
+              renameVariable(target.dataset.variableName, target.value)
+              return
+            }
+            renderForm()
+          }
+        })
+
+        document.addEventListener('keydown', (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLInputElement)) return
+          if (!target.dataset.variableName) return
+          if (event.key !== 'Enter') return
+          event.preventDefault()
+          renameVariable(target.dataset.variableName, target.value)
+        })
+
+        document.addEventListener('change', (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLElement)) return
+
+          if (target instanceof HTMLInputElement && target.dataset.stepField !== undefined && target.type === 'number') {
+            updateActionField(Number(target.dataset.stepIndex), target.dataset.stepField, target.value)
+            return
+          }
+
+          if (target instanceof HTMLSelectElement && target.dataset.stepField !== undefined) {
+            updateActionField(Number(target.dataset.stepIndex), target.dataset.stepField, target.value)
+            return
+          }
+
+          if (target instanceof HTMLInputElement && target.dataset.action === 'step-condition-toggle') {
+            toggleCondition(Number(target.dataset.stepIndex), target.checked)
+          }
+        })
 
         document.addEventListener('click', (event) => {
           const target = event.target
@@ -1541,22 +2926,21 @@
             const id = card.getAttribute('data-script-id')
             if (id) {
               const found = state.scripts.find((item) => item.id === id)
-              if (found) selectScript(found)
+              if (found) {
+                state.activeScriptId = found.id
+                state.validationPanelScriptId = found.id
+                renderList()
+                renderValidationPanel()
+              }
             }
           }
 
           const actionTarget = target.closest('[data-action]')
           if (!actionTarget) return
-
           const action = actionTarget.getAttribute('data-action')
-          if (action === 'reload') {
-            loadScripts()
-            return
-          }
-          if (action === 'import-file') {
-            if (els.fileInput) els.fileInput.click()
-            return
-          }
+
+          if (action === 'reload') return void loadScripts()
+          if (action === 'import-file') return void (els.fileInput && els.fileInput.click())
           if (action === 'import-text') {
             state.importOpen = !state.importOpen
             setImportError('')
@@ -1569,55 +2953,76 @@
             renderImportPanel()
             return
           }
-          if (action === 'import-confirm') {
-            confirmImportText()
-            return
-          }
-          if (action === 'new') {
-            resetForm()
-            return
-          }
-          if (action === 'form-reset') {
-            resetForm()
-            return
-          }
-          if (action === 'form-save') {
-            saveForm()
-            return
-          }
+          if (action === 'import-confirm') return void confirmImportText()
+          if (action === 'new') return void openCreateForm()
+          if (action === 'form-reset') return void resetForm()
+          if (action === 'form-save') return void saveForm()
           if (action === 'form-validate') {
             const targetId = state.activeScriptId || state.validationPanelScriptId
             if (!targetId) {
               setError('请先选择一个脚本。')
+              showMessage('请先选择一个脚本。', 'error')
               return
             }
-            runPlaybackValidation(targetId)
-            return
+            return void runPlaybackValidation(targetId)
           }
           if (action === 'item-edit') {
             const id = actionTarget.getAttribute('data-id')
             const found = state.scripts.find((item) => item.id === id)
-            if (found) selectScript(found)
+            if (found) selectScript(found, { openEditor: true })
             return
           }
           if (action === 'item-validate') {
             const id = actionTarget.getAttribute('data-id')
             const found = state.scripts.find((item) => item.id === id)
             if (found) {
-              selectScript(found)
+              selectScript(found, { openEditor: false })
               runPlaybackValidation(found.id)
             }
             return
           }
-          if (action === 'item-delete') {
-            const id = actionTarget.getAttribute('data-id')
-            deleteScript(id)
+          if (action === 'item-delete') return void deleteScript(actionTarget.getAttribute('data-id'))
+          if (action === 'editor-visual') {
+            if (state.actionEditorMode === 'json' && !applyActionsJson()) return
+            setActionEditorMode('visual')
+            return
           }
+          if (action === 'editor-json') {
+            setActionEditorMode('json')
+            return
+          }
+          if (action === 'variable-add') return void addVariable()
+          if (action === 'variable-delete') return void deleteVariable(actionTarget.getAttribute('data-name'))
+          if (action === 'variables-format') {
+            if (applyVariablesJson()) setNotice('变量 JSON 已格式化。')
+            return
+          }
+          if (action === 'scan-sync-variables') return void syncDetectedVariables()
+          if (action === 'scan-generate-schema' || action === 'scan-copy-schema') return void applySuggestedSchemaToMcp()
+          if (action === 'action-add') return void addActionFromSelect()
+          if (action === 'actions-format') {
+            if (state.actionEditorMode === 'json') {
+              if (applyActionsJson()) setActionEditorMode('json')
+            } else {
+              syncSerializedFields()
+              renderForm()
+            }
+            return
+          }
+          if (action === 'actions-apply-json') {
+            if (applyActionsJson()) setActionEditorMode('visual')
+            return
+          }
+          if (action === 'step-delete') return void deleteAction(Number(actionTarget.getAttribute('data-step-index')))
+          if (action === 'step-duplicate') return void duplicateAction(Number(actionTarget.getAttribute('data-step-index')))
+          if (action === 'step-move-up') return void moveAction(Number(actionTarget.getAttribute('data-step-index')), 'up')
+          if (action === 'step-move-down') return void moveAction(Number(actionTarget.getAttribute('data-step-index')), 'down')
         })
       }
 
       function init() {
-        bindFormEvents()
+        bindStaticEvents()
+        bindDelegatedEvents()
         renderAll()
         loadScripts()
       }

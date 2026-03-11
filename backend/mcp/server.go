@@ -157,6 +157,7 @@ func (s *MCPServer) registerTool(script *models.Script) error {
 	opts := []mcpgo.ToolOption{
 		mcpgo.WithDescription(script.MCPCommandDescription),
 	}
+	requiredSet := readRequiredSchemaFields(script.MCPInputSchema)
 
 	// 如果脚本有 InputSchema，添加参数
 	if script.MCPInputSchema != nil {
@@ -170,6 +171,13 @@ func (s *MCPServer) registerTool(script *models.Script) error {
 					desc := ""
 					if d, ok := propDefMap["description"].(string); ok {
 						desc = d
+					}
+					if requiredSet[propName] {
+						if desc != "" {
+							desc = "必填。 " + desc
+						} else {
+							desc = "必填。"
+						}
 					}
 
 					propType := ""
@@ -199,6 +207,26 @@ func (s *MCPServer) registerTool(script *models.Script) error {
 	// 注册工具
 	s.mcpServer.AddTool(tool, handler)
 	return nil
+}
+
+func readRequiredSchemaFields(inputSchema map[string]interface{}) map[string]bool {
+	requiredSet := make(map[string]bool)
+	if inputSchema == nil {
+		return requiredSet
+	}
+	requiredList, _ := inputSchema["required"].([]interface{})
+	for _, item := range requiredList {
+		name, ok := item.(string)
+		if !ok {
+			continue
+		}
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		requiredSet[name] = true
+	}
+	return requiredSet
 }
 
 // createToolHandler 创建工具处理器
