@@ -115,8 +115,13 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   const blurTimeoutRef = useRef<number | null>(null);
   const focusRetryTimeoutRef = useRef<number | null>(null);
   const focusRetryTokenRef = useRef(0);
+  const activeTabRef = useRef<Tab | null>(activeTab);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
 
   const clearFocusRetry = useCallback(() => {
     if (focusRetryTimeoutRef.current !== null) {
@@ -132,6 +137,12 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
 
     const tryFocus = (attempt: number) => {
       if (focusRetryTokenRef.current !== currentToken) return;
+
+      const latestActiveTab = activeTabRef.current;
+      if (!latestActiveTab || !isNewTabUrl(latestActiveTab.url)) {
+        clearFocusRetry();
+        return;
+      }
 
       const input = inputRef.current;
       if (!input) return;
@@ -167,7 +178,13 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   }, [activeTab]);
 
   useEffect(() => {
-    if (!activeTab || !isNewTabUrl(activeTab.url)) return;
+    if (!activeTab || !isNewTabUrl(activeTab.url)) {
+      focusRetryTokenRef.current += 1;
+      clearFocusRetry();
+      setIsFocused(false);
+      setSelectedIndex(-1);
+      return;
+    }
     requestNewTabFocus();
     return () => {
       focusRetryTokenRef.current += 1;

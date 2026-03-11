@@ -19,6 +19,9 @@ import type { ManagerContext } from './types'
 // Disable GPU Acceleration for Windows 7
 if (os.release().startsWith('6.1')) app.disableHardwareAcceleration()
 
+// 明确设置应用名，避免 macOS 开发环境菜单首项回退为 Electron
+app.setName('Bret')
+
 // Set application name for Windows 10+ notifications
 if (process.platform === 'win32') app.setAppUserModelId(app.getName())
 
@@ -120,16 +123,6 @@ async function enterBrowserMode() {
   
   agentExecutor = new AgentExecutor(tabManager, {
     sendToOverlay: (channel, payload) => {
-      if (channel === 'overlay:script-run:state' && payload && payload.visible) {
-        const [width, height] = win?.getContentSize?.() || [0, 0]
-        shellViewManager?.setOverlayBounds({
-          x: 0,
-          y: 0,
-          width: Math.max(width || 0, 1),
-          height: Math.max(height || 0, 1),
-        })
-        shellViewManager?.setOverlayInteractive(true)
-      }
       shellViewManager?.sendToOverlay(channel, payload)
     },
   })

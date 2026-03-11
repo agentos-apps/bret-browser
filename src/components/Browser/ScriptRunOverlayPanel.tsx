@@ -150,6 +150,13 @@ export function resolveScriptRunOverlayBounds(
   };
 }
 
+function isSamePosition(
+  left: { x: number; y: number },
+  right: { x: number; y: number },
+): boolean {
+  return left.x === right.x && left.y === right.y;
+}
+
 export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({
   state,
   viewport,
@@ -176,16 +183,22 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({
   });
 
   useEffect(() => {
-    onPositionChange(getDefaultScriptRunPosition(viewport));
-  }, [onPositionChange, state.runId, viewport.height, viewport.width]);
+    const nextPosition = getDefaultScriptRunPosition(viewport);
+    if (!isSamePosition(position, nextPosition)) {
+      onPositionChange(nextPosition);
+    }
+  }, [onPositionChange, position, state.runId, viewport.height, viewport.width]);
 
   useEffect(() => {
     const vw = Math.max(Math.round(viewport.width || 0), Math.round(window.innerWidth || 0), 1);
     const vh = Math.max(Math.round(viewport.height || 0), Math.round(window.innerHeight || 0), 1);
-    onPositionChange({
+    const nextPosition = {
       x: clamp(position.x, 0, Math.max(vw - panelWidth, 0)),
       y: clamp(position.y, 0, Math.max(vh - panelMaxHeight, 0)),
-    });
+    };
+    if (!isSamePosition(position, nextPosition)) {
+      onPositionChange(nextPosition);
+    }
   }, [onPositionChange, panelMaxHeight, panelWidth, position.x, position.y, viewport.height, viewport.width]);
 
   useEffect(() => {

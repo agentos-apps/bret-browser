@@ -1321,6 +1321,8 @@
 
 .lk-input:focus {
   outline: none;
+  border: none;
+  box-shadow: none;
 }
 .lk-input::placeholder {
   color: var(--color-textMuted);

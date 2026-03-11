@@ -15,7 +15,7 @@ export class ViewLayoutManager {
     height: 600,
     headerHeight: 105,
     sidebarWidth: 620,
-    sidebarOpen: true
+    sidebarOpen: false
   }
 
   constructor(window: BrowserWindow) {

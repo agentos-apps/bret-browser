@@ -9,11 +9,13 @@ export function createDevToolsMenu(context: ManagerContext): Menu {
     ...(process.platform === 'darwin'
       ? [
           {
+            label: 'Bret',
             role: 'appMenu' as const,
           },
         ]
       : []),
     {
+      label: '编辑',
       role: 'editMenu',
     },
     ...(process.env.VITE_DEV_SERVER_URL
@@ -22,28 +24,28 @@ export function createDevToolsMenu(context: ManagerContext): Menu {
             label: '开发者工具',
             submenu: [
               {
-                label: 'Host View DevTools',
+                label: 'Host 视图开发者工具',
                 accelerator: 'CommandOrControl+Alt+1',
                 click: () => {
                   context.win?.webContents.openDevTools({ mode: 'detach' })
                 },
               },
               {
-                label: 'Top View DevTools',
+                label: '顶部视图开发者工具',
                 accelerator: 'CommandOrControl+Alt+2',
                 click: () => {
                   context.shellViewManager?.openTopDevTools()
                 },
               },
               {
-                label: 'Side View DevTools',
+                label: '侧边栏视图开发者工具',
                 accelerator: 'CommandOrControl+Alt+3',
                 click: () => {
                   context.shellViewManager?.openSideDevTools()
                 },
               },
               {
-                label: 'Overlay View DevTools',
+                label: '覆盖层视图开发者工具',
                 accelerator: 'CommandOrControl+Alt+4',
                 click: () => {
                   context.shellViewManager?.openOverlayDevTools()
@@ -56,6 +58,7 @@ export function createDevToolsMenu(context: ManagerContext): Menu {
     ...(process.platform === 'darwin'
       ? [
           {
+            label: '窗口',
             role: 'windowMenu' as const,
           },
         ]

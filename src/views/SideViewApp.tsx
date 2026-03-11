@@ -3,7 +3,7 @@ import { Sidebar } from '@/components/Browser/Sidebar';
 
 export const SideViewApp: React.FC = () => {
   const [sidebarWidth, setSidebarWidth] = useState(620);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [windowWidth, setWindowWidth] = useState<number | null>(null);
   const rafRef = useRef<number | null>(null);
 
@@ -44,6 +44,7 @@ export const SideViewApp: React.FC = () => {
     );
 
     window.ipcRenderer.send('shell:window:metrics:request');
+    window.ipcRenderer.send('shell:sidebar:state:request');
 
     return () => {
       removeToggle();
