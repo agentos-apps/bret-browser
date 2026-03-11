@@ -65,6 +65,13 @@ export class AgentService {
     this.currentAgent = agentConfig;
   }
 
+  updateConfig(agentConfig: Partial<AgentConfig>): void {
+    this.currentAgent = {
+      ...this.currentAgent,
+      ...agentConfig,
+    };
+  }
+
   private get baseUrl(): string {
     return this.currentAgent.baseUrl.replace(/\/+$/, '');
   }

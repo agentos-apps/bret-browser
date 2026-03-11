@@ -5,6 +5,7 @@ import type { TabManager } from './managers/TabManager'
 import type { AgentExecutor } from './managers/AgentExecutor'
 import type { ShellViewManager } from './managers/ShellViewManager'
 import type { BackendBridge } from './managers/BackendBridge'
+import type { BackendProcessManager } from './managers/BackendProcessManager'
 import type { RecordingStatePublisher } from './managers/RecordingStatePublisher'
 import type { RecordingCoordinator } from './managers/RecordingCoordinator'
 
@@ -20,6 +21,7 @@ export interface ManagerContext {
   agentExecutor: AgentExecutor | null
   shellViewManager: ShellViewManager | null
   backendBridge: BackendBridge | null
+  backendProcessManager: BackendProcessManager | null
   recordingCoordinator: RecordingCoordinator | null
   recordingStatePublisher: RecordingStatePublisher | null
   enterBrowserMode: () => Promise<void>

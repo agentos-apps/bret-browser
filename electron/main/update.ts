@@ -6,9 +6,12 @@ import type {
   UpdateInfo,
 } from 'electron-updater'
 
-const { autoUpdater } = createRequire(import.meta.url)('electron-updater');
-
 export function update(win: Electron.BrowserWindow) {
+  const autoUpdater = loadAutoUpdater()
+  if (!autoUpdater) {
+    registerDisabledUpdateHandlers()
+    return
+  }
 
   // When set to false, the update download will be triggered through the API
   autoUpdater.autoDownload = false
@@ -43,6 +46,7 @@ export function update(win: Electron.BrowserWindow) {
   // Start downloading and feedback on progress
   ipcMain.handle('start-download', (event: Electron.IpcMainInvokeEvent) => {
     startDownload(
+      autoUpdater,
       (error, progressInfo) => {
         if (error) {
           // feedback download error message
@@ -65,7 +69,44 @@ export function update(win: Electron.BrowserWindow) {
   })
 }
 
+function loadAutoUpdater() {
+  try {
+    const { autoUpdater } = createRequire(import.meta.url)('electron-updater')
+    return autoUpdater
+  } catch (error) {
+    console.warn('[update] 自动更新模块加载失败，已禁用自动更新。', error)
+    return null
+  }
+}
+
+function registerDisabledUpdateHandlers() {
+  ipcMain.handle('check-update', async () => {
+    return {
+      message: '自动更新当前不可用',
+      disabled: true,
+    }
+  })
+
+  ipcMain.handle('start-download', async () => {
+    return {
+      message: '自动更新当前不可用',
+      disabled: true,
+    }
+  })
+
+  ipcMain.handle('quit-and-install', async () => {
+    return {
+      message: '自动更新当前不可用',
+      disabled: true,
+    }
+  })
+}
+
 function startDownload(
+  autoUpdater: {
+    on: (event: string, listener: (...args: any[]) => void) => void
+    downloadUpdate: () => void
+  },
   callback: (error: Error | null, info: ProgressInfo | null) => void,
   complete: (event: UpdateDownloadedEvent) => void,
 ) {

@@ -1,6 +1,5 @@
-import express from 'express'
 import crypto from 'node:crypto'
-import type { Server } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { AgentExecutor } from './AgentExecutor'
 
 type BackendBridgeOptions = {
@@ -56,55 +55,99 @@ export class BackendBridge {
 
   private async startLocalServer(): Promise<void> {
     return new Promise((resolve) => {
-      const app = express()
-      app.use(express.json({ limit: '2mb' }))
-
-      app.post('/api/v1/tools/execute', async (req, res) => {
-        const auth = req.headers.authorization || ''
-        if (auth !== `Bearer ${this.token}`) {
-          res.status(401).json({ error: 'unauthorized' })
-          return
-        }
-
-        const { name, args } = req.body || {}
-        if (!name) {
-          res.status(400).json({ error: 'tool name required' })
-          return
-        }
-
-        const requestId = crypto.randomUUID()
-        console.info('[工具日志] 收到后端工具调用', {
-          requestId,
-          tool: name,
-          args: this.previewValue(args),
-        })
-
-        try {
-          const result = await this.enqueue(() => this.executor.executeTool({ name, args }))
-          console.info('[工具日志] 后端工具调用完成', {
-            requestId,
-            tool: name,
-            success: result.success,
-            errorType: result.error?.type,
-            errorMessage: result.error?.message,
-          })
-          res.json({ success: true, data: result })
-        } catch (error: any) {
-          console.error('[工具日志] 后端工具调用异常', {
-            requestId,
-            tool: name,
-            error: error?.message || 'execute tool failed',
-          })
-          res.status(500).json({ error: error?.message || 'execute tool failed' })
-        }
+      const server = createServer(async (req, res) => {
+        await this.handleRequest(req, res)
       })
 
-      const server = app.listen(0, () => {
+      server.listen(0, () => {
         this.localServer = server
         this.localPort = (server.address() as any).port
         resolve()
       })
     })
+  }
+
+  private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (req.method !== 'POST' || req.url !== '/api/v1/tools/execute') {
+      this.sendJson(res, 404, { error: 'not found' })
+      return
+    }
+
+    const auth = req.headers.authorization || ''
+    if (auth !== `Bearer ${this.token}`) {
+      this.sendJson(res, 401, { error: 'unauthorized' })
+      return
+    }
+
+    let payload: any
+    try {
+      payload = await this.readJsonBody(req)
+    } catch (error: any) {
+      this.sendJson(res, 400, { error: error?.message || 'invalid json body' })
+      return
+    }
+
+    const { name, args } = payload || {}
+    if (!name) {
+      this.sendJson(res, 400, { error: 'tool name required' })
+      return
+    }
+
+    const requestId = crypto.randomUUID()
+    console.info('[工具日志] 收到后端工具调用', {
+      requestId,
+      tool: name,
+      args: this.previewValue(args),
+    })
+
+    try {
+      const result = await this.enqueue(() => this.executor.executeTool({ name, args }))
+      console.info('[工具日志] 后端工具调用完成', {
+        requestId,
+        tool: name,
+        success: result.success,
+        errorType: result.error?.type,
+        errorMessage: result.error?.message,
+      })
+      this.sendJson(res, 200, { success: true, data: result })
+    } catch (error: any) {
+      console.error('[工具日志] 后端工具调用异常', {
+        requestId,
+        tool: name,
+        error: error?.message || 'execute tool failed',
+      })
+      this.sendJson(res, 500, { error: error?.message || 'execute tool failed' })
+    }
+  }
+
+  private async readJsonBody(req: IncomingMessage): Promise<unknown> {
+    const chunks: Buffer[] = []
+    let totalSize = 0
+    const maxSize = 2 * 1024 * 1024
+
+    for await (const chunk of req) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      totalSize += buffer.length
+      if (totalSize > maxSize) {
+        throw new Error('request body too large')
+      }
+      chunks.push(buffer)
+    }
+
+    if (!chunks.length) {
+      return {}
+    }
+
+    const raw = Buffer.concat(chunks).toString('utf8')
+    return JSON.parse(raw)
+  }
+
+  private sendJson(res: ServerResponse, statusCode: number, payload: unknown): void {
+    const body = JSON.stringify(payload)
+    res.statusCode = statusCode
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.setHeader('Content-Length', Buffer.byteLength(body))
+    res.end(body)
   }
 
   private async registerWithBackend(authToken?: string | null): Promise<boolean> {

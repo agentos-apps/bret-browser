@@ -1,6 +1,6 @@
 {
   "name": "bret-browser",
-  "productName": "Bret 浏览器",
+  "productName": "Bret",
   "version": "1.0.0",
   "main": "dist-electron/main/index.js",
   "description": "An AI-powered browser with agent control, built on Electron + React.",
@@ -16,19 +16,18 @@
   "scripts": {
     "dev": "ELECTRON_ENABLE_LOGGING=1 vite",
     "dev:inspect": "NODE_OPTIONS='--inspect=9229' vite",
-    "build": "tsc && vite build && electron-builder",
+    "build:backend": "node scripts/build-backend.mjs",
+    "build": "tsc && vite build && pnpm build:backend && electron-builder",
     "preview": "vite preview",
     "pretest": "vite build --mode=test"
   },
   "dependencies": {
     "electron-updater": "^6.3.9",
-    "express": "^4.22.1",
     "liteagent-sdk": "^2.0.0",
     "marked": "^17.0.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.48.2",
-    "@types/express": "^4.17.21",
     "@types/marked": "^6.0.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

@@ -169,6 +169,10 @@ const authBridge = {
   },
 }
 
+const backendBridge = {
+  getConfig: () => ipcRenderer.invoke('backend:get-config'),
+}
+
 const currentUrl = parseCurrentUrl()
 
 if (currentUrl && isShellViewPage(currentUrl)) {
@@ -177,6 +181,7 @@ if (currentUrl && isShellViewPage(currentUrl)) {
   contextBridge.exposeInMainWorld('recordingAPI', recordingBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
   contextBridge.exposeInMainWorld('authAPI', authBridge)
+  contextBridge.exposeInMainWorld('backendAPI', backendBridge)
 } else if (currentUrl && isToolsPage(currentUrl)) {
   contextBridge.exposeInMainWorld('agentAPI', toolsAgentBridge)
   contextBridge.exposeInMainWorld('authAPI', authBridge)

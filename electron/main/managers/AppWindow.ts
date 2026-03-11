@@ -16,6 +16,7 @@ import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
  */
 export class AppWindow {
   private win: BrowserWindow | null = null
+  private readonly shouldOpenDevTools = process.env.BRET_OPEN_DEVTOOLS === '1'
 
   /**
    * 创建主窗口
@@ -44,6 +45,9 @@ export class AppWindow {
       this.win.setWindowButtonVisibility(false)
     }
 
+    // 显式设置窗口标题，确保显示正确的应用名称
+    this.win.setTitle('Bret 浏览器')
+
     bindStandardEditShortcuts(this.win.webContents)
 
     // 注意：不在 ready-to-show 时自动显示窗口
@@ -56,7 +60,9 @@ export class AppWindow {
     // 加载 Host 视图（用于显示认证 UI）
     if (VITE_DEV_SERVER_URL) {
       this.win.loadURL(this.getRendererUrl('host'))
-      this.win.webContents.openDevTools({ mode: 'detach' })
+      if (this.shouldOpenDevTools) {
+        this.win.webContents.openDevTools({ mode: 'detach' })
+      }
     } else {
       this.win.loadURL(this.getRendererUrl('host'))
     }

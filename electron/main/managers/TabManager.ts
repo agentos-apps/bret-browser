@@ -51,6 +51,7 @@ export class TabManager {
   private historyStoragePath: string
   private downloadsStoragePath: string
   private browserSettings: BrowserSettings
+  private getBackendBaseUrl: () => string
   private readonly maxLogEntries = 200
   private readonly maxDownloadRecords = 200
   private readonly maxHistoryRecords = 500
@@ -60,12 +61,14 @@ export class TabManager {
     layoutManager: ViewLayoutManager,
     publicPath: string,
     broadcastToUI?: (channel: string, payload?: any) => void,
+    getBackendBaseUrl?: () => string,
   ) {
     this.window = window
     this.layoutManager = layoutManager
     this.publicPath = publicPath
     this.newTabUrl = this.resolvePublicFileUrl('new-tab.html')
     this.broadcastToUI = broadcastToUI
+    this.getBackendBaseUrl = getBackendBaseUrl || (() => process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080')
     this.contextMenuService = new TabContextMenuService(this.window, (url) => {
       this.createTab(url)
     })
@@ -836,7 +839,7 @@ export class TabManager {
 
     const payload = JSON.stringify(this.browserSettings).replace(/</g, '\\u003c')
     const settingsConfigPayload = JSON.stringify({
-      baseUrl: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
+      baseUrl: this.getBackendBaseUrl(),
     }).replace(/</g, '\\u003c')
     const script = `
       window.__BRET_SETTINGS__ = ${payload};
@@ -854,7 +857,7 @@ export class TabManager {
     if (!this.isToolsPageUrl(tab.url)) return
 
     const payload = JSON.stringify({
-      baseUrl: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
+      baseUrl: this.getBackendBaseUrl(),
     }).replace(/</g, '\\u003c')
 
     const script = `

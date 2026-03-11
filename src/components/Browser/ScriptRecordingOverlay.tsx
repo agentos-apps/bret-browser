@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { defaultAgentConfig } from '@/config';
+import { getBackendBaseUrl, getFallbackBackendBaseUrl } from '@/services/backendConfig';
 import { RecordingDraft, ScriptRecordingSaveDialog } from './ScriptRecordingSaveDialog';
 import { RecorderFloatPanel } from './recording/RecorderFloatPanel';
 import { RecorderControlPanel } from './recording/RecorderControlPanel';
@@ -112,7 +112,24 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   const [controlPanelBounds, setControlPanelBounds] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const inPageStopHandledRef = useRef(false);
   const latestEntryRequestRef = useRef(0);
-  const backendBase = useMemo(() => defaultAgentConfig.baseUrl.replace(/\/+$/, ''), []);
+  const [backendBase, setBackendBase] = useState(getFallbackBackendBaseUrl());
+
+  useEffect(() => {
+    let disposed = false;
+    getBackendBaseUrl()
+      .then((baseUrl) => {
+        if (!disposed) {
+          setBackendBase(baseUrl);
+        }
+      })
+      .catch((error) => {
+        console.error('加载录制 backend 地址失败:', error);
+      });
+
+    return () => {
+      disposed = true;
+    };
+  }, []);
 
   const requestApi = useCallback(
     async <T,>(path: string, options?: RequestInit): Promise<T> => {

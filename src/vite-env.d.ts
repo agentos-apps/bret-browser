@@ -206,6 +206,13 @@ interface Window {
       }) => void
     ) => () => void
   }
+  backendAPI?: {
+    getConfig: () => Promise<{
+      baseUrl: string
+      managed: boolean
+      pid: number | null
+    }>
+  }
 }
 }
 

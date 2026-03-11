@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, Menu, dialog } from 'electron'
 import path from 'node:path'
 import os from 'node:os'
 import { update } from './update'
@@ -7,6 +7,7 @@ import { TabManager } from './managers/TabManager'
 import { AgentExecutor } from './managers/AgentExecutor'
 import { ShellViewManager } from './managers/ShellViewManager'
 import { BackendBridge } from './managers/BackendBridge'
+import { BackendProcessManager } from './managers/BackendProcessManager'
 import { AuthManager } from './managers/AuthManager'
 import { AppWindow } from './managers/AppWindow'
 import { RecordingStatePublisher } from './managers/RecordingStatePublisher'
@@ -20,6 +21,7 @@ import type { ManagerContext } from './types'
 if (os.release().startsWith('6.1')) app.disableHardwareAcceleration()
 
 // 明确设置应用名，避免 macOS 开发环境菜单首项回退为 Electron
+// 必须在 app.ready() 之前调用
 app.setName('Bret')
 
 // Set application name for Windows 10+ notifications
@@ -38,9 +40,11 @@ let tabManager: TabManager | null = null
 let agentExecutor: AgentExecutor | null = null
 let shellViewManager: ShellViewManager | null = null
 let backendBridge: BackendBridge | null = null
+let backendProcessManager: BackendProcessManager | null = null
 let recordingCoordinator: RecordingCoordinator | null = null
 let recordingStatePublisher: RecordingStatePublisher | null = null
 let appWindow: AppWindow | null = null
+const DEV_RESTART_MESSAGE = 'bret-browser:dev-restart'
 
 /**
  * 创建应用主窗口
@@ -52,15 +56,21 @@ async function createWindow() {
 
   // 等待 host 页面加载完成后再检查认证
   win.webContents.once('did-finish-load', async () => {
-    const authResult = await authManager!.checkAuth()
-    
-    if (authResult.state === 'authenticated') {
-      // 无需登录，直接进入浏览器模式（enterBrowserMode 会显示大窗口）
-      await enterBrowserMode()
-    } else {
-      // 需要登录，先显示小窗口，再通知 renderer
+    try {
+      const authResult = await authManager!.checkAuth()
+
+      if (authResult.state === 'authenticated') {
+        // 无需登录，直接进入浏览器模式（enterBrowserMode 会显示大窗口）
+        await enterBrowserMode()
+      } else {
+        // 需要登录，先显示小窗口，再通知 renderer
+        win?.show()
+        win?.webContents.send('auth:state-changed', authResult)
+      }
+    } catch (error) {
+      console.error('启动阶段认证检查失败:', error)
       win?.show()
-      win?.webContents.send('auth:state-changed', authResult)
+      win?.webContents.send('auth:state-changed', { state: 'need_login' })
     }
   })
 
@@ -119,6 +129,7 @@ async function enterBrowserMode() {
     viewLayoutManager,
     VITE_PUBLIC,
     shellViewManager.broadcast.bind(shellViewManager),
+    () => backendProcessManager?.getBaseUrl() || process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
   )
   
   agentExecutor = new AgentExecutor(tabManager, {
@@ -128,7 +139,7 @@ async function enterBrowserMode() {
   })
   
   backendBridge = new BackendBridge(agentExecutor, {
-    backendURL: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
+    backendURL: backendProcessManager?.getBaseUrl() || process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
   })
   recordingCoordinator = new RecordingCoordinator({
     getActiveTabUrl: () => tabManager?.getActiveTab()?.url || '',
@@ -254,6 +265,7 @@ function getManagerContext(): ManagerContext {
     get agentExecutor() { return agentExecutor },
     get shellViewManager() { return shellViewManager },
     get backendBridge() { return backendBridge },
+    get backendProcessManager() { return backendProcessManager },
     get recordingCoordinator() { return recordingCoordinator },
     get recordingStatePublisher() { return recordingStatePublisher },
     enterBrowserMode,
@@ -261,14 +273,27 @@ function getManagerContext(): ManagerContext {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (process.platform === 'darwin') {
     app.dock?.setIcon(path.join(VITE_PUBLIC, 'icon_mac.png'))
+  }
+
+  backendProcessManager = new BackendProcessManager({
+    defaultBaseUrl: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
+  })
+
+  try {
+    await backendProcessManager.start()
+  } catch (error: any) {
+    console.error('Backend 启动失败:', error)
+    dialog.showErrorBox('Bret 启动失败', error?.message || '内置 backend 启动失败。')
+    app.quit()
+    return
   }
   
   // 初始化 AuthManager（必须在注册 IPC 处理器之前）
   authManager = new AuthManager({
-    backendURL: process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080',
+    backendURL: backendProcessManager.getBaseUrl(),
   })
   
   // 注册所有 IPC 处理器
@@ -282,7 +307,26 @@ app.whenReady().then(() => {
   createWindow()
 })
 
+if (import.meta.env.DEV) {
+  process.on('message', (message) => {
+    if (message === DEV_RESTART_MESSAGE) {
+      app.quit()
+    }
+  })
+}
+
+process.on('uncaughtException', (error) => {
+  console.error('主进程未捕获异常:', error)
+})
+
+process.on('unhandledRejection', (reason) => {
+  console.error('主进程未处理 Promise 拒绝:', reason)
+})
+
 app.on('before-quit', () => {
+  backendProcessManager?.stop().catch((error) => {
+    console.error('Backend process 关闭失败:', error)
+  })
   backendBridge?.stop().catch((error) => {
     console.error('Backend bridge 关闭失败:', error)
   })

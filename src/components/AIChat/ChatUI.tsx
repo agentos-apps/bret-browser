@@ -15,6 +15,7 @@ import {
   type BackendAgentMessage,
   type BackendAgentSession,
 } from '@/services/AgentService';
+import { getBackendRuntimeConfig } from '@/services/backendConfig';
 import { defaultAgentConfig } from '@/config';
 import type { Message, ToolCall, MessageSendPayload, AttachedTab } from '@/type/ai-chat';
 import { EventType } from '@/type/ai-chat';
@@ -138,6 +139,7 @@ export const ChatUI: React.FC = () => {
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
   const [executingToolsCount, setExecutingToolsCount] = useState(0);
   const [isStopping, setIsStopping] = useState(false);
+  const [backendReady, setBackendReady] = useState(false);
   const lastMessageSignatureRef = useRef<string>('empty');
   const activeAssistantMessageIdRef = useRef<string | null>(null);
   const activeRunIdRef = useRef(0);
@@ -166,6 +168,27 @@ export const ChatUI: React.FC = () => {
   const [eventBus] = useState(() => new EventBus());
   const [messageManager] = useState(() => new MessageManager(eventBus));
   const [agentService] = useState(() => new AgentService(defaultAgentConfig));
+
+  useEffect(() => {
+    let disposed = false;
+    const initBackendConfig = async () => {
+      const runtimeConfig = await getBackendRuntimeConfig();
+      if (disposed) return;
+      agentService.updateConfig({ baseUrl: runtimeConfig.baseUrl });
+      setBackendReady(true);
+    };
+
+    initBackendConfig().catch((error) => {
+      console.error('加载 backend 配置失败:', error);
+      if (!disposed) {
+        setBackendReady(true);
+      }
+    });
+
+    return () => {
+      disposed = true;
+    };
+  }, [agentService]);
 
   // Click outside to close floating panels
   useEffect(() => {
@@ -245,6 +268,7 @@ export const ChatUI: React.FC = () => {
   }, [agentService]);
 
   useEffect(() => {
+    if (!backendReady) return;
     let disposed = false;
     const initSessions = async () => {
       try {
@@ -287,7 +311,7 @@ export const ChatUI: React.FC = () => {
     return () => {
       disposed = true;
     };
-  }, [agentService, messageManager]);
+  }, [agentService, backendReady, messageManager]);
 
   useEffect(() => {
     if (!sessionsLoaded || !activeSessionId) return;
@@ -696,7 +720,7 @@ export const ChatUI: React.FC = () => {
           {/* Input Area */}
           <InputArea 
             eventBus={eventBus} 
-            disabled={false}
+            disabled={!backendReady}
             isRunning={isLoading}
             stopping={isStopping}
             onStop={handleStopAgentRun}
