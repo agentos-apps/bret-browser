@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChatUI } from '../AIChat';
 import '@/components/AIChat/chat.css';
 
@@ -14,6 +14,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize, maxWi
   const startXRef = useRef<number>(0);
   const startWidthRef = useRef<number>(0);
 
+  useEffect(() => {
+    if (!isDragging) {
+      document.body.style.removeProperty('cursor');
+      return;
+    }
+
+    document.body.style.cursor = 'col-resize';
+    return () => {
+      document.body.style.removeProperty('cursor');
+    };
+  }, [isDragging]);
+
   const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isOpen) return;
     e.preventDefault();
@@ -21,7 +33,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize, maxWi
     setIsDragging(true);
     startXRef.current = e.screenX;
     startWidthRef.current = width;
-    document.body.style.cursor = 'col-resize';
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -35,7 +46,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize, maxWi
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging) return;
     setIsDragging(false);
-    document.body.style.cursor = 'default';
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -50,13 +60,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ width, isOpen, onResize, maxWi
     >
       {isOpen && (
         <div
-          className="absolute left-0 top-0 bottom-0 w-[10px] z-20 touch-none"
+          className="group absolute left-0 top-0 bottom-0 z-20 w-4 -translate-x-1/2 touch-none cursor-col-resize"
           onPointerDown={startResize}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
         >
-          <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-[rgba(31,111,235,0.16)] hover:bg-[var(--primary)] transition-colors" />
+          <div className="absolute left-1/2 top-0 bottom-0 w-[2px] -translate-x-1/2 bg-[rgba(31,111,235,0.16)] transition-colors group-hover:bg-[var(--primary)] group-active:bg-[var(--primary)]" />
         </div>
       )}
 
