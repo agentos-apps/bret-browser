@@ -7,6 +7,7 @@ import type { EventBus } from '../../utils/EventBus';
 import { EventType, type AttachedTab, type MessageSendPayload } from '../../type/ai-chat';
 import { TabChip } from './TabChip';
 import { AttachMenu } from './AttachMenu';
+import { filterAttachableTabs, isAttachableTab } from '../../utils/attachedTabs';
 
 interface InputAreaProps {
   eventBus: EventBus;
@@ -29,9 +30,11 @@ export const InputArea: React.FC<InputAreaProps> = ({
 }) => {
   const [value, setValue] = useState('');
   const [attachedTabs, setAttachedTabs] = useState<AttachedTab[]>([]);
+  const [suppressedAutoTabId, setSuppressedAutoTabId] = useState<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const prevCurrentTabIdRef = useRef<number | undefined>(currentTab?.id);
   const prevSessionIdRef = useRef<string | null | undefined>(sessionId);
+  const sanitizedAttachedTabs = filterAttachableTabs(attachedTabs);
 
   const hasContent = value.trim().length > 0;
   const inputDisabled = disabled || isRunning;
@@ -51,18 +54,24 @@ export const InputArea: React.FC<InputAreaProps> = ({
 
   // 添加标签页
   const addTab = useCallback((tab: AttachedTab) => {
+    if (!isAttachableTab(tab)) return;
+
     // 检查是否已存在
     setAttachedTabs((prev) => {
       const exists = prev.some((t) => t.id === tab.id);
       if (exists) return prev;
       return [...prev, tab];
     });
+    setSuppressedAutoTabId((prev) => (prev === tab.id ? null : prev));
   }, []);
 
   // 移除标签页
   const removeTab = useCallback((tabId: number) => {
     setAttachedTabs((prev) => prev.filter((t) => t.id !== tabId));
-  }, []);
+    if (currentTab?.id === tabId) {
+      setSuppressedAutoTabId(tabId);
+    }
+  }, [currentTab?.id]);
 
   // 监听会话变化：新建或切换会话时，清空列表
   useEffect(() => {
@@ -74,8 +83,16 @@ export const InputArea: React.FC<InputAreaProps> = ({
     if (sessionChanged && prevSession !== undefined) {
       // 会话变化时，清空列表（下一个 useEffect 会自动添加 currentTab）
       setAttachedTabs([]);
+      setSuppressedAutoTabId(null);
     }
   }, [sessionId]);
+
+  useEffect(() => {
+    setAttachedTabs((prev) => {
+      const next = filterAttachableTabs(prev);
+      return next.length === prev.length ? prev : next;
+    });
+  }, []);
 
   // 自动管理附加的标签页：在标签页切换或列表为空时更新
   useEffect(() => {
@@ -88,11 +105,22 @@ export const InputArea: React.FC<InputAreaProps> = ({
     // 更新 ref
     prevCurrentTabIdRef.current = currentTabId;
 
-    if (!currentTab) {
+    if (tabChanged) {
+      setSuppressedAutoTabId(null);
+    }
+
+    if (!isAttachableTab(currentTab)) {
       // 如果当前没有有效标签页，清空列表
       if (attachedTabs.length > 0) {
-        setAttachedTabs([]);
+        const nextTabs = filterAttachableTabs(attachedTabs);
+        if (nextTabs.length !== attachedTabs.length) {
+          setAttachedTabs(nextTabs);
+        }
       }
+      return;
+    }
+
+    if (suppressedAutoTabId === currentTab.id && attachedTabs.length === 0) {
       return;
     }
 
@@ -112,30 +140,28 @@ export const InputArea: React.FC<InputAreaProps> = ({
       setAttachedTabs([currentTab]);
     }
     // 如果列表有多个标签页，不自动修改，让用户手动管理
-  }, [currentTab, attachedTabs]);
+  }, [currentTab, attachedTabs, suppressedAutoTabId]);
 
   // 发送消息
   const sendMessage = useCallback(() => {
     const content = value.trim();
     if (!content || inputDisabled) return;
 
-    // 过滤新标签页
-    const validTabs = attachedTabs.filter((tab) => !tab.url.includes('new-tab.html'));
-
     const payload: MessageSendPayload = {
       content,
-      attachedTabs: validTabs.length > 0 ? validTabs : undefined,
+      attachedTabs: sanitizedAttachedTabs.length > 0 ? sanitizedAttachedTabs : undefined,
     };
 
     eventBus.emit(EventType.MESSAGE_SEND, payload);
     setValue('');
     setAttachedTabs([]); // 清空附加的标签页
+    setSuppressedAutoTabId(null);
 
     // 重置高度
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
-  }, [value, inputDisabled, eventBus, attachedTabs]);
+  }, [value, inputDisabled, eventBus, sanitizedAttachedTabs]);
 
   // 处理键盘事件
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -153,9 +179,9 @@ export const InputArea: React.FC<InputAreaProps> = ({
   return (
     <div className="lk-input-area">
       {/* 附加的标签页列表 */}
-      {attachedTabs.length > 0 && (
+      {sanitizedAttachedTabs.length > 0 && (
         <div className="lk-attached-tabs">
-          {attachedTabs.map((tab) => (
+          {sanitizedAttachedTabs.map((tab) => (
             <TabChip 
               key={tab.id}
               tab={tab}
