@@ -41,25 +41,11 @@ type ScriptRunOverlayPanelProps = {
   contained?: boolean;
 };
 
-function formatTime(timestamp?: number): string {
-  if (!timestamp || !Number.isFinite(timestamp)) return '-';
-  try {
-    return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false });
-  } catch {
-    return '-';
-  }
-}
 
 function getPanelStatusStyle(status: ScriptRunOverlaySnapshot['status']): string {
   if (status === 'running') return 'bg-blue-50 text-blue-700 border-blue-200';
   if (status === 'completed') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   return 'bg-rose-50 text-rose-700 border-rose-200';
-}
-
-function getPanelStatusText(status: ScriptRunOverlaySnapshot['status']): string {
-  if (status === 'running') return '执行中';
-  if (status === 'completed') return '已完成';
-  return '失败';
 }
 
 function getStepStyle(status: ScriptRunOverlayStepStatus): { row: string; badge: string; icon: string } {
@@ -98,13 +84,6 @@ function getStepStyle(status: ScriptRunOverlayStepStatus): { row: string; badge:
   };
 }
 
-function getStepIcon(status: ScriptRunOverlayStepStatus): string {
-  if (status === 'running') return '▶';
-  if (status === 'success') return '✓';
-  if (status === 'failed') return '✕';
-  if (status === 'skipped') return '⤼';
-  return '○';
-}
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -237,13 +216,12 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({
   };
 
   const statusStyle = getPanelStatusStyle(state.status);
-  const statusText = getPanelStatusText(state.status);
   const listMaxHeight = Math.max(panelMaxHeight - 220, 160);
   const bounds = resolveScriptRunOverlayBounds(position, viewport);
 
   return (
     <div
-      className="absolute z-40 rounded-[24px] border border-white/80 shadow-[var(--shadow-lg)] pointer-events-auto overflow-hidden backdrop-blur-xl bg-[linear-gradient(135deg,rgba(255,255,255,0.97),rgba(247,250,255,0.98))]"
+      className="absolute z-40 rounded-[24px] border border-[rgba(255,255,255,0.9)] pointer-events-auto overflow-hidden bg-white"
       style={{
         left: contained ? 0 : bounds.x,
         top: contained ? 0 : bounds.y,
@@ -251,8 +229,12 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({
         maxHeight: bounds.height,
       }}
     >
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(31,111,235,0.2),transparent_34%),radial-gradient(circle_at_bottom_left,rgba(14,165,233,0.12),transparent_32%)]" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-[linear-gradient(180deg,rgba(255,255,255,0.68),rgba(255,255,255,0))]" />
+      <div className="pointer-events-none absolute inset-[1px] bg-[rgba(241,246,254,0.96)] rounded-[23px] border border-white/40" />
+
       <div
-        className="px-5 py-4 border-b border-[var(--line)] flex items-center justify-between gap-3 select-none cursor-move bg-[rgba(239,243,250,0.86)]"
+        className="relative px-5 py-4 border-b border-[rgba(203,213,225,0.7)] flex items-center justify-between gap-3 select-none cursor-move bg-[linear-gradient(180deg,rgba(241,246,254,0.96),rgba(233,240,250,0.88))]"
         onMouseDown={handleDragStart}
       >
         <div className="min-w-0">
@@ -260,12 +242,9 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({
           <p className="text-[12px] text-[var(--text-soft)] truncate">脚本：{state.scriptName || '未命名脚本'}</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium ${statusStyle}`}>
-            {statusText}
-          </span>
           <button
             type="button"
-            className="h-7 w-7 rounded-[10px] border border-[var(--line)] text-[var(--text-soft)] hover:bg-white"
+            className="h-7 w-7 rounded-[10px] border border-white/70 bg-white/55 text-[var(--text-soft)] hover:bg-white/90 hover:border-white transition-colors"
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
@@ -279,38 +258,35 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({
         </div>
       </div>
 
-      <div className="px-5 py-4 border-b border-[var(--line)]">
+      <div className="relative px-5 py-4 border-b border-[rgba(203,213,225,0.62)]">
         <div className="grid grid-cols-4 gap-2 text-center">
-          <div className="rounded-[14px] bg-[rgba(239,243,250,0.86)] py-2">
+          <div className="rounded-[14px] border border-white/70 bg-[linear-gradient(180deg,rgba(244,247,252,0.98),rgba(235,240,247,0.9))] py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.72)]">
             <p className="text-[10px] text-slate-500">总步骤</p>
             <p className="text-[13px] font-semibold text-slate-700">{state.total}</p>
           </div>
-          <div className="rounded bg-emerald-50 py-1.5">
+          <div className="rounded-[14px] border border-emerald-100/90 bg-[linear-gradient(180deg,rgba(236,253,245,0.98),rgba(221,247,236,0.92))] py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
             <p className="text-[10px] text-emerald-600">成功</p>
             <p className="text-[13px] font-semibold text-emerald-700">{state.successCount}</p>
           </div>
-          <div className="rounded bg-rose-50 py-1.5">
+          <div className="rounded-[14px] border border-rose-100/90 bg-[linear-gradient(180deg,rgba(255,241,242,0.98),rgba(255,228,230,0.92))] py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
             <p className="text-[10px] text-rose-600">失败</p>
             <p className="text-[13px] font-semibold text-rose-700">{state.failedCount}</p>
           </div>
-          <div className="rounded bg-blue-50 py-1.5">
+          <div className="rounded-[14px] border border-blue-100/90 bg-[linear-gradient(180deg,rgba(239,246,255,0.98),rgba(219,234,254,0.92))] py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
             <p className="text-[10px] text-blue-600">当前</p>
             <p className="text-[13px] font-semibold text-blue-700">{state.currentStep || '-'}</p>
           </div>
         </div>
-        <p className="mt-2 text-[12px] text-[var(--text-soft)]">{state.message || '-'}</p>
-        <p className="mt-1 text-[11px] text-[var(--text-faint)]">
-          开始：{formatTime(state.startedAt)} | 更新：{formatTime(state.updatedAt)}
-        </p>
+     
       </div>
 
-      <div className="overflow-y-auto px-4 py-4 space-y-2" style={{ maxHeight: listMaxHeight }}>
+      <div className="relative overflow-y-auto px-4 py-4 space-y-2 bg-[linear-gradient(180deg,rgba(255,255,255,0.18),rgba(255,255,255,0))]" style={{ maxHeight: listMaxHeight }}>
         {state.steps.map((step) => {
           const style = getStepStyle(step.status);
           return (
             <div
               key={`${state.runId}-${step.index}`}
-              className={`rounded-lg border px-3 py-2 transition-colors ${style.row}`}
+              className={`rounded-[16px] border px-3 py-2 transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] ${style.row}`}
             >
               <div className="flex items-center gap-2">
                 <span className={`inline-flex h-5 w-5 items-center justify-center rounded text-[11px] font-semibold ${style.badge}`}>
