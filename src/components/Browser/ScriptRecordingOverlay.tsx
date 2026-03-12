@@ -40,6 +40,8 @@ type ScriptRecordingOverlayProps = {
   onPanelBoundsChange?: (bounds: { x: number; y: number; width: number; height: number } | null) => void;
 };
 
+type RecordingOverlayPanelKind = 'none' | 'float' | 'control' | 'save-dialog' | 'preview-dialog';
+
 const NEW_TAB_PAGE_REGEX = /\/new-tab\.html(?:$|[?#])/i;
 const BRET_NEW_TAB_REGEX = /^bret:\/\/newtab(?:$|[/?#])/i;
 
@@ -708,7 +710,14 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   const showRecorderPanel = !suspended && isRecording && !recordingDraft && !previewState.visible && !hasOmniboxOverlay;
   const showSaveDialog = !suspended && Boolean(recordingDraft);
   const showPreviewDialog = !suspended && previewState.visible;
-  const recorderOverlayVisible = showFloatPanel || showRecorderPanel || showSaveDialog || showPreviewDialog;
+  const activePanelKind = useMemo<RecordingOverlayPanelKind>(() => {
+    if (showSaveDialog) return 'save-dialog';
+    if (showPreviewDialog) return 'preview-dialog';
+    if (showRecorderPanel) return 'control';
+    if (showFloatPanel) return 'float';
+    return 'none';
+  }, [showFloatPanel, showPreviewDialog, showRecorderPanel, showSaveDialog]);
+  const recorderOverlayVisible = activePanelKind !== 'none';
 
   useEffect(() => {
     onOverlayVisibleChange?.(recorderOverlayVisible);
@@ -739,16 +748,34 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   }, [showFloatPanel]);
 
   useEffect(() => {
-    if (showFloatPanel) {
-      onPanelBoundsChange?.(getPanelBounds('float'));
-      return;
+    const viewport = getViewportSize();
+
+    switch (activePanelKind) {
+      case 'save-dialog':
+      case 'preview-dialog':
+        onPanelBoundsChange?.({
+          x: 0,
+          y: 0,
+          width: viewport.width,
+          height: viewport.height,
+        });
+        return;
+      case 'float':
+        onPanelBoundsChange?.(getPanelBounds('float'));
+        return;
+      case 'control':
+        onPanelBoundsChange?.(controlPanelBounds || getPanelBounds('control'));
+        return;
+      default:
+        onPanelBoundsChange?.(null);
     }
-    if (showRecorderPanel) {
-      onPanelBoundsChange?.(controlPanelBounds || getPanelBounds('control'));
-      return;
-    }
-    onPanelBoundsChange?.(null);
-  }, [controlPanelBounds, getPanelBounds, onPanelBoundsChange, showFloatPanel, showRecorderPanel]);
+  }, [
+    activePanelKind,
+    controlPanelBounds,
+    getPanelBounds,
+    getViewportSize,
+    onPanelBoundsChange,
+  ]);
 
   const handleMoveRecorderPanel = useCallback(
     (deltaX: number, deltaY: number) => {
@@ -774,7 +801,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
 
   return (
     <>
-      {showFloatPanel && (
+      {activePanelKind === 'float' && (
         <RecorderFloatPanel
           loading={scriptRecordLoading}
           blockedReason={blockedReason}
@@ -784,7 +811,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
         />
       )}
 
-      {showRecorderPanel && (
+      {activePanelKind === 'control' && (
         <RecorderControlPanel
           actions={recordingActions}
           modeState={modeState}
@@ -802,7 +829,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
         />
       )}
 
-      {showPreviewDialog && (
+      {activePanelKind === 'preview-dialog' && (
         <ExecuteResultDialog
           state={previewState}
           onClose={() => {
@@ -811,7 +838,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
         />
       )}
 
-      {showSaveDialog && recordingDraft && (
+      {activePanelKind === 'save-dialog' && recordingDraft && (
         <ScriptRecordingSaveDialog
           draft={recordingDraft}
           scriptName={scriptName}
