@@ -20,6 +20,7 @@ export function resolveUserMenuBounds(
 
 interface UserMenuOverlayProps {
   payload: UserMenuPayload | null;
+  viewport?: { width: number; height: number };
   onClose: () => void;
   onScriptRecordEntry?: () => void;
   scriptRecordLoading?: boolean;
@@ -28,31 +29,12 @@ interface UserMenuOverlayProps {
 
 export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
   payload,
+  viewport,
   onClose,
   onScriptRecordEntry,
   scriptRecordLoading = false,
   contained = false,
 }) => {
-  useEffect(() => {
-    if (!payload) return;
-
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as HTMLElement;
-      if (!target.closest('[data-usermenu-overlay]')) {
-        onClose();
-      }
-    };
-
-    const timer = setTimeout(() => {
-      document.addEventListener('mousedown', handleClickOutside);
-    }, 100);
-
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [payload, onClose]);
-
   useEffect(() => {
     if (!payload) return;
 
@@ -71,8 +53,8 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
     if (!payload) return undefined;
 
     const bounds = resolveUserMenuBounds(payload, {
-      width: window.innerWidth,
-      height: window.innerHeight,
+      width: Math.max(Math.round(viewport?.width || 0), Math.round(window.innerWidth || 0), 1),
+      height: Math.max(Math.round(viewport?.height || 0), Math.round(window.innerHeight || 0), 1),
     });
 
     return {
@@ -82,7 +64,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
       width: bounds.width,
       maxHeight: bounds.height,
     };
-  }, [contained, payload]);
+  }, [contained, payload, viewport?.height, viewport?.width]);
 
   const handleLogout = () => {
     window.authAPI?.logout();
@@ -149,63 +131,73 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
 
   return (
     <div
-      data-usermenu-overlay
-      className="absolute isolate rounded-[24px] z-50 animate-zoom-in"
-      style={menuStyle}
+      className={contained ? 'absolute inset-0 z-50' : 'fixed inset-0 z-50'}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
     >
-      <div className="relative overflow-hidden rounded-[24px] border border-white/85 backdrop-blur-[32px] bg-[linear-gradient(135deg,rgba(255,255,255,0.94),rgba(244,248,254,0.96))]">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.32),transparent_34%),linear-gradient(180deg,rgba(255,255,255,0.32),rgba(255,255,255,0))]" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/55" />
+      <div
+        data-usermenu-overlay
+        className="absolute isolate rounded-[24px] animate-zoom-in"
+        style={menuStyle}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="relative overflow-hidden rounded-[24px] border border-white/85 backdrop-blur-[32px] bg-[linear-gradient(135deg,rgba(255,255,255,0.94),rgba(244,248,254,0.96))]">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.32),transparent_34%),linear-gradient(180deg,rgba(255,255,255,0.32),rgba(255,255,255,0))]" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/55" />
 
-        {/* User Identity Section - Minimal */}
-        <div className="relative px-5 py-4 border-b border-[rgba(215,221,234,0.7)] bg-[rgba(255,255,255,0.18)] flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-full bg-[linear-gradient(135deg,#1f6feb,#174bb4)] flex items-center justify-center text-white font-semibold text-sm shadow-[var(--shadow-sm)]">
-            {payload.user.username.charAt(0).toUpperCase()}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-[14px] font-medium text-[var(--text)] truncate leading-tight">
-              {payload.user.username}
+          {/* User Identity Section - Minimal */}
+          <div className="relative px-5 py-4 border-b border-[rgba(215,221,234,0.7)] bg-[rgba(255,255,255,0.18)] flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-full bg-[linear-gradient(135deg,#1f6feb,#174bb4)] flex items-center justify-center text-white font-semibold text-sm shadow-[var(--shadow-sm)]">
+              {payload.user.username.charAt(0).toUpperCase()}
             </div>
-            <div className="text-[11px] text-[var(--text-faint)]">
-              Bret Workspace
+            <div className="flex-1 min-w-0">
+              <div className="text-[14px] font-medium text-[var(--text)] truncate leading-tight">
+                {payload.user.username}
+              </div>
+              <div className="text-[11px] text-[var(--text-faint)]">
+                Bret Workspace
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="relative max-h-[420px] overflow-y-auto py-2">
-          {menuItems.map((item, index) => (
+          <div className="relative max-h-[420px] overflow-y-auto py-2">
+            {menuItems.map((item, index) => (
+              <button
+                key={index}
+                className={`w-full px-5 py-3 text-left text-[13px] flex items-center space-x-3 transition-all duration-150 border-none rounded-none ${
+                  item.disabled
+                    ? 'text-[var(--text-faint)] cursor-not-allowed bg-transparent'
+                    : 'text-[var(--text-soft)] hover:bg-[rgba(238,243,250,0.8)] hover:text-[var(--text)] bg-transparent'
+                }`}
+                onClick={() => handleMenuItemClick(item.onClick, item.disabled)}
+                disabled={Boolean(item.disabled)}
+              >
+                <span className="text-[var(--text-faint)]">
+                  {item.icon}
+                </span>
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="relative h-px bg-[rgba(215,221,234,0.72)] mx-3" />
+
+          <div className="relative py-2">
             <button
-              key={index}
-              className={`w-full px-5 py-3 text-left text-[13px] flex items-center space-x-3 transition-all duration-150 border-none rounded-none ${
-                item.disabled
-                  ? 'text-[var(--text-faint)] cursor-not-allowed bg-transparent'
-                  : 'text-[var(--text-soft)] hover:bg-[rgba(238,243,250,0.8)] hover:text-[var(--text)] bg-transparent'
-              }`}
-              onClick={() => handleMenuItemClick(item.onClick, item.disabled)}
-              disabled={Boolean(item.disabled)}
+              className="w-full px-5 py-3 text-left text-[13px] text-[var(--danger)] hover:bg-[var(--danger-soft)] flex items-center space-x-3 transition-all duration-150 border-none rounded-none bg-transparent"
+              onClick={handleLogout}
             >
-              <span className="text-[var(--text-faint)]">
-                {item.icon}
+              <span>
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
               </span>
-              <span>{item.label}</span>
+              <span className="font-medium">退出登录</span>
             </button>
-          ))}
-        </div>
-
-        <div className="relative h-px bg-[rgba(215,221,234,0.72)] mx-3" />
-
-        <div className="relative py-2">
-          <button
-            className="w-full px-5 py-3 text-left text-[13px] text-[var(--danger)] hover:bg-[var(--danger-soft)] flex items-center space-x-3 transition-all duration-150 border-none rounded-none bg-transparent"
-            onClick={handleLogout}
-          >
-            <span>
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-            </span>
-            <span className="font-medium">退出登录</span>
-          </button>
+          </div>
         </div>
       </div>
     </div>

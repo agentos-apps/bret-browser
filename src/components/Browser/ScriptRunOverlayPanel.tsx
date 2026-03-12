@@ -187,7 +187,7 @@ export const ScriptRunOverlayPanel: React.FC<ScriptRunOverlayPanelProps> = ({
     if (!isSamePosition(position, nextPosition)) {
       onPositionChange(nextPosition);
     }
-  }, [onPositionChange, position, state.runId, viewport.height, viewport.width]);
+  }, [onPositionChange, state.runId]);
 
   useEffect(() => {
     const vw = Math.max(Math.round(viewport.width || 0), Math.round(window.innerWidth || 0), 1);

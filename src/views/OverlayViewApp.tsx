@@ -8,7 +8,7 @@ import {
   ScriptRunOverlayPanel,
   type ScriptRunOverlaySnapshot,
 } from '@/components/Browser/ScriptRunOverlayPanel';
-import { resolveUserMenuBounds, UserMenuOverlay } from '@/components/Browser/UserMenuOverlay';
+import { UserMenuOverlay } from '@/components/Browser/UserMenuOverlay';
 
 export const OverlayViewApp: React.FC = () => {
   const SCRIPT_RUN_PANEL_SHOW_DELAY_MS = 350;
@@ -203,6 +203,15 @@ export const OverlayViewApp: React.FC = () => {
 
   const scriptRunVisible = Boolean(scriptRunOverlay?.visible);
   const scriptGroupVisible = Boolean(scriptRunVisible || recordingOverlayVisible);
+  const viewportBounds = useMemo(
+    () => ({
+      x: 0,
+      y: 0,
+      width: Math.max(Math.round(windowMetrics.width || 0), 1),
+      height: Math.max(Math.round(windowMetrics.height || 0), 1),
+    }),
+    [windowMetrics],
+  );
   const activeGroup: 'none' | 'script' | 'usermenu' | 'omnibox' = scriptGroupVisible
     ? 'script'
     : userMenu
@@ -258,10 +267,6 @@ export const OverlayViewApp: React.FC = () => {
     () => (omnibox ? resolveOmniboxOverlayBounds(omnibox, windowMetrics) : null),
     [omnibox, windowMetrics],
   );
-  const userMenuBounds = useMemo(
-    () => (userMenu ? resolveUserMenuBounds(userMenu, windowMetrics) : null),
-    [userMenu, windowMetrics],
-  );
   const scriptRunBounds = useMemo(() => {
     if (!scriptRunOverlay?.visible || !scriptRunPosition) return null;
     return resolveScriptRunOverlayBounds(scriptRunPosition, windowMetrics);
@@ -304,40 +309,22 @@ export const OverlayViewApp: React.FC = () => {
 
   const isOverlayActive = activeGroup !== 'none';
   const overlayRootPointerClass = activeGroup === 'usermenu' ? 'pointer-events-auto' : 'pointer-events-none';
-
-  useEffect(() => {
-    if (!isOverlayActive) {
-      window.browserAPI?.setOverlayBounds(null);
-      window.browserAPI?.setOverlayInteractive(false);
-      return;
+  const overlayViewBounds = useMemo(() => {
+    if (!isOverlayActive) return null;
+    if (activeGroup === 'script' && !scriptRunVisible) {
+      return scriptPanelBounds;
     }
-
-    if (activeGroup === 'script' && !scriptRunVisible && scriptPanelBounds) {
-      window.browserAPI?.setOverlayBounds(scriptPanelBounds);
-      window.browserAPI?.setOverlayInteractive(true);
-      return;
+    if (activeGroup === 'script' && scriptRunVisible) {
+      return scriptRunBounds;
     }
-
-    if (activeGroup === 'script' && scriptRunVisible && scriptRunBounds) {
-      window.browserAPI?.setOverlayBounds(scriptRunBounds);
-      window.browserAPI?.setOverlayInteractive(true);
-      return;
+    if (activeGroup === 'usermenu') {
+      // 用户菜单需要覆盖整个窗口，才能稳定接收菜单外点击并关闭自身。
+      return viewportBounds;
     }
-
-    if (activeGroup === 'usermenu' && userMenuBounds) {
-      window.browserAPI?.setOverlayBounds(userMenuBounds);
-      window.browserAPI?.setOverlayInteractive(true);
-      return;
+    if (activeGroup === 'omnibox') {
+      return omniboxBounds;
     }
-
-    if (activeGroup === 'omnibox' && omniboxBounds) {
-      window.browserAPI?.setOverlayBounds(omniboxBounds);
-      window.browserAPI?.setOverlayInteractive(true);
-      return;
-    }
-
-    window.browserAPI?.setOverlayBounds(null);
-    window.browserAPI?.setOverlayInteractive(false);
+    return null;
   }, [
     activeGroup,
     isOverlayActive,
@@ -345,8 +332,13 @@ export const OverlayViewApp: React.FC = () => {
     scriptPanelBounds,
     scriptRunBounds,
     scriptRunVisible,
-    userMenuBounds,
+    viewportBounds,
   ]);
+
+  useEffect(() => {
+    window.browserAPI?.setOverlayBounds(overlayViewBounds);
+    window.browserAPI?.setOverlayInteractive(Boolean(overlayViewBounds));
+  }, [overlayViewBounds]);
 
   return (
     <div className={`relative w-full h-full bg-transparent ${overlayRootPointerClass}`}>
@@ -363,9 +355,9 @@ export const OverlayViewApp: React.FC = () => {
       {activeGroup === 'usermenu' && userMenu && (
         <UserMenuOverlay
           payload={userMenu}
+          viewport={windowMetrics}
           onClose={handleCloseUserMenu}
           onScriptRecordEntry={handleOpenScriptRecordingEntry}
-          contained
         />
       )}
 
