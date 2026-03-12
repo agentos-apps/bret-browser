@@ -8,7 +8,7 @@ export function resolveOmniboxOverlayBounds(
 ) {
   const viewportWidth = Math.max(Math.round(viewport.width || 0), 1);
   const viewportHeight = Math.max(Math.round(viewport.height || 0), 1);
-  const width = Math.min(Math.max(payload.rect.width, 460), 760);
+  const width = Math.min(Math.max(Math.round(payload.rect.width), 1), viewportWidth);
   const height = Math.min(Math.max(payload.rect.height, 1), 360);
   const x = Math.min(Math.max(payload.rect.x, 0), Math.max(viewportWidth - width, 0));
   const y = Math.min(Math.max(payload.rect.y, 0), Math.max(viewportHeight - height, 0));
@@ -38,7 +38,7 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
 
   return (
     <div
-      className="absolute border border-white/80 rounded-[20px] overflow-hidden z-20 pointer-events-auto shadow-[var(--shadow-lg)] backdrop-blur-xl bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(247,250,255,0.98))]"
+      className="absolute border border-[var(--line)] rounded-[20px] overflow-hidden z-20 pointer-events-auto bg-white"
       style={{
         left: contained ? 0 : bounds.x,
         top: contained ? 0 : bounds.y,
@@ -48,7 +48,7 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
       onMouseDown={(e) => e.stopPropagation()}
       onMouseLeave={() => onHoverIndexChange(null)}
     >
-      <div className="max-h-[360px] overflow-y-auto py-2">
+      <div className="max-h-[360px] overflow-y-auto">
         {payload.suggestions.map((suggestion, index) => (
           <div
             key={suggestion.id}
