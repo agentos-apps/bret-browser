@@ -124,18 +124,35 @@ export const InputArea: React.FC<InputAreaProps> = ({
       return;
     }
 
-    // 只有在标签页真正切换时，或列表为空时，才自动添加/更新
-    if (!tabChanged && attachedTabs.length > 0) {
-      return;
-    }
-
     // 检查当前标签页是否已在列表中
-    const exists = attachedTabs.some((t) => t.id === currentTab.id);
+    const existingTab = attachedTabs.find((t) => t.id === currentTab.id);
     
     if (attachedTabs.length === 0) {
       // 列表为空时，自动添加当前标签页
       setAttachedTabs([currentTab]);
-    } else if (attachedTabs.length === 1 && !exists) {
+      return;
+    }
+
+    if (tabChanged) {
+      if (attachedTabs.length === 1 && !existingTab) {
+        // 如果列表只有一个标签页，且不是当前标签页，则替换为当前标签页
+        setAttachedTabs([currentTab]);
+      }
+      return;
+    }
+
+    if (attachedTabs.length === 1 && existingTab) {
+      const tabUpdated = (
+        existingTab.title !== currentTab.title ||
+        existingTab.url !== currentTab.url ||
+        existingTab.favicon !== currentTab.favicon
+      );
+
+      if (tabUpdated) {
+        // 同一标签页导航后，保持附加项与最新 tab 元数据一致
+        setAttachedTabs([currentTab]);
+      }
+    } else if (attachedTabs.length === 1 && !existingTab) {
       // 如果列表只有一个标签页，且不是当前标签页，则替换为当前标签页
       setAttachedTabs([currentTab]);
     }

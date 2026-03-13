@@ -17,9 +17,10 @@ import {
 } from '@/services/AgentService';
 import { getBackendRuntimeConfig } from '@/services/backendConfig';
 import { defaultAgentConfig } from '@/config';
-import type { Message, ToolCall, MessageSendPayload, AttachedTab } from '@/type/ai-chat';
+import type { Message, ToolCall, MessageSendPayload, AttachedTab, MessageContext } from '@/type/ai-chat';
 import { EventType } from '@/type/ai-chat';
 import { useTabs } from '@/hooks/useTabs';
+import { filterAttachableTabs, isAttachableTab } from '@/utils/attachedTabs';
 
 const parseTimestamp = (value: unknown): number => {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -151,17 +152,18 @@ export const ChatUI: React.FC = () => {
   // 获取浏览器标签页信息
   const { tabs, activeTabId } = useTabs();
 
-  // 计算当前活动标签页（排除新标签页）
+  // 计算当前活动标签页（排除系统页和空白页）
   const currentTab = useMemo<AttachedTab | undefined>(() => {
     if (!activeTabId) return undefined;
     const tab = tabs.find((t) => t.id === activeTabId);
-    if (!tab || tab.url.includes('new-tab.html')) return undefined;
-    return {
+    if (!tab) return undefined;
+    const attachedTab = {
       id: tab.id,
       title: tab.title,
       url: tab.url,
       favicon: tab.favicon,
     };
+    return isAttachableTab(attachedTab) ? attachedTab : undefined;
   }, [tabs, activeTabId]);
 
   // 使用 useState 保证在首次渲染时服务已就绪
@@ -494,7 +496,7 @@ export const ChatUI: React.FC = () => {
       : payload.content;
     
     const attachedTabs = typeof payload === 'object' && payload.attachedTabs
-      ? payload.attachedTabs
+      ? filterAttachableTabs(payload.attachedTabs)
       : undefined;
     
     if (!content.trim()) return;
@@ -532,11 +534,15 @@ export const ChatUI: React.FC = () => {
 
     try {
       // 构建上下文
-      let context: string | undefined;
+      const contexts: MessageContext[] = [];
       if (attachedTabs && attachedTabs.length > 0) {
-        context = `当前浏览器标签页：\n${attachedTabs.map((t) => 
-          `- [${t.title}](${t.url})`
-        ).join('\n')}`;
+        contexts.push({
+          type: 'tab',
+          title: attachedTabs.length > 1 ? '当前附加标签页信息' : '当前标签页信息',
+          content: attachedTabs.map((t) => `标题: ${t.title}\nURL: ${t.url}`).join('\n\n'),
+          priority: 70,
+          ephemeral: true,
+        });
       }
 
       await agentService.sendMessage(content, {
@@ -580,7 +586,7 @@ export const ChatUI: React.FC = () => {
           setIsStopping(false);
           activeAssistantMessageIdRef.current = null;
         },
-      }, { context });
+      }, { contexts });
     } catch (error) {
       if (AgentService.isRunAbortedError(error)) {
         return;

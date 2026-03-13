@@ -98,8 +98,9 @@ func (h *Handler) SendMessage(c *gin.Context) {
 	sessionID := c.Param("id")
 
 	var req struct {
-		Message     string `json:"message" binding:"required"`
-		LLMConfigID string `json:"llm_config_id"` // 可选的 LLM 配置 ID
+		Message     string           `json:"message" binding:"required"`
+		LLMConfigID string           `json:"llm_config_id"` // 可选的 LLM 配置 ID
+		Contexts    []MessageContext `json:"contexts"`
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -153,7 +154,7 @@ func (h *Handler) SendMessage(c *gin.Context) {
 
 	// 在后台处理消息
 	go func() {
-		if err := h.manager.SendMessage(ctx, userID, sessionID, req.Message, streamChan); err != nil {
+		if err := h.manager.SendMessage(ctx, userID, sessionID, req.Message, req.Contexts, streamChan); err != nil {
 			logger.Warn(ctx, "Failed to send message: %v", err)
 		}
 	}()

@@ -64,11 +64,12 @@ Always prefer using tools over making up information. If you have a tool that ca
 
 // ChatMessage 聊天消息
 type ChatMessage struct {
-	ID        string      `json:"id"`
-	Role      string      `json:"role"` // user, assistant, system
-	Content   string      `json:"content"`
-	Timestamp time.Time   `json:"timestamp"`
-	ToolCalls []*ToolCall `json:"tool_calls,omitempty"` // 工具调用信息
+	ID            string      `json:"id"`
+	Role          string      `json:"role"` // user, assistant, system
+	Content       string      `json:"content"`
+	MemoryContent string      `json:"memory_content,omitempty"`
+	Timestamp     time.Time   `json:"timestamp"`
+	ToolCalls     []*ToolCall `json:"tool_calls,omitempty"` // 工具调用信息
 }
 
 // ToolCall 工具调用信息
@@ -361,11 +362,14 @@ func readRequiredSchemaFields(inputSchema map[string]interface{}) map[string]boo
 
 // AgentInstances 存储不同类型的 Agent 实例
 type AgentInstances struct {
-	SimpleAgent  *agent.Agent   // 简单任务 Agent (maxIterations=3)
-	MediumAgent  *agent.Agent   // 中等任务 Agent (maxIterations=7)
-	ComplexAgent *agent.Agent   // 复杂任务 Agent (maxIterations=12)
-	EvalAgent    *agent.Agent   // 任务评估 Agent (maxIterations=1)
-	LLMClient    interfaces.LLM // 会话专用的 LLM client
+	SharedMemory    interfaces.Memory // 主对话共享 memory
+	SimpleAgent     *agent.Agent      // 简单任务 Agent (maxIterations=3)
+	MediumAgent     *agent.Agent      // 中等任务 Agent (maxIterations=7)
+	ComplexAgent    *agent.Agent      // 复杂任务 Agent (maxIterations=12)
+	EvalAgent       *agent.Agent      // 任务评估 Agent (maxIterations=1)
+	LLMClient       interfaces.LLM    // 会话专用的 LLM client
+	MemoryHydrated  bool
+	memoryHydrateMu sync.Mutex
 }
 
 // AgentManager Agent 管理器
@@ -676,8 +680,10 @@ func (am *AgentManager) ensureAgentInstances(sessionID, userID, llmConfigID stri
 		return nil, fmt.Errorf("LLM client is not available")
 	}
 
+	sharedMemory := NewSessionMemory(memory.NewConversationBuffer())
+
 	// 创建 Agent 实例
-	agentInstances, err := am.createAgentInstances(llmClient)
+	agentInstances, err := am.createAgentInstances(llmClient, sharedMemory)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create agent instances: %w", err)
 	}
@@ -692,6 +698,51 @@ func (am *AgentManager) ensureAgentInstances(sessionID, userID, llmConfigID stri
 		sessionID, maxIterationsSimple, maxIterationsMedium, maxIterationsComplex, maxIterationsEval, len(tools))
 
 	return agentInstances, nil
+}
+
+func (am *AgentManager) buildConversationContext(ctx context.Context, sessionID string) context.Context {
+	agentCtx := multitenancy.WithOrgID(ctx, "browserwing")
+	return context.WithValue(agentCtx, memory.ConversationIDKey, sessionID)
+}
+
+func chatRoleToMemoryRole(role string) interfaces.MessageRole {
+	switch role {
+	case "assistant":
+		return interfaces.MessageRoleAssistant
+	case "system":
+		return interfaces.MessageRoleSystem
+	default:
+		return interfaces.MessageRoleUser
+	}
+}
+
+func (am *AgentManager) hydrateSessionMemory(ctx context.Context, session *ChatSession, agentInstances *AgentInstances) error {
+	if agentInstances == nil || agentInstances.SharedMemory == nil {
+		return nil
+	}
+	agentInstances.memoryHydrateMu.Lock()
+	defer agentInstances.memoryHydrateMu.Unlock()
+	if agentInstances.MemoryHydrated {
+		return nil
+	}
+
+	for _, msg := range session.Messages {
+		content := strings.TrimSpace(msg.Content)
+		if msg.Role == "user" && strings.TrimSpace(msg.MemoryContent) != "" {
+			content = strings.TrimSpace(msg.MemoryContent)
+		}
+		if content == "" {
+			continue
+		}
+		if err := agentInstances.SharedMemory.AddMessage(ctx, interfaces.Message{
+			Role:    chatRoleToMemoryRole(msg.Role),
+			Content: content,
+		}); err != nil {
+			return err
+		}
+	}
+	agentInstances.MemoryHydrated = true
+	return nil
 }
 
 func (am *AgentManager) GetSystemPrompt() string {
@@ -751,11 +802,12 @@ func (am *AgentManager) loadSessionsFromDB() error {
 			}
 
 			messages = append(messages, ChatMessage{
-				ID:        dbMsg.ID,
-				Role:      dbMsg.Role,
-				Content:   dbMsg.Content,
-				Timestamp: dbMsg.Timestamp,
-				ToolCalls: toolCalls,
+				ID:            dbMsg.ID,
+				Role:          dbMsg.Role,
+				Content:       dbMsg.Content,
+				MemoryContent: dbMsg.MemoryContent,
+				Timestamp:     dbMsg.Timestamp,
+				ToolCalls:     toolCalls,
 			})
 		}
 
@@ -779,9 +831,7 @@ func (am *AgentManager) loadSessionsFromDB() error {
 }
 
 // createAgentInstance 创建指定 maxIterations 的 Agent 实例（使用指定的 LLM client）
-func (am *AgentManager) createAgentInstance(llmClient interfaces.LLM, maxIter int) (*agent.Agent, error) {
-	mem := memory.NewConversationBuffer()
-
+func (am *AgentManager) createAgentInstance(llmClient interfaces.LLM, mem interfaces.Memory, maxIter int) (*agent.Agent, error) {
 	// 获取LazyMCP配置
 	lazyMCPConfigs, err := am.GetLazyMCPConfigs()
 	if err != nil {
@@ -828,21 +878,21 @@ func (am *AgentManager) createEvalAgent(llmClient interfaces.LLM) (*agent.Agent,
 }
 
 // createAgentInstances 为会话创建所有类型的 Agent 实例（使用指定的 LLM client）
-func (am *AgentManager) createAgentInstances(llmClient interfaces.LLM) (*AgentInstances, error) {
+func (am *AgentManager) createAgentInstances(llmClient interfaces.LLM, sharedMemory interfaces.Memory) (*AgentInstances, error) {
 	// 创建简单任务 Agent
-	simpleAgent, err := am.createAgentInstance(llmClient, maxIterationsSimple)
+	simpleAgent, err := am.createAgentInstance(llmClient, sharedMemory, maxIterationsSimple)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create simple agent: %w", err)
 	}
 
 	// 创建中等任务 Agent
-	mediumAgent, err := am.createAgentInstance(llmClient, maxIterationsMedium)
+	mediumAgent, err := am.createAgentInstance(llmClient, sharedMemory, maxIterationsMedium)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create medium agent: %w", err)
 	}
 
 	// 创建复杂任务 Agent
-	complexAgent, err := am.createAgentInstance(llmClient, maxIterationsComplex)
+	complexAgent, err := am.createAgentInstance(llmClient, sharedMemory, maxIterationsComplex)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create complex agent: %w", err)
 	}
@@ -854,6 +904,7 @@ func (am *AgentManager) createAgentInstances(llmClient interfaces.LLM) (*AgentIn
 	}
 
 	return &AgentInstances{
+		SharedMemory: sharedMemory,
 		SimpleAgent:  simpleAgent,
 		MediumAgent:  mediumAgent,
 		ComplexAgent: complexAgent,
@@ -1168,7 +1219,7 @@ Response format (JSON only, no explanation, no markdown):
 }
 
 // SendMessage 发送消息 (流式)
-func (am *AgentManager) SendMessage(ctx context.Context, userID, sessionID, userMessage string, streamChan chan<- StreamChunk) error {
+func (am *AgentManager) SendMessage(ctx context.Context, userID, sessionID, userMessage string, contexts []MessageContext, streamChan chan<- StreamChunk) error {
 	defer close(streamChan)
 
 	// 检查 LLM 是否已配置
@@ -1190,31 +1241,9 @@ func (am *AgentManager) SendMessage(ctx context.Context, userID, sessionID, user
 		return err
 	}
 
-	// 添加用户消息
-	userMsg := ChatMessage{
-		ID:        uuid.New().String(),
-		Role:      "user",
-		Content:   userMessage,
-		Timestamp: time.Now(),
-	}
-
-	am.mu.Lock()
-	session.Messages = append(session.Messages, userMsg)
-	session.UpdatedAt = time.Now()
-	am.mu.Unlock()
-
-	// 保存用户消息到数据库
-	dbUserMsg := &models.AgentMessage{
-		ID:        userMsg.ID,
-		UserID:    userID,
-		SessionID: sessionID,
-		Role:      userMsg.Role,
-		Content:   userMsg.Content,
-		Timestamp: userMsg.Timestamp,
-	}
-	if err := am.db.SaveAgentMessage(dbUserMsg); err != nil {
-		logger.Warn(am.ctx, "Failed to save user message to database: %v", err)
-	}
+	contextBuilder := NewContextBuilder()
+	builtContext := contextBuilder.Build(userMessage, contexts)
+	runInput := builtContext.FinalUserMsg
 
 	// 确保 Agent 实例已创建（按需创建）
 	agentInstances, err := am.ensureAgentInstances(sessionID, userID, session.LLMConfigID)
@@ -1224,6 +1253,39 @@ func (am *AgentManager) SendMessage(ctx context.Context, userID, sessionID, user
 			Error: fmt.Sprintf("Failed to create Agent instances: %v", err),
 		}
 		return fmt.Errorf("failed to create agent instances: %w", err)
+	}
+
+	agentCtx := am.buildConversationContext(ctx, sessionID)
+	if err := am.hydrateSessionMemory(agentCtx, session, agentInstances); err != nil {
+		logger.Warn(ctx, "Failed to hydrate session memory for %s: %v", sessionID, err)
+	}
+
+	// 添加用户消息
+	userMsg := ChatMessage{
+		ID:            uuid.New().String(),
+		Role:          "user",
+		Content:       userMessage,
+		MemoryContent: builtContext.MemoryUserMsg,
+		Timestamp:     time.Now(),
+	}
+
+	am.mu.Lock()
+	session.Messages = append(session.Messages, userMsg)
+	session.UpdatedAt = time.Now()
+	am.mu.Unlock()
+
+	// 保存用户消息到数据库
+	dbUserMsg := &models.AgentMessage{
+		ID:            userMsg.ID,
+		UserID:        userID,
+		SessionID:     sessionID,
+		Role:          userMsg.Role,
+		Content:       userMsg.Content,
+		MemoryContent: userMsg.MemoryContent,
+		Timestamp:     userMsg.Timestamp,
+	}
+	if err := am.db.SaveAgentMessage(dbUserMsg); err != nil {
+		logger.Warn(am.ctx, "Failed to save user message to database: %v", err)
 	}
 
 	// 创建主要的助手消息（用于工具调用和最终回复）
@@ -1243,7 +1305,7 @@ func (am *AgentManager) SendMessage(ctx context.Context, userID, sessionID, user
 	}
 
 	// 评估任务复杂度（在后台进行）
-	complexity, err := am.evaluateTaskComplexity(ctx, sessionID, userMessage)
+	complexity, err := am.evaluateTaskComplexity(ctx, sessionID, runInput)
 	if err != nil {
 		logger.Warn(ctx, "Failed to evaluate task complexity: %v, using direct response", err)
 		complexity = &TaskComplexity{
@@ -1289,17 +1351,27 @@ func (am *AgentManager) SendMessage(ctx context.Context, userID, sessionID, user
 			}
 
 			logger.Info(ctx, "[DirectLLM] ✓ Direct response completed (from evaluation)")
+			if agentInstances.SharedMemory != nil {
+				if err := agentInstances.SharedMemory.AddMessage(agentCtx, interfaces.Message{
+					Role:    interfaces.MessageRoleUser,
+					Content: builtContext.MemoryUserMsg,
+				}); err != nil {
+					logger.Warn(ctx, "Failed to persist user turn into shared memory: %v", err)
+				}
+				if err := agentInstances.SharedMemory.AddMessage(agentCtx, interfaces.Message{
+					Role:    interfaces.MessageRoleAssistant,
+					Content: assistantMsg.Content,
+				}); err != nil {
+					logger.Warn(ctx, "Failed to persist assistant turn into shared memory: %v", err)
+				}
+			}
 
 		} else {
 			// 降级：如果没有直接回复，使用 SimpleAgent 生成（2次 LLM 调用）
 			logger.Warn(ctx, "[DirectLLM] No direct response in evaluation, falling back to SimpleAgent (2 LLM calls)")
 
-			// 创建多租户上下文
-			directCtx := multitenancy.WithOrgID(ctx, "browserwing")
-			directCtx = context.WithValue(directCtx, memory.ConversationIDKey, sessionID)
-
 			// 使用 SimpleAgent 的流式运行
-			streamEvents, err := agentInstances.SimpleAgent.RunStream(directCtx, userMessage)
+			streamEvents, err := agentInstances.SimpleAgent.RunStream(agentCtx, runInput)
 			if err != nil {
 				logger.Warn(ctx, "Direct response failed: %v, falling back to agent with tools", err)
 				complexity.NeedTools = true // 降级到使用带工具的 agent
@@ -1387,12 +1459,8 @@ needTools:
 		return fmt.Errorf("selected agent for session %s is not initialized", sessionID)
 	}
 
-	// 创建多租户上下文
-	agentCtx := multitenancy.WithOrgID(ctx, "browserwing")
-	agentCtx = context.WithValue(agentCtx, memory.ConversationIDKey, sessionID)
-
 	// 使用 Agent 流式处理消息
-	streamEvents, err := ag.RunStream(agentCtx, userMessage)
+	streamEvents, err := ag.RunStream(agentCtx, runInput)
 	if err != nil {
 		streamChan <- StreamChunk{
 			Type:  "error",

@@ -470,6 +470,16 @@ export interface AttachedTab {
   favicon?: string;
 }
 
+export type MessageContextType = 'page' | 'selection' | 'tab' | 'file' | 'instruction' | 'memory';
+
+export interface MessageContext {
+  type: MessageContextType;
+  title?: string;
+  content: string;
+  priority?: number;
+  ephemeral?: boolean;
+}
+
 /**
  * 消息发送 Payload（支持附加标签页）
  */

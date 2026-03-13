@@ -3,6 +3,7 @@
  */
 
 import type { AgentConfig, ChatCallbacks, ToolCallName } from '../type/ai-chat';
+import type { MessageContext } from '../type/ai-chat';
 
 type StreamChunk = {
   type: 'message' | 'tool_call' | 'done' | 'error';
@@ -240,7 +241,7 @@ export class AgentService {
   async sendMessage(
     content: string,
     callbacks?: ChatCallbacks,
-    options?: { context?: string }
+    options?: { contexts?: MessageContext[] }
   ): Promise<void> {
     this.toolCallSeq = 0;
     this.toolCallMap.clear();
@@ -254,7 +255,6 @@ export class AgentService {
       throw new Error('会话创建失败');
     }
 
-    const message = options?.context ? `${options.context}\n\n${content}` : content;
     const controller = new AbortController();
     this.activeController = controller;
 
@@ -264,7 +264,8 @@ export class AgentService {
         headers: await this.buildHeaders(true),
         body: JSON.stringify({
           llm_config_id: this.currentAgent.llmConfigId,
-          message,
+          message: content,
+          contexts: Array.isArray(options?.contexts) ? options?.contexts : [],
         }),
         signal: controller.signal,
       });
