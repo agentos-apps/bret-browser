@@ -5,49 +5,77 @@
 </p>
 
 <p align="center">
-  <strong>An AI-Powered Browser with Agent Control</strong>
+  <strong>AI Browser Shell + Go Backend + Browser Agent Bridge</strong>
 </p>
 
 <p align="center">
-  <a href="./README.zh-CN.md">简体中文</a> | English
+  English | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
 ---
 
 ## Overview
 
-Bret Browser is a minimal, Chrome-like browser shell built on Electron, featuring an integrated AI agent chat panel (ChatGPT Atlas style). The agent can directly control the active web page — navigate, click, type, and extract content — transforming your browser into a "Remote Controlled Browser" for AI-driven automation.
+Bret Browser is an Electron desktop browser shell built around an AI agent workflow. It is no longer just a browser with a chat sidebar. The current project is a three-layer system composed of:
 
-## Features
+- Electron main process for browser shell, tabs, multi-view layout, page control, and local bridge callbacks
+- React renderer for chat UI, auth flow, script management, and browser interaction
+- Go backend for agent sessions, LLM configuration, MCP services, script persistence, and tool registration
 
-- 🌐 **Chrome-like Shell** — Familiar tab-based browsing experience
-- 🤖 **AI Agent Panel** — Right-side chat interface for AI interaction
-- 🎯 **Page Control** — Agent can navigate, click, type, scroll, and read DOM
-- 📸 **Screenshot Capture** — Visual grounding for AI actions
-- 🔒 **Security First** — Context isolation, sandboxed views, strict IPC allowlist
-- ⚡ **Modern Stack** — Electron 39 + React 18 + TypeScript + Vite
+The agent can operate the active tab through the Electron tool bridge, while the backend manages sessions, tools, and model access.
+
+## Core Capabilities
+
+- Multi-view browser shell with `host`, `top`, `side`, and `overlay` views
+- AI chat panel in the side view, backed by the local Go agent service
+- Browser control tools: snapshot, click, input, navigation, keyboard, drag, screenshot, wait, script execution, and form filling
+- Recording workflow for browser actions, plus script save/import/export
+- Script to MCP command mapping for exposing saved flows as callable tools
+- Auth-aware app boot flow that switches between login mode and browser mode
+- Local Electron bridge that forwards backend tool callbacks to the active browser instance
 
 ## Architecture
 
-```
-User Interaction (Renderer - SideView)
-        ↓
-Orchestrator (Renderer Service) - "The Brain"
-  ├── Manages Steps, Budget, & Retries
-  └── Sends Commands via IPC
-        ↓
-Main Process (Electron) - "The Body"
-  ├── ShellViewManager (Manages Host, Top, Side, Overlay views)
-  ├── AgentExecutor (Agent Runtime Facade)
-  │     ├── agent-runtime/ (EventBus, Watchdogs, ToolDispatchers)
-  │     └── Direct DOM Injection (via executeJavaScript)
-  ├── TabManager (Tab lifecycle & state)
-  └── ViewLayoutManager (Positions WebContentsViews)
-        ↓
-WebContentsView (Active Tab Content)
+```text
+Renderer (React UI)
+  HostViewApp / TopViewApp / SideViewApp / OverlayViewApp
+  AgentService / MessageManager / ScriptManagerPanel
+          |
+          v
+Go Backend
+  API / AgentManager / LLM Manager / MCP Server / BoltDB
+  bridge.CallbackRegistry / Bret Browser tool definitions
+          |
+          v
+Electron Main Process
+  AppWindow / ShellViewManager / ViewLayoutManager
+  TabManager / AgentExecutor / BackendBridge
+  RecordingCoordinator / AuthManager / BackendProcessManager
+          |
+          v
+Active WebContentsView (current tab)
 ```
 
-**Key Design Principle:** The orchestration logic (steps, budget) resides in the Renderer (`Orchestrator`), acting as a "Remote Control". The Main process provides a robust `agent-runtime` that executes atomic actions safely.
+### Runtime Flow
+
+1. The user sends a request from `SideViewApp`.
+2. `src/services/AgentService.ts` calls backend agent APIs under `/api/v1/agent/...`.
+3. The Go backend builds context, selects tools and models, and streams responses.
+4. When a Bret Browser tool is invoked, the backend resolves the current Electron callback through `backend/bridge/`.
+5. `electron/main/managers/BackendBridge.ts` receives the callback and forwards it to `AgentExecutor`.
+6. `AgentExecutor` operates the active tab and returns the result back through the bridge.
+
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Desktop runtime | Electron 39 |
+| Frontend | React 18 + TypeScript |
+| Bundler | Vite 5 |
+| Styling | Tailwind CSS |
+| Backend | Go + Gin + BoltDB |
+| Agent / Tools | liteagent-sdk, MCP, local Electron tool bridge |
+| Package manager | pnpm |
 
 ## Getting Started
 
@@ -55,138 +83,102 @@ WebContentsView (Active Tab Content)
 
 - Node.js >= 18
 - pnpm >= 8
+- Go toolchain for backend build and debugging
 
-### Installation
+### Install
 
 ```bash
-# Clone the repository
-git clone https://github.com/user/bret-browser.git
-cd bret-browser
-
-# Install dependencies
 pnpm install
 ```
 
 ### Development
 
 ```bash
-# Start development server
 pnpm dev
+```
+
+This starts the Electron development flow. The app backend defaults to `http://127.0.0.1:8080` unless overridden by `BRET_BROWSER_BACKEND_URL`.
+
+If you need to run the Go backend manually:
+
+```bash
+cd backend
+make dev
 ```
 
 ### Build
 
 ```bash
-# Build for production
+pnpm build:web
+pnpm build:backend
 pnpm build
+```
+
+Useful platform-specific build commands:
+
+- `pnpm build:dir`
+- `pnpm build:mac:zip`
+- `pnpm build:mac:dmg`
+- `pnpm build:win`
+
+## Verification And Tests
+
+There is no `pnpm test` script in the current project.
+
+Use the commands below instead:
+
+```bash
+pnpm pretest
+cd backend && go test ./...
 ```
 
 ## Project Structure
 
-```
+```text
 bret-browser/
 ├── electron/
 │   ├── main/
-│   │   ├── index.ts           # Main process entry
-│   │   ├── ShellViewManager.ts # Multi-view architecture manager
-│   │   ├── AgentExecutor.ts   # Agent runtime entry point
-│   │   ├── agent-runtime/     # Core agent logic (watchdogs, dispatchers)
-│   │   ├── TabManager.ts      # Tab lifecycle management
-│   │   └── ViewLayoutManager.ts # View positioning
+│   │   ├── index.ts
+│   │   ├── agent-runtime/
+│   │   ├── ipc/
+│   │   └── managers/
+│   │       ├── AppWindow.ts
+│   │       ├── AuthManager.ts
+│   │       ├── BackendBridge.ts
+│   │       ├── BackendProcessManager.ts
+│   │       ├── AgentExecutor.ts
+│   │       ├── RecordingCoordinator.ts
+│   │       ├── ShellViewManager.ts
+│   │       ├── TabManager.ts
+│   │       └── ViewLayoutManager.ts
 │   └── preload/
-│       └── index.ts           # Preload scripts (IPC bridge)
 ├── src/
-│   ├── views/                 # Electron View Entry Points
-│   │   ├── HostViewApp.tsx
-│   │   ├── TopViewApp.tsx
-│   │   ├── SideViewApp.tsx
-│   │   └── OverlayViewApp.tsx
-│   ├── services/              # Business Logic
-│   │   ├── Orchestrator.ts    # Agent execution loop & state
-│   │   └── AgentService.ts    # AI Backend Interface
-│   ├── components/            # React Components
-│   └── App.tsx
+│   ├── components/
+│   │   ├── AIChat/
+│   │   ├── Auth/
+│   │   └── Browser/
+│   ├── services/
+│   │   ├── AgentService.ts
+│   │   ├── MessageManager.ts
+│   │   └── backendConfig.ts
+│   └── views/
+│       ├── HostViewApp.tsx
+│       ├── TopViewApp.tsx
+│       ├── SideViewApp.tsx
+│       └── OverlayViewApp.tsx
+├── backend/
+│   ├── agent/
+│   ├── api/
+│   ├── bridge/
+│   ├── llm/
+│   ├── mcp/
+│   ├── models/
+│   ├── storage/
+│   └── main.go
 ├── docs/
-│   ├── architecture.md        # System design
-└── public/
+└── scripts/
 ```
-
-## Agent Executor API
-
-The browser exposes a standardized internal toolset accessed via the `Orchestrator`:
-
-| Tool Name | Description |
-|-----------|-------------|
-| `elementAction` | Interact with elements (click, input, scroll, focus) |
-| `navigate` | Navigation controls (goto, back, forward, reload) |
-| `readPage` | Distill page content into structured data (IDs, text, interactables) |
-| `tabsManage` | Create, close, and switch tabs |
-| `capturePage` | Capture screenshots for visual grounding |
-
-## IPC Protocol
-
-### Renderer → Main
-
-| Channel | Payload | Description |
-|---------|---------|-------------|
-| `shell:layout:update` | `{ sidebarWidth, toolbarHeight }` | Update layout metrics |
-| `shell:tabs:create` | `url?` | Create new tab |
-| `shell:tabs:switch` | `{ id }` | Switch active tab |
-| `shell:tabs:close` | `{ id }` | Close tab |
-| `shell:navigate` | `{ id, url }` | Navigate tab to URL |
-
-### Main → Renderer
-
-| Channel | Payload | Description |
-|---------|---------|-------------|
-| `shell:tabs:created` | `{ id, title, url }` | Tab created event |
-| `shell:tabs:updated` | `{ id, change }` | Tab state changed |
-
-## Language
-All text is in Chinese
-
-## Roadmap
-
-- [x] Browser shell: tabs, omnibox, navigation
-- [x] Side panel: chat UI, per-tab session state
-- [x] Agent MVP: readDom + click/type + confirmations
-- [x] Phase 0 (P0): stable execution loop
-  - readPage DOM distillation: elements + tagged markdown, ID-only actions
-  - Orchestrator state machine: retries/budget/confirmation, structured ActionResult
-- [x] Phase 1 (P1): tooling coverage and control
-  - Fill in navigation/tabs/keyboard/forms tools
-  - Event-driven execution + watchdogs with unified error semantics and timeouts
-  - Planner structured output (proposal-only, no direct tool calls)
-- [x] Phase 2 (P2): visual aids and complex scenarios
-  - Visual assist: screenshots/coordinates/highlights, cross-frame handling
-  - Stronger recovery strategies and complex interactions
-  - Multi-agent orchestration & Knowledge workspace (Atlas style)
-
-## Security
-
-- `contextIsolation: true` — Renderer cannot access Node.js
-- `nodeIntegration: false` — No Node in web content
-- `sandbox: true` — WebContentsViews are sandboxed
-- Strict IPC allowlist with schema validation
-- LLM keys kept in main process only
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| Framework | Electron 39 |
-| UI | React 18 + TypeScript |
-| Bundler | Vite 5 |
-| Styling | Tailwind CSS |
-| Package Manager | pnpm |
-| Testing | Vitest + Playwright |
 
 ## License
 
 [MIT](./LICENSE)
-
----
-
-<p align="center">
-  Built with ❤️ for the AI-native browsing era
-</p>

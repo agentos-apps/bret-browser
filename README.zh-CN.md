@@ -5,49 +5,77 @@
 </p>
 
 <p align="center">
-  <strong>AI 驱动的智能浏览器</strong>
+  <strong>AI 浏览器壳 + Go Backend + Browser Agent Bridge</strong>
 </p>
 
 <p align="center">
-  简体中文 | <a href="./README.md">English</a>
+  <a href="./README.md">English</a> | 简体中文
 </p>
 
 ---
 
-## 概述
+## 项目概览
 
-Bret Browser 是一款基于 Electron 构建的极简 Chrome 风格浏览器，集成了 AI 代理聊天面板（类似 ChatGPT Atlas）。AI 代理可以直接控制当前网页 —— 导航、点击、输入、提取内容 —— 将浏览器变成 AI 驱动自动化的"远程控制浏览器"。
+Bret Browser 是一个基于 Electron 的桌面浏览器壳，当前工程已经不是“浏览器 + AI 侧栏”的简单组合，而是由以下三层组成的完整系统：
 
-## 特性
+- Electron Main：负责浏览器壳、多视图、标签页、页面控制、本地工具桥接
+- Renderer：负责聊天 UI、认证流程、脚本管理和浏览器交互界面
+- Go Backend：负责 Agent 会话、LLM 配置、MCP 服务、脚本持久化和工具注册
 
-- 🌐 **Chrome 风格外壳** — 熟悉的标签页浏览体验
-- 🤖 **AI 代理面板** — 右侧聊天界面与 AI 交互
-- 🎯 **网页控制** — 代理可导航、点击、输入、滚动、读取 DOM
-- 📸 **截图捕获** — 为 AI 操作提供视觉依据
-- 🔒 **安全优先** — 上下文隔离、沙箱视图、严格 IPC 白名单
-- ⚡ **现代技术栈** — Electron 39 + React 18 + TypeScript + Vite
+Agent 会话由本地 Go Backend 驱动，真正的浏览器操作通过 Electron 工具桥回调到当前活动标签页执行。
+
+## 核心能力
+
+- `host`、`top`、`side`、`overlay` 四层视图协同的浏览器壳
+- 侧栏 AI 对话面板，对接本地 Go Agent 服务
+- 浏览器控制能力：页面快照、点击、输入、导航、键盘、拖拽、截图、等待、脚本执行、表单填写
+- 网页操作录制、脚本保存、导入导出
+- 脚本映射为 MCP 命令，作为可调用工具暴露
+- 带登录态的应用启动流程，支持登录页与浏览器模式切换
+- 本地 Electron Bridge，把 Backend 工具调用转发给当前浏览器实例
 
 ## 架构
 
-```
-用户交互 (渲染进程 - SideView)
-        ↓
-编排器 (渲染进程服务) - "大脑"
-  ├── 管理步骤、预算和重试
-  └── 通过 IPC 发送指令
-        ↓
-主进程 (Electron) - "身体"
-  ├── ShellViewManager (管理 Host, Top, Side, Overlay 视图)
-  ├── AgentExecutor (代理运行时门面)
-  │     ├── agent-runtime/ (EventBus, Watchdogs, ToolDispatchers)
-  │     └── 直接 DOM 注入 (通过 executeJavaScript)
-  ├── TabManager (标签页生命周期与状态)
-  └── ViewLayoutManager (定位 WebContentsViews)
-        ↓
-WebContentsView (活动标签页内容)
+```text
+Renderer（React UI）
+  HostViewApp / TopViewApp / SideViewApp / OverlayViewApp
+  AgentService / MessageManager / ScriptManagerPanel
+          |
+          v
+Go Backend
+  API / AgentManager / LLM Manager / MCP Server / BoltDB
+  bridge.CallbackRegistry / Bret Browser tools
+          |
+          v
+Electron Main
+  AppWindow / ShellViewManager / ViewLayoutManager
+  TabManager / AgentExecutor / BackendBridge
+  RecordingCoordinator / AuthManager / BackendProcessManager
+          |
+          v
+当前活动 WebContentsView
 ```
 
-**核心设计理念：** 编排逻辑（步骤、预算）位于渲染进程 (`Orchestrator`)，充当"远程控制器"。主进程提供健壮的 `agent-runtime` 以安全执行原子操作。
+### 运行链路
+
+1. 用户在 `SideViewApp` 中发起请求。
+2. `src/services/AgentService.ts` 调用 Backend 的 `/api/v1/agent/...` 接口。
+3. Go Backend 组装上下文、选择模型和工具，并流式返回结果。
+4. 如果调用 Bret Browser 工具，Backend 会通过 `backend/bridge/` 找到当前 Electron 注册的 callback。
+5. `electron/main/managers/BackendBridge.ts` 接收回调并转交给 `AgentExecutor`。
+6. `AgentExecutor` 操作当前标签页，再把结果沿桥接链路返回给 Backend 和前端聊天界面。
+
+## 技术栈
+
+| 层 | 技术 |
+| --- | --- |
+| 桌面运行时 | Electron 39 |
+| 前端 | React 18 + TypeScript |
+| 构建 | Vite 5 |
+| 样式 | Tailwind CSS |
+| 后端 | Go + Gin + BoltDB |
+| Agent / Tool | liteagent-sdk、MCP、本地 Electron Tool Bridge |
+| 包管理 | pnpm |
 
 ## 快速开始
 
@@ -55,138 +83,102 @@ WebContentsView (活动标签页内容)
 
 - Node.js >= 18
 - pnpm >= 8
+- Go 开发环境，用于 backend 构建和调试
 
-### 安装
+### 安装依赖
 
 ```bash
-# 克隆仓库
-git clone https://github.com/user/bret-browser.git
-cd bret-browser
-
-# 安装依赖
 pnpm install
 ```
 
-### 开发
+### 启动开发环境
 
 ```bash
-# 启动开发服务器
 pnpm dev
+```
+
+默认情况下，应用使用 `http://127.0.0.1:8080` 作为 backend 地址；如有需要，可通过 `BRET_BROWSER_BACKEND_URL` 覆盖。
+
+如果需要单独启动 Go Backend：
+
+```bash
+cd backend
+make dev
 ```
 
 ### 构建
 
 ```bash
-# 生产环境构建
+pnpm build:web
+pnpm build:backend
 pnpm build
 ```
 
-## 项目结构
+常用平台构建命令：
 
+- `pnpm build:dir`
+- `pnpm build:mac:zip`
+- `pnpm build:mac:dmg`
+- `pnpm build:win`
+
+## 校验与测试
+
+当前项目没有 `pnpm test` 脚本。
+
+建议使用：
+
+```bash
+pnpm pretest
+cd backend && go test ./...
 ```
+
+## 目录结构
+
+```text
 bret-browser/
 ├── electron/
 │   ├── main/
-│   │   ├── index.ts           # 主进程入口
-│   │   ├── ShellViewManager.ts # 多视图架构管理器
-│   │   ├── AgentExecutor.ts   # 代理运行时入口
-│   │   ├── agent-runtime/     # 核心代理逻辑 (watchdogs, dispatchers)
-│   │   ├── TabManager.ts      # 标签页生命周期管理
-│   │   └── ViewLayoutManager.ts # 视图定位
+│   │   ├── index.ts
+│   │   ├── agent-runtime/
+│   │   ├── ipc/
+│   │   └── managers/
+│   │       ├── AppWindow.ts
+│   │       ├── AuthManager.ts
+│   │       ├── BackendBridge.ts
+│   │       ├── BackendProcessManager.ts
+│   │       ├── AgentExecutor.ts
+│   │       ├── RecordingCoordinator.ts
+│   │       ├── ShellViewManager.ts
+│   │       ├── TabManager.ts
+│   │       └── ViewLayoutManager.ts
 │   └── preload/
-│       └── index.ts           # 预加载脚本 (IPC 桥接)
 ├── src/
-│   ├── views/                 # Electron 视图入口点
-│   │   ├── HostViewApp.tsx
-│   │   ├── TopViewApp.tsx
-│   │   ├── SideViewApp.tsx
-│   │   └── OverlayViewApp.tsx
-│   ├── services/              # 业务逻辑
-│   │   ├── Orchestrator.ts    # 代理执行循环与状态
-│   │   └── AgentService.ts    # AI 后端接口
-│   ├── components/            # React 组件
-│   └── App.tsx
+│   ├── components/
+│   │   ├── AIChat/
+│   │   ├── Auth/
+│   │   └── Browser/
+│   ├── services/
+│   │   ├── AgentService.ts
+│   │   ├── MessageManager.ts
+│   │   └── backendConfig.ts
+│   └── views/
+│       ├── HostViewApp.tsx
+│       ├── TopViewApp.tsx
+│       ├── SideViewApp.tsx
+│       └── OverlayViewApp.tsx
+├── backend/
+│   ├── agent/
+│   ├── api/
+│   ├── bridge/
+│   ├── llm/
+│   ├── mcp/
+│   ├── models/
+│   ├── storage/
+│   └── main.go
 ├── docs/
-│   ├── architecture.md        # 系统设计
-└── public/
+└── scripts/
 ```
-
-## 代理执行器 API
-
-浏览器通过 `Orchestrator` 暴露了一套标准化的内部工具箱：
-
-| 工具名称 | 描述 |
-|----------|------|
-| `elementAction` | 与元素交互 (点击, 输入, 滚动, 聚焦) |
-| `navigate` | 导航控制 (跳转, 后退, 前进, 刷新) |
-| `readPage` | 将页面内容提炼为结构化数据 (IDs, 文本, 可交互元素) |
-| `tabsManage` | 创建, 关闭, 切换标签页 |
-| `capturePage` | 捕获截图以提供视觉依据 |
-
-## IPC 协议
-
-### 渲染进程 → 主进程
-
-| 频道 | 负载 | 描述 |
-|------|------|------|
-| `shell:layout:update` | `{ sidebarWidth, toolbarHeight }` | 更新布局指标 |
-| `shell:tabs:create` | `url?` | 创建新标签页 |
-| `shell:tabs:switch` | `{ id }` | 切换活动标签页 |
-| `shell:tabs:close` | `{ id }` | 关闭标签页 |
-| `shell:navigate` | `{ id, url }` | 导航标签页到 URL |
-
-### 主进程 → 渲染进程
-
-| 频道 | 负载 | 描述 |
-|------|------|------|
-| `shell:tabs:created` | `{ id, title, url }` | 标签页创建事件 |
-| `shell:tabs:updated` | `{ id, change }` | 标签页状态变更 |
-
-## 语言
-所有文案使用中文
-
-## 路线图
-
-- [x] 浏览器外壳：标签页、地址栏、导航
-- [x] 侧边面板：聊天 UI、按标签页的会话状态
-- [x] 代理 MVP：读取 DOM + 点击/输入 + 确认机制
-- [x] Phase 0（P0）：稳定执行闭环
-  - readPage DOM 蒸馏：elements + tagged markdown，ID-only 交互
-  - Orchestrator 状态机：重试/预算/确认，ActionResult 结构化
-- [x] Phase 1（P1）：工具补齐与控制增强
-  - 导航/标签/键盘/表单等工具补齐
-  - 事件驱动执行 + watchdog 统一错误语义与超时
-  - Planner 结构化输出（仅提议，不直接调用）
-- [x] Phase 2（P2）：可视化与复杂场景
-  - 视觉辅助：截图/坐标/高亮，跨 frame 处理
-  - 更强恢复策略与复杂交互
-  - 多代理编排 & 知识工作区
-
-## 安全性
-
-- `contextIsolation: true` — 渲染进程无法访问 Node.js
-- `nodeIntegration: false` — 网页内容无 Node 权限
-- `sandbox: true` — WebContentsViews 在沙箱中运行
-- 严格的 IPC 白名单与模式验证
-- LLM 密钥仅保存在主进程
-
-## 技术栈
-
-| 层级 | 技术 |
-|------|------|
-| 框架 | Electron 39 |
-| UI | React 18 + TypeScript |
-| 构建工具 | Vite 5 |
-| 样式 | Tailwind CSS |
-| 包管理器 | pnpm |
-| 测试 | Vitest + Playwright |
 
 ## 许可证
 
 [MIT](./LICENSE)
-
----
-
-<p align="center">
-  为 AI 原生浏览时代而构建 ❤️
-</p>
