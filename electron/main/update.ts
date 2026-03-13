@@ -1,5 +1,7 @@
 import { app, ipcMain } from 'electron'
+import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import path from 'node:path'
 import type {
   ProgressInfo,
   UpdateDownloadedEvent,
@@ -36,10 +38,17 @@ export function update(win: Electron.BrowserWindow) {
       return { message: error.message, error }
     }
 
+    if (!hasAppUpdateConfig()) {
+      return {
+        message: '自动更新未配置发布源',
+        disabled: true,
+      }
+    }
+
     try {
       return await autoUpdater.checkForUpdatesAndNotify()
     } catch (error) {
-      return { message: 'Network error', error }
+      return { message: '自动更新检查失败', error }
     }
   })
 
@@ -100,6 +109,10 @@ function registerDisabledUpdateHandlers() {
       disabled: true,
     }
   })
+}
+
+function hasAppUpdateConfig() {
+  return fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))
 }
 
 function startDownload(

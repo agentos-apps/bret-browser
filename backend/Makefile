@@ -1,7 +1,7 @@
 .PHONY: help dev build clean run debug
 
 APP_NAME = bret
-VERSION = "v1.0.0"
+VERSION ?= $(shell node -e "console.log(require('../package.json').version)")
 BUILD_TIME = $(shell date -u '+%Y-%m-%d_%H:%M:%S')
 GO_VERSION = $(shell go version | awk '{print $$3}')
 

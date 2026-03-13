@@ -16,8 +16,16 @@
   "scripts": {
     "dev": "ELECTRON_ENABLE_LOGGING=1 vite",
     "dev:inspect": "NODE_OPTIONS='--inspect=9229' vite",
+    "build:web": "tsc && vite build",
     "build:backend": "node scripts/build-backend.mjs",
-    "build": "tsc && vite build && pnpm build:backend && electron-builder",
+    "build:dir": "pnpm build:web && pnpm build:backend && electron-builder --config electron-builder.config.cjs --dir",
+    "build:mac:zip": "pnpm build:web && pnpm build:backend && electron-builder --config electron-builder.config.cjs --mac zip --publish never",
+    "build:mac:dmg": "pnpm build:web && pnpm build:backend && electron-builder --config electron-builder.config.cjs --mac dmg --publish never",
+    "build:win": "pnpm build:web && pnpm build:backend && electron-builder --config electron-builder.config.cjs --win nsis --publish never",
+    "release:mac:zip": "pnpm build:web && pnpm build:backend && electron-builder --config electron-builder.config.cjs --mac zip --publish always",
+    "release:mac:dmg": "pnpm build:web && pnpm build:backend && electron-builder --config electron-builder.config.cjs --mac dmg --publish always",
+    "release:win": "pnpm build:web && pnpm build:backend && electron-builder --config electron-builder.config.cjs --win nsis --publish always",
+    "build": "pnpm build:mac:zip",
     "preview": "vite preview",
     "pretest": "vite build --mode=test"
   },

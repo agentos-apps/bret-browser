@@ -1,146 +1,232 @@
-# Bret Browser 打包与部署方案（面向用户）
+# Bret Browser 1.0.0 提测打包与部署
 
-## 1. 目标
+## 目标
 
-从用户角度，安装后应满足：
+本方案只解决 `1.0.0` 提测所需的最小闭环：
 
-- 双击安装包即可使用（无需手动启动 backend）
-- macOS 和 Windows 都有可安装产物
-- 首次启动流程清晰（登录/配置 API Key）
-- 升级可控（手动检查更新或自动更新）
+- 本地可以稳定生成可验证产物
+- CI 可以重复构建 macOS / Windows 安装包
+- Electron 安装包内置 backend
+- backend 与桌面端版本号一致
+- 提测时有明确的检查清单
 
-## 2. 当前现状（基于仓库配置）
+不在本轮内解决的内容：
 
-- Electron 已配置 `electron-builder`，支持：
-  - macOS: `dmg`、`zip`
-  - Windows: `nsis`（x64）
-- 但客户端当前默认依赖 `http://127.0.0.1:8080`
-- Electron 主进程不会自动拉起 backend
-- 结果是：普通用户即使安装成功，也可能因为本地没有启动 backend 而无法正常使用
+- 灰度更新 / 回滚
 
-## 3. 推荐交付架构
+## 当前构建命令
 
-推荐采用“客户端内置 backend”：
+### 本地验证
 
-1. backend 编译为各平台独立二进制（mac / win）
-2. 打包时将 backend 放入 Electron 安装包（`extraResources`）
-3. Electron 启动时自动拉起 backend
-4. 客户端通过动态地址连接 backend（优先动态端口，不写死 8080）
-5. 关闭应用时优雅停止 backend 子进程
+```bash
+pnpm pretest
+pnpm build:backend
+pnpm build:dir
+```
 
-这样用户只需安装一个应用，不需要理解“前后端分离”。
+说明：
 
-## 4. 平台支持结论
+- `pnpm pretest`：验证 renderer / main / preload 基础构建
+- `pnpm build:backend`：编译内置 Go backend，并注入版本信息
+- `pnpm build:dir`：生成未封装 app 目录，适合本地 smoke test
 
-### 是否支持 mac + Windows 打包？
+### 提测产物
 
-支持“配置层面”的双平台打包，但目前建议按以下方式发布：
+```bash
+pnpm build:mac:zip
+pnpm build:mac:dmg
+pnpm build:win
+```
 
-- 在 macOS runner 构建 mac 安装包
-- 在 Windows runner 构建 Windows 安装包
-- 不建议在单一系统内做跨平台最终发布产物
+说明：
 
-## 5. 构建与发布流程（建议）
+- `build:mac:zip` 作为 mac 提测主产物，稳定性优先
+- `build:mac:dmg` 单独执行，避免 DMG 失败阻断全部打包
+- `build:win` 产出 NSIS 安装器
 
-### 5.1 构建矩阵
+### 正式发布
 
-- macOS:
-  - 产物：`*.dmg`（主安装包）、`*.zip`（更新/分发）
-- Windows:
-  - 产物：`*.exe`（NSIS 安装器）
+```bash
+pnpm release:mac:zip
+pnpm release:mac:dmg
+pnpm release:win
+```
 
-### 5.2 发布产物
+说明：
 
-每个版本建议至少包含：
+- `release:*` 会执行 `electron-builder --publish always`
+- 发布源由 `electron-builder.config.cjs` 按环境变量自动选择
+- 优先级：`BRET_UPDATE_BASE_URL` > GitHub Release
 
-- mac: 安装包 + 对应 `latest-mac.yml`
-- win: 安装包 + 对应 `latest.yml`
-- 校验信息（可选：sha256）
+## 版本约定
 
-### 5.3 发布渠道
+- 桌面端版本号以根目录 `package.json` 为唯一来源
+- backend 构建脚本会把以下信息注入可执行文件：
+  - `Version`
+  - `BuildTime`
+  - `GoVersion`
 
-- 内网制品库 / 对象存储 / HTTP 静态站点均可
-- `electron-updater` 所需元数据与安装包必须同版本同步发布
+验证方法：
 
-## 6. 代码改造清单（最小闭环）
+```bash
+./backend/dist/bret --version
+```
 
-### 6.1 主进程：管理 backend 子进程
+Windows:
 
-- 新增 `BackendProcessManager`（建议放在 `electron/main/managers/`）
-- 职责：
-  - 启动 backend
-  - 健康检查（`GET /health`）
-  - 失败重试与错误日志
-  - 应用退出时关闭子进程
+```powershell
+.\backend\dist\bret.exe --version
+```
 
-### 6.2 后端地址：改为运行时注入
+## 产物结构
 
-当前前端读取 `VITE_BROWSER_BACKEND_URL`（构建时变量），建议改为：
+默认输出目录：
 
-- 主进程确定 backend 实际地址（如 `http://127.0.0.1:{port}`）
-- 通过 preload/IPC 暴露给 renderer
-- `AgentService` 与 `AuthManager` 统一读取运行时地址
+```text
+release/<version>/
+```
 
-避免写死 `8080` 导致端口冲突。
+关键文件：
 
-### 6.3 打包配置：携带 backend 二进制
+- mac zip：`Bret 浏览器_<version>.zip`
+- mac dmg：`Bret 浏览器_<version>.dmg`
+- win nsis：`Bret 浏览器_<version>.exe`
+- 更新元数据：`latest-mac.yml` / `latest.yml`
 
-在 `electron-builder` 配置中补充 `extraResources`，按平台打包对应 backend 可执行文件，例如：
+应用内部应包含：
 
-- mac: `backend/bin/bret-macos-*`
-- win: `backend/bin/bret-windows-x64.exe`
+- `Contents/Resources/backend/bret`
+- `resources/backend/bret.exe`
 
-### 6.4 安全与配置
+## 更新源配置
 
-- 不要将开发环境密钥写入发布包
-- `backend/config.toml` 只保留安全默认值
-- 首次启动引导用户配置 LLM API Key / 账号
+### 方案 A：GitHub Releases
 
-## 7. 8080 端口策略建议
+适用场景：
 
-不建议线上固定 8080，建议：
+- 使用 GitHub Actions 发布
+- 安装包和更新元数据都托管在 GitHub Releases
 
-1. 默认随机可用端口（或先探测 8080，不可用则回退随机端口）
-2. 启动后将实际端口回传到 renderer
-3. 日志中记录最终监听地址，便于排障
+触发条件：
 
-## 8. 用户安装体验建议
+- CI 环境存在 `GITHUB_REPOSITORY`
+- 未设置 `BRET_UPDATE_BASE_URL`
 
-首次安装后流程：
+产物上传方式：
 
-1. 打开应用
-2. 应用内部自动启动 backend（用户无感）
-3. 若未配置 API Key，显示引导页
-4. 完成配置后进入主界面
+- `pnpm release:mac:zip`
+- `pnpm release:win`
 
-错误兜底（必须可见）：
+### 方案 B：静态更新源
 
-- backend 启动失败：展示可读错误 + “重试”按钮
-- 端口占用：自动切换端口，不要求用户手工处理
-- 健康检查失败：提示日志路径与诊断信息
+适用场景：
 
-## 9. 发布前检查清单
+- 使用对象存储 / CDN / Nginx 静态目录
+- 需要通过 `generic` provider 提供更新
 
-- [ ] macOS 安装、启动、聊天链路可用
-- [ ] Windows 安装、启动、聊天链路可用
-- [ ] 首次启动无需命令行操作
-- [ ] backend 异常时前端有可读提示
-- [ ] 自动更新检查流程可用（如启用）
-- [ ] 配置文件中无测试密钥/默认弱口令
+必须设置：
 
-## 10. 里程碑建议
+- `BRET_UPDATE_BASE_URL=https://your-static-host/releases/1.0.0/`
 
-### P0（必须）
+要求：
 
-- 内置 backend + 自动拉起 + 运行时地址注入
-- 双平台安装包稳定可用
+- `latest*.yml` 和安装包必须位于同一静态目录
+- URL 必须直接指向静态文件根目录，不能指向网页型 release 页面
 
-### P1（推荐）
+## 签名与 notarization
 
-- CI 自动构建与发布
-- 完整安装后自检（health、登录、一次会话）
+macOS 正式发布时需要以下环境变量：
 
-### P2（优化）
+- `CSC_LINK`
+- `CSC_KEY_PASSWORD`
+- `APPLE_API_KEY`
+- `APPLE_API_KEY_ID`
+- `APPLE_API_ISSUER`
 
-- 灰度更新与回滚策略
-- 崩溃自动恢复与诊断上报
+说明：
+
+- 签名配置已经写入 `electron-builder.config.cjs`
+- 启用条件由 `BRET_ENABLE_NOTARIZE=1` 控制
+- entitlements 文件位于 `build/entitlements.mac.plist`
+
+Windows 正式发布建议设置：
+
+- `WIN_CSC_LINK`
+- `WIN_CSC_KEY_PASSWORD`
+
+## CI 流程
+
+仓库内提供了一版 GitHub Actions 工作流：
+
+- 路径：`.github/workflows/release.yml`
+- 触发方式：
+  - 推送 tag：`v*`
+  - 手动触发：`workflow_dispatch`
+
+包含三类任务：
+
+1. `validate`
+   - `pnpm pretest`
+   - `go test ./...`
+
+2. `build-mac`
+   - 安装 Node / pnpm / Go
+   - 手动触发时执行 `pnpm build:mac:zip`
+   - tag 发布时执行 `pnpm release:mac:zip`
+   - tag 发布时自动使用签名 / notarization 环境变量
+
+3. `build-win`
+   - 安装 Node / pnpm / Go
+   - 手动触发时执行 `pnpm build:win`
+   - tag 发布时执行 `pnpm release:win`
+   - 非 tag 构建上传 `release/<version>` 目录中的产物
+
+## 部署建议
+
+### 提测阶段
+
+建议先不要直接依赖应用内自动更新，先把安装包作为测试产物分发：
+
+1. CI 产出 zip / exe / yml
+2. 上传到内部制品库或对象存储
+3. QA 直接下载安装验证
+
+### 正式发布前
+
+当前已具备脚手架，正式发布前只需要补齐真实凭据和分发地址：
+
+1. 配置 GitHub Release 或静态更新源
+2. 配置 macOS 签名与 notarization 凭据
+3. 配置 Windows 签名凭据
+4. 完成安装后 smoke test
+
+更新源要求：
+
+- `latest*.yml` 与对应安装包必须同路径、同版本发布
+- `generic` provider 需要指向静态文件根目录，不能指向网页型 release 页面
+
+建议目标：
+
+- S3 / OSS / Cloudflare R2 / Nginx 静态目录
+- 或 GitHub Releases
+
+## 提测检查清单
+
+- [ ] `pnpm pretest` 通过
+- [ ] `pnpm build:backend` 通过
+- [ ] `pnpm build:mac:zip` 通过
+- [ ] `pnpm build:win` 通过
+- [ ] 安装包内存在内置 backend 可执行文件
+- [ ] backend `--version` 与桌面端版本一致
+- [ ] 首次启动可以自动拉起 backend
+- [ ] 聊天链路和浏览器工具调用可用
+- [ ] 未配置 API Key / 登录态异常时有可读提示
+
+## 下一步建议
+
+如果要把提测包推进到正式发布，下一轮优先级建议如下：
+
+1. 修复 `electron-updater` 发布源为静态文件地址
+2. 增加安装后 smoke test
+3. 增加 DMG 与 notarization 成功后的 stapler 校验
+4. 增加 Windows 签名与静默安装验证
