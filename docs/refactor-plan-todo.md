@@ -38,12 +38,12 @@
 
 ### backend API
 
-- [ ] 拆分 `backend/api/handlers.go`
-- [ ] 将认证 handler 独立
-- [ ] 将脚本 handler 独立
-- [ ] 将 MCP 管理 handler 独立
-- [ ] 将 MCP 服务 handler 独立
-- [ ] 将执行记录 handler 独立
+- [~] 拆分 `backend/api/handlers.go`
+- [x] 将认证 handler 独立
+- [x] 将脚本 handler 独立
+- [x] 将 MCP 管理 handler 独立
+- [x] 将 MCP 服务 handler 独立
+- [x] 将执行记录 handler 独立
 
 ### Agent 核心
 
