@@ -80,7 +80,7 @@
   - AI 提取模式
   - AI 填表模式
 
-上述操作通过 `browser_evaluate` 调用页面桥 `window.__browserwingRecorderBridge__` 完成。
+上述操作通过 `browser_evaluate` 调用页面桥 `window.__bretRecorderBridge__` 完成。
 
 ## 4. 实现流程（端到端）
 
@@ -168,7 +168,7 @@
 
 ## 6. 页面内录制脚本与 Overlay 的桥接协议
 
-`recorder.js` 在页面暴露 `window.__browserwingRecorderBridge__`，Overlay 主要使用：
+`recorder.js` 在页面暴露 `window.__bretRecorderBridge__`，Overlay 主要使用：
 
 - `getOverlayState()`
 - `setExtractMode(enabled, type?)`

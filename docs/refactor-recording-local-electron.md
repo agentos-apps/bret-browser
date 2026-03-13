@@ -237,7 +237,7 @@ recordingAPI: {
 本重构不涉及持久化 schema 变更，主要是运行时状态迁移：
 
 1. `in_page_stopped`、`lastRecordedActions` 等后端内存状态迁移到主进程 `RecordingCoordinator`。
-2. 页面侧 `sessionStorage(__browserwing_actions__)` 保持不变，确保跨导航恢复能力。
+2. 页面侧 `sessionStorage(__bret_actions__)` 保持不变，确保跨导航恢复能力。
 3. 已保存脚本数据结构不变，无需 DB migration。
 
 ## 11. 测试策略

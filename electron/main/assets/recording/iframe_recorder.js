@@ -1,12 +1,12 @@
 // 为 iframe 注入录制器
 (function() {
 	// 检查是否已注入
-	if (window.__browserwingIframeRecorder__) {
+	if (window.__bretIframeRecorder__) {
 		return;
 	}
-	window.__browserwingIframeRecorder__ = true;
+	window.__bretIframeRecorder__ = true;
 	
-	console.log('[BrowserWing] iframe Recorder initialized');
+	console.log('[Bret] iframe Recorder initialized');
 	
 	// 向父窗口发送录制的操作
 	var sendToParent = function(action) {
@@ -14,11 +14,11 @@
 			// 标记为来自 iframe
 			action.fromIframe = true;
 			window.parent.postMessage({
-				type: '__browserwing_iframe_action__',
+				type: '__bret_iframe_action__',
 				action: action
 			}, '*');
 		} catch (e) {
-			console.error('[BrowserWing] iframe postMessage error:', e);
+			console.error('[Bret] iframe postMessage error:', e);
 		}
 	};
 	
@@ -91,7 +91,7 @@
 				tagName: target.tagName.toLowerCase()
 			});
 		} catch (err) {
-			console.error('[BrowserWing] iframe click error:', err);
+			console.error('[Bret] iframe click error:', err);
 		}
 	}, true);
 	
@@ -129,7 +129,7 @@
 				});
 			}, 500);
 		} catch (err) {
-			console.error('[BrowserWing] iframe input error:', err);
+			console.error('[Bret] iframe input error:', err);
 		}
 	}, true);
 	
@@ -168,7 +168,7 @@
 				});
 			}
 		} catch (err) {
-			console.error('[BrowserWing] iframe blur error:', err);
+			console.error('[Bret] iframe blur error:', err);
 		}
 	}, true);
 	
@@ -207,7 +207,7 @@
 				});
 			}, 500);
 		} catch (err) {
-			console.error('[BrowserWing] iframe DOMCharacterDataModified error:', err);
+			console.error('[Bret] iframe DOMCharacterDataModified error:', err);
 		}
 	}, true);
 	
@@ -234,7 +234,7 @@
 				});
 			}
 		} catch (err) {
-			console.error('[BrowserWing] iframe change error:', err);
+			console.error('[Bret] iframe change error:', err);
 		}
 	}, true);
 })();

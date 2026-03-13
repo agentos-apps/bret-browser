@@ -87,8 +87,8 @@
 
 在 `electron-builder` 配置中补充 `extraResources`，按平台打包对应 backend 可执行文件，例如：
 
-- mac: `backend/bin/browserwing-macos-*`
-- win: `backend/bin/browserwing-windows-x64.exe`
+- mac: `backend/bin/bret-macos-*`
+- win: `backend/bin/bret-windows-x64.exe`
 
 ### 6.4 安全与配置
 

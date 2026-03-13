@@ -81,7 +81,7 @@ builder-effective-config.yaml
 agent-context-ref/
 
 # Backend 相关
-backend/browserwing
+backend/bret
 backend/browserpilot
 backend/data/
 backend/logs/

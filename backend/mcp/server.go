@@ -15,20 +15,18 @@ import (
 	btools "litevar/bret-browser/backend/bridge"
 	"litevar/bret-browser/backend/models"
 	"litevar/bret-browser/backend/pkg/logger"
-	"litevar/bret-browser/backend/services/browser"
 	"litevar/bret-browser/backend/storage"
 )
 
 // MCPServer 使用 mcp-go 库实现的 MCP 服务器
 type MCPServer struct {
 	storage       *storage.BoltDB
-	browserMgr    *browser.Manager
+	registry      *btools.CallbackRegistry
 	scripts       map[string]*models.Script // scriptID -> Script
 	scriptsByName map[string]*models.Script // commandName -> Script
 	mu            sync.RWMutex
 	ctx           context.Context
 	cancel        context.CancelFunc
-	scriptRunMode string
 	appTools      *btools.BretBrowserTools
 
 	// mcp-go server instance
@@ -38,23 +36,22 @@ type MCPServer struct {
 }
 
 // NewMCPServer 创建使用 mcp-go 的 MCP 服务器
-func NewMCPServer(storage *storage.BoltDB, browserMgr *browser.Manager, scriptRunMode string) *MCPServer {
+func NewMCPServer(storage *storage.BoltDB, registry *btools.CallbackRegistry) *MCPServer {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	s := &MCPServer{
 		storage:       storage,
-		browserMgr:    browserMgr,
+		registry:      registry,
 		scripts:       make(map[string]*models.Script),
 		scriptsByName: make(map[string]*models.Script),
 		ctx:           ctx,
 		cancel:        cancel,
-		scriptRunMode: normalizeScriptRunMode(scriptRunMode),
-		appTools:      btools.NewBretBrowserTools(btools.DefaultCallbackRegistry()),
+		appTools:      btools.NewBretBrowserTools(registry),
 	}
 
 	// 创建 mcp-go server
 	s.mcpServer = server.NewMCPServer(
-		"browserwing",
+		"bret",
 		"1.0.0",
 		server.WithToolCapabilities(true),
 	)
@@ -93,7 +90,7 @@ func (s *MCPServer) StartStreamableHTTPServer(port string) error {
 
 // Start 启动 MCP 服务
 func (s *MCPServer) Start() error {
-	logger.Info(s.ctx, "MCP server started (script_run_mode=%s)", s.scriptRunMode)
+	logger.Info(s.ctx, "MCP server started")
 
 	// 加载所有标记为 MCP 命令的脚本
 	if err := s.loadMCPScripts(); err != nil {
@@ -235,13 +232,8 @@ func (s *MCPServer) createToolHandler(script *models.Script) func(ctx context.Co
 		logger.Info(ctx, "Executing MCP command: %s (script: %s)", script.MCPCommandName, script.Name)
 		logger.Info(ctx, "MCP command arguments: %v", request.Params.Arguments)
 
-		// 检查浏览器是否运行
-		if !s.browserMgr.IsRunning() {
-			logger.Info(ctx, "Browser not running, starting...")
-			if err := s.browserMgr.Start(ctx); err != nil {
-				return mcpgo.NewToolResultError(fmt.Sprintf("Failed to start browser: %v", err)), nil
-			}
-			logger.Info(ctx, "Browser started successfully")
+		if err := s.ensureAppBridgeReady(); err != nil {
+			return mcpgo.NewToolResultError(err.Error()), nil
 		}
 
 		scriptToRun := script.Copy()
@@ -289,14 +281,6 @@ func (s *MCPServer) replacePlaceholders(text string, params map[string]string) s
 	return result
 }
 
-func normalizeScriptRunMode(mode string) string {
-	normalized := strings.TrimSpace(strings.ToLower(mode))
-	if normalized == "backend" {
-		return "backend"
-	}
-	return "app"
-}
-
 func (s *MCPServer) applyArguments(scriptToRun *models.Script, args map[string]interface{}) {
 	if scriptToRun == nil {
 		return
@@ -335,41 +319,15 @@ func (s *MCPServer) applyArguments(scriptToRun *models.Script, args map[string]i
 }
 
 func (s *MCPServer) executePreparedScript(ctx context.Context, scriptToRun *models.Script) (map[string]interface{}, error) {
-	if s.scriptRunMode == "backend" {
-		return s.executePreparedScriptByBackend(ctx, scriptToRun)
-	}
 	return s.executePreparedScriptByApp(ctx, scriptToRun)
-}
-
-func (s *MCPServer) executePreparedScriptByBackend(ctx context.Context, scriptToRun *models.Script) (map[string]interface{}, error) {
-	playResult, page, err := s.browserMgr.PlayScript(ctx, scriptToRun, "")
-	if err != nil {
-		return nil, err
-	}
-	if err := s.browserMgr.CloseActivePage(ctx, page); err != nil {
-		logger.Warn(ctx, "Failed to close page: %v", err)
-	}
-
-	logger.Info(ctx, "[MCP Script Tool] ExtractedData length: %d", len(playResult.ExtractedData))
-	if len(playResult.ExtractedData) > 0 {
-		logger.Info(ctx, "[MCP Script Tool] ExtractedData keys: %v", getKeysFromMap(playResult.ExtractedData))
-	}
-
-	resultData := map[string]interface{}{
-		"success": playResult.Success,
-		"message": playResult.Message,
-		"data": map[string]interface{}{
-			"extracted_data": playResult.ExtractedData,
-			"script_id":      scriptToRun.ID,
-			"script_name":    scriptToRun.Name,
-		},
-	}
-	return resultData, nil
 }
 
 func (s *MCPServer) executePreparedScriptByApp(ctx context.Context, scriptToRun *models.Script) (map[string]interface{}, error) {
 	if s.appTools == nil {
 		return nil, fmt.Errorf("app tools not initialized")
+	}
+	if err := s.ensureAppBridgeReady(); err != nil {
+		return nil, err
 	}
 
 	toolResultRaw, err := s.appTools.ExecuteTool(ctx, "browser_script_run", map[string]interface{}{
@@ -507,10 +465,9 @@ func (s *MCPServer) GetStatus() map[string]interface{} {
 	}
 
 	return map[string]interface{}{
-		"running":         true,
-		"commands":        commands,
-		"command_count":   len(s.scripts),
-		"script_run_mode": s.scriptRunMode,
+		"running":       true,
+		"commands":      commands,
+		"command_count": len(s.scripts),
 	}
 }
 
@@ -527,12 +484,8 @@ func (s *MCPServer) CallTool(ctx context.Context, name string, arguments map[str
 
 	logger.Info(ctx, "CallTool: Executing MCP command: %s (script: %s), arguments %+v", name, script.Name, arguments)
 
-	// 检查浏览器是否运行
-	if !s.browserMgr.IsRunning() {
-		logger.Info(ctx, "Browser not running, starting...")
-		if err := s.browserMgr.Start(ctx); err != nil {
-			return nil, fmt.Errorf("failed to start browser: %w", err)
-		}
+	if err := s.ensureAppBridgeReady(); err != nil {
+		return nil, err
 	}
 
 	// 创建脚本副本并替换占位符
@@ -552,4 +505,15 @@ func (s *MCPServer) ServeSteamableHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (s *MCPServer) GetSSEServer() *server.SSEServer {
 	return s.sseServer
+}
+
+func (s *MCPServer) ensureAppBridgeReady() error {
+	if s.registry == nil {
+		return fmt.Errorf("Bret App bridge 未初始化")
+	}
+	callback, ok := s.registry.Get()
+	if !ok || strings.TrimSpace(callback.URL) == "" {
+		return fmt.Errorf("Bret App 未连接，无法执行浏览器脚本")
+	}
+	return nil
 }

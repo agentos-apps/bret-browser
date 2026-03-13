@@ -17,7 +17,6 @@ import (
 	"litevar/bret-browser/backend/mcp"
 	"litevar/bret-browser/backend/models"
 	"litevar/bret-browser/backend/pkg/logger"
-	"litevar/bret-browser/backend/services/browser"
 	"litevar/bret-browser/backend/storage"
 
 	"github.com/google/uuid"
@@ -108,12 +107,10 @@ func main() {
 		log.Printf("✓ LLM manager initialized successfully, loaded %d configs", len(llmManager.List()))
 	}
 
-	// 初始化浏览器管理器
-	browserManager := browser.NewManager(cfg, db, llmManager)
-	log.Println("✓ Browser manager initialized successfully")
+	callbackRegistry := btools.DefaultCallbackRegistry()
 
 	// 初始化 MCP 服务器 (使用 mcp-go 库)
-	mcpServer := mcp.NewMCPServer(db, browserManager, cfg.Browser.ScriptRunMode)
+	mcpServer := mcp.NewMCPServer(db, callbackRegistry)
 	err = mcpServer.Start()
 	if err != nil {
 		log.Printf("Warning: Failed to start MCP server: %v", err)
@@ -135,7 +132,6 @@ func main() {
 	}
 
 	// 初始化 Agent 管理器
-	callbackRegistry := btools.DefaultCallbackRegistry()
 	agentManager, err := agent.NewAgentManager(db, mcpServer, callbackRegistry)
 	if err != nil {
 		log.Printf("Warning: Failed to initialize Agent manager: %v", err)
@@ -144,7 +140,7 @@ func main() {
 	}
 
 	// 创建HTTP处理器
-	handler := api.NewHandler(db, browserManager, cfg, llmManager)
+	handler := api.NewHandler(db, cfg, llmManager)
 
 	// 将 MCP 服务器实例注入到 Handler
 	handler.SetMCPServer(mcpServer)

@@ -1,13 +1,13 @@
 // 监听来自 iframe 的消息
 (function() {
-	if (window.__browserwingIframeListener__) {
+	if (window.__bretIframeListener__) {
 		return;
 	}
-	window.__browserwingIframeListener__ = true;
+	window.__bretIframeListener__ = true;
 	
 	window.addEventListener('message', function(event) {
 		try {
-			if (event.data && event.data.type === '__browserwing_iframe_action__') {
+			if (event.data && event.data.type === '__bret_iframe_action__') {
 				var action = event.data.action;
 				if (action && window.__recordedActions__) {
 					// 去重逻辑：检查最近的操作是否与当前操作重复
@@ -24,20 +24,20 @@
 							
 							// 相同选择器、相同值，且时间间隔小于 2 秒，认为是重复
 							if (isSameSelector && isSameValue && timeDiff < 2000) {
-								console.log('[BrowserWing] ⊘ Skipped duplicate iframe input action');
+								console.log('[Bret] ⊘ Skipped duplicate iframe input action');
 								shouldRecord = false;
 							}
 							// 如果选择器相同但值不同，更新最后一个操作的值
 							else if (isSameSelector && !isSameValue && timeDiff < 2000) {
-								console.log('[BrowserWing] ↻ Updated last iframe input action value');
+								console.log('[Bret] ↻ Updated last iframe input action value');
 								lastAction.value = action.value;
 								lastAction.timestamp = action.timestamp;
 								
 								// 更新 sessionStorage
 								try {
-									sessionStorage.setItem('__browserwing_actions__', JSON.stringify(window.__recordedActions__));
+									sessionStorage.setItem('__bret_actions__', JSON.stringify(window.__recordedActions__));
 								} catch (e) {
-									console.error('[BrowserWing] sessionStorage update error:', e);
+									console.error('[Bret] sessionStorage update error:', e);
 								}
 								shouldRecord = false;
 							}
@@ -47,21 +47,21 @@
 					// 记录新操作
 					if (shouldRecord) {
 						window.__recordedActions__.push(action);
-						console.log('[BrowserWing] ✓ Recorded iframe action #' + window.__recordedActions__.length + ':', action.type);
+						console.log('[Bret] ✓ Recorded iframe action #' + window.__recordedActions__.length + ':', action.type);
 						
 						// 保存到 sessionStorage
 						try {
-							sessionStorage.setItem('__browserwing_actions__', JSON.stringify(window.__recordedActions__));
+							sessionStorage.setItem('__bret_actions__', JSON.stringify(window.__recordedActions__));
 						} catch (e) {
-							console.error('[BrowserWing] sessionStorage save error:', e);
+							console.error('[Bret] sessionStorage save error:', e);
 						}
 					}
 				}
 			}
 		} catch (e) {
-			console.error('[BrowserWing] iframe message listener error:', e);
+			console.error('[Bret] iframe message listener error:', e);
 		}
 	});
 	
-	console.log('[BrowserWing] iframe message listener initialized');
+	console.log('[Bret] iframe message listener initialized');
 })();

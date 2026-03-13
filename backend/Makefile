@@ -1,6 +1,6 @@
 .PHONY: help dev build clean run debug
 
-APP_NAME = browserwing
+APP_NAME = bret
 VERSION = "v1.0.0"
 BUILD_TIME = $(shell date -u '+%Y-%m-%d_%H:%M:%S')
 GO_VERSION = $(shell go version | awk '{print $$3}')

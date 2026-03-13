@@ -701,7 +701,7 @@ func (am *AgentManager) ensureAgentInstances(sessionID, userID, llmConfigID stri
 }
 
 func (am *AgentManager) buildConversationContext(ctx context.Context, sessionID string) context.Context {
-	agentCtx := multitenancy.WithOrgID(ctx, "browserwing")
+	agentCtx := multitenancy.WithOrgID(ctx, "bret")
 	return context.WithValue(agentCtx, memory.ConversationIDKey, sessionID)
 }
 
@@ -1026,7 +1026,7 @@ Examples of good greetings (match the language):
 Generate ONLY the greeting text (no JSON, no explanation), and respond in the same language as the user's request.`, userMessage)
 
 	// 创建评估上下文
-	greetingCtx := multitenancy.WithOrgID(ctx, "browserwing")
+	greetingCtx := multitenancy.WithOrgID(ctx, "bret")
 	greetingCtx = context.WithValue(greetingCtx, memory.ConversationIDKey, sessionID+"_greeting")
 
 	// 使用评估 Agent 生成开场白
@@ -1126,7 +1126,7 @@ Response format (JSON only, no explanation, no markdown):
   * DO NOT include "direct_response"`, userMessage)
 
 	// 创建评估上下文
-	evalCtx := multitenancy.WithOrgID(ctx, "browserwing")
+	evalCtx := multitenancy.WithOrgID(ctx, "bret")
 	evalCtx = context.WithValue(evalCtx, memory.ConversationIDKey, sessionID+"_eval")
 
 	logger.Info(ctx, "[TaskEval] Evaluating task complexity for message: %s", userMessage)

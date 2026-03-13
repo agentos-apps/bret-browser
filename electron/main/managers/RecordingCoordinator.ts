@@ -77,6 +77,8 @@ const DEFAULT_RECORDING_STATUS: RecordingStatusResponse = {
 
 const DOWNLOAD_SYNC_EVERY_TICKS = 5
 const ENSURE_RECORDER_EVERY_TICKS = 6
+const RECORDER_ACTIONS_STORAGE_KEY = '__bret_actions__'
+const RECORDER_STATE_STORAGE_KEY = '__bret_recording_state__'
 
 const RECORDER_I18N_ZH_CN: Record<string, string> = {
   RECORDING_STATUS: '脚本录制中',
@@ -280,8 +282,8 @@ export class RecordingCoordinator {
     await this.evaluateScript<boolean>(`(() => {
       delete window.__stopRecordingRequest__;
       delete window.__startRecordingRequest__;
-      delete window.__browserwingCurrentAction__;
-      try { sessionStorage.removeItem('__browserwing_actions__'); } catch (_) {}
+      delete window.__bretCurrentAction__;
+      try { sessionStorage.removeItem('${RECORDER_ACTIONS_STORAGE_KEY}'); } catch (_) {}
       return true;
     })()`)
 
@@ -302,7 +304,7 @@ export class RecordingCoordinator {
     if (safeIndex < 0) return { ok: false, error: 'invalid_index' }
 
     const result = await this.evaluateScript<{ ok?: boolean; error?: string }>(`(() => {
-      const bridge = window.__browserwingRecorderBridge__;
+      const bridge = window.__bretRecorderBridge__;
       if (!bridge || typeof bridge.deleteActionAt !== 'function') {
         return { ok: false, error: 'bridge_missing' };
       }
@@ -329,7 +331,7 @@ export class RecordingCoordinator {
     if (safeIndex < 0) return { ok: false, error: 'invalid_index' }
 
     const result = await this.evaluateScript<{ ok?: boolean; error?: string; result?: unknown; action?: unknown }>(`(() => {
-      const bridge = window.__browserwingRecorderBridge__;
+      const bridge = window.__bretRecorderBridge__;
       if (!bridge || typeof bridge.previewExecuteJSAt !== 'function') {
         return { ok: false, error: 'bridge_missing' };
       }
@@ -348,7 +350,7 @@ export class RecordingCoordinator {
     }
 
     const result = await this.evaluateScript<{ ok?: boolean; error?: string; modeState?: unknown }>(`(() => {
-      const bridge = window.__browserwingRecorderBridge__;
+      const bridge = window.__bretRecorderBridge__;
       if (!bridge || typeof bridge.getOverlayState !== 'function') {
         return { ok: false, error: 'bridge_missing' };
       }
@@ -514,8 +516,8 @@ export class RecordingCoordinator {
     const localizedIframeRecorderScript = this.replaceI18nPlaceholders(iframeRecorderScriptTemplate)
 
     const script = `(() => {
-      window.__browserwingRecordingMode__ = true;
-      window.__browserwingUseOverlayRecorderUI__ = true;
+      window.__bretRecordingMode__ = true;
+      window.__bretUseOverlayRecorderUI__ = true;
       ${localizedRecorderScript}
       ${iframeMessageListenerScript}
       const iframeRecorderSource = ${JSON.stringify(localizedIframeRecorderScript)};
@@ -532,25 +534,26 @@ export class RecordingCoordinator {
       };
 
       injectIframeRecorder();
-      if (!window.__browserwingIframeObserver__) {
-        window.__browserwingIframeObserver__ = new MutationObserver(() => injectIframeRecorder());
-        window.__browserwingIframeObserver__.observe(document.documentElement || document.body, { childList: true, subtree: true });
+      if (!window.__bretIframeObserver__) {
+        window.__bretIframeObserver__ = new MutationObserver(() => injectIframeRecorder());
+        window.__bretIframeObserver__.observe(document.documentElement || document.body, { childList: true, subtree: true });
       }
 
       window.__isRecordingActive__ = true;
       if (typeof createRecorderUI === 'function') createRecorderUI();
       if (typeof createHighlightElement === 'function') createHighlightElement();
 
-      if (window.__browserwingUseOverlayRecorderUI__) {
-        const legacyFloatPanel = document.getElementById('__browserwing_float_panel__');
+      if (window.__bretUseOverlayRecorderUI__) {
+        const legacyFloatPanel = document.getElementById('__bret_float_panel__');
         if (legacyFloatPanel) {
           try { legacyFloatPanel.remove(); } catch (_) {}
         }
         if (window.__recorderUI__ && window.__recorderUI__.panel) {
           window.__recorderUI__.panel.style.display = 'none';
         }
-        if (window.__browserwingRecorderBridge__ && typeof window.__browserwingRecorderBridge__.hideInternalRecorderUI === 'function') {
-          window.__browserwingRecorderBridge__.hideInternalRecorderUI();
+        const bridge = window.__bretRecorderBridge__;
+        if (bridge && typeof bridge.hideInternalRecorderUI === 'function') {
+          bridge.hideInternalRecorderUI();
         }
       }
       return true;
@@ -567,7 +570,7 @@ export class RecordingCoordinator {
     if (!this.state.isRecording) return
 
     const installed = await this.evaluateScript<boolean>(`(() => {
-      return !!(window.__browserwingRecorder__ && window.__browserwingRecorderBridge__);
+      return !!(window.__bretRecorder__ && window.__bretRecorderBridge__);
     })()`)
 
     if (installed) return
@@ -585,7 +588,7 @@ export class RecordingCoordinator {
       if (window.__highlightElement__) {
         try { window.__highlightElement__.remove(); } catch (_) {}
       }
-      delete window.__browserwingRecorder__;
+      delete window.__bretRecorder__;
       delete window.__recordedActions__;
       delete window.__recorderUI__;
       delete window.__highlightElement__;
@@ -598,15 +601,15 @@ export class RecordingCoordinator {
       delete window.__isRecordingActive__;
       delete window.__startRecordingRequest__;
       delete window.__stopRecordingRequest__;
-      delete window.__browserwingCurrentAction__;
-      delete window.__browserwingRecorderBridge__;
-      delete window.__browserwingUseOverlayRecorderUI__;
-      if (window.__browserwingIframeObserver__) {
-        try { window.__browserwingIframeObserver__.disconnect(); } catch (_) {}
-        delete window.__browserwingIframeObserver__;
+      delete window.__bretCurrentAction__;
+      delete window.__bretRecorderBridge__;
+      delete window.__bretUseOverlayRecorderUI__;
+      if (window.__bretIframeObserver__) {
+        try { window.__bretIframeObserver__.disconnect(); } catch (_) {}
+        delete window.__bretIframeObserver__;
       }
-      try { sessionStorage.removeItem('__browserwing_actions__'); } catch (_) {}
-      try { sessionStorage.removeItem('__browserwing_recording_state__'); } catch (_) {}
+      try { sessionStorage.removeItem('${RECORDER_ACTIONS_STORAGE_KEY}'); } catch (_) {}
+      try { sessionStorage.removeItem('${RECORDER_STATE_STORAGE_KEY}'); } catch (_) {}
       return true;
     })()`)
   }
@@ -629,7 +632,7 @@ export class RecordingCoordinator {
 
       let actions = [];
       try {
-        const saved = sessionStorage.getItem('__browserwing_actions__');
+        const saved = sessionStorage.getItem('${RECORDER_ACTIONS_STORAGE_KEY}');
         if (saved) {
           actions = JSON.parse(saved) || [];
         } else {
@@ -640,7 +643,7 @@ export class RecordingCoordinator {
       }
 
       let modeState = null;
-      const bridge = window.__browserwingRecorderBridge__;
+      const bridge = window.__bretRecorderBridge__;
       if (bridge) {
         if (typeof bridge.hideInternalRecorderUI === 'function') {
           try { bridge.hideInternalRecorderUI(); } catch (_) {}
@@ -674,7 +677,7 @@ export class RecordingCoordinator {
 
   private async readFallbackModeState(): Promise<RecorderModeSnapshot | null> {
     const payload = await this.evaluateScript<Record<string, unknown> | null>(`(() => {
-      const bridge = window.__browserwingRecorderBridge__;
+      const bridge = window.__bretRecorderBridge__;
       if (!bridge) return null;
       if (typeof bridge.hideInternalRecorderUI === 'function') {
         try { bridge.hideInternalRecorderUI(); } catch (_) {}
@@ -706,7 +709,7 @@ export class RecordingCoordinator {
   private async fetchRecordedActions(): Promise<Array<Record<string, unknown>>> {
     const value = await this.evaluateScript<unknown>(`(() => {
       try {
-        const saved = sessionStorage.getItem('__browserwing_actions__');
+        const saved = sessionStorage.getItem('${RECORDER_ACTIONS_STORAGE_KEY}');
         if (saved) return JSON.parse(saved);
       } catch (_) {}
       return window.__recordedActions__ || [];

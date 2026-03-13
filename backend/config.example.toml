@@ -1,4 +1,4 @@
-# browserwing 配置文件示例
+# bret 配置文件示例
 
 # 服务器配置
 [server]
@@ -7,7 +7,7 @@ port = "8080"
 
 # 数据库配置
 [database]
-path = "./data/browserwing.db"
+path = "./data/bret.db"
 
 # 系统内置 LLM 配置（仅支持一个）
 # 用户自己的 LLM 通过浏览器设置页管理并存入数据库
@@ -24,7 +24,6 @@ electron_retry = 1
 locator_retry_max = 2
 locator_snapshot_retry = 1
 locator_enable_xpath_fallback = true
-script_run_mode = "app"  # 脚本回放模式: app(默认) | backend(回滚)
 
 # 资源目录配置
 assets_dir = "./assets"
@@ -32,7 +31,7 @@ assets_dir = "./assets"
 # 日志配置
 [log]
 level = "info"  # 日志级别: debug, info, warn, error
-file = "./logs/browserwing.log"
+file = "./logs/bret.log"
 max_size = 100  # 单个日志文件最大大小(MB),默认100MB
 max_backups = 3  # 保留的旧日志文件最大数量,默认3个
 max_age = 7  # 保留旧日志文件的最大天数,默认7天

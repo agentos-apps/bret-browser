@@ -1,5 +1,5 @@
 /**
- * Agent 服务 - 通过 BrowserWing Backend 进行对话
+ * Agent 服务 - 通过 Bret Backend 进行对话
  */
 
 import type { AgentConfig, ChatCallbacks, ToolCallName } from '../type/ai-chat';

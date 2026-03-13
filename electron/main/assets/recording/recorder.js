@@ -1,8 +1,8 @@
 // 防止重复注入
-if (window.__browserwingRecorder__) {
-	console.log('[BrowserWing] Recorder already initialized');
+if (window.__bretRecorder__) {
+	console.log('[Bret] Recorder already initialized');
 } else {
-	window.__browserwingRecorder__ = true;
+	window.__bretRecorder__ = true;
 	window.__recordedActions__ = [];
 	window.__lastInputTime__ = {};
 	window.__inputTimers__ = {};
@@ -24,13 +24,13 @@ if (window.__browserwingRecorder__) {
 	var createRecorderUI = function() {
 		// 如果已经创建过，直接返回
 		if (window.__recorderUI__) {
-			console.log('[BrowserWing] Recorder UI already exists');
+			console.log('[Bret] Recorder UI already exists');
 			return;
 		}
 		
 		// 创建主容器
 		var panel = document.createElement('div');
-		panel.id = '__browserwing_recorder_panel__';
+		panel.id = '__bret_recorder_panel__';
 		panel.style.cssText = 'position:fixed;top:24px;right:24px;z-index:2147483647;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;width:340px;background:#ffffff;border-radius:12px;box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);border:1px solid #e5e7eb;overflow:hidden;backdrop-filter:blur(10px);';	
 		// 创建头部区域（可拖动）
 		var header = document.createElement('div');
@@ -38,16 +38,16 @@ if (window.__browserwingRecorder__) {
 		headerLeft.style.cssText = 'display:flex;align-items:center;gap:10px;';
 		
 		var statusDot = document.createElement('div');
-		statusDot.id = '__browserwing_status_dot__';
+		statusDot.id = '__bret_status_dot__';
 		statusDot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:#ef4444;animation:pulse 2s cubic-bezier(0.4,0,0.6,1) infinite;box-shadow:0 0 6px rgba(239,68,68,0.3);';		var statusText = document.createElement('div');
-		statusText.id = '__browserwing_status_text__';
+		statusText.id = '__bret_status_text__';
 		statusText.style.cssText = 'color:#1f2937;font-size:14px;font-weight:600;';
 		statusText.textContent = '{{RECORDING_STATUS}}';
 		headerLeft.appendChild(statusDot);
 		headerLeft.appendChild(statusText);
 		
 		var actionCount = document.createElement('div');
-		actionCount.id = '__browserwing_action_count__';
+		actionCount.id = '__bret_action_count__';
 		actionCount.style.cssText = 'color:#6b7280;font-size:12px;font-weight:600;background:#f3f4f6;padding:3px 8px;border-radius:6px;';
 		header.appendChild(headerLeft);
 		header.appendChild(actionCount);
@@ -57,7 +57,7 @@ if (window.__browserwingRecorder__) {
 		buttonArea.style.cssText = 'padding:16px;display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid #f3f4f6;background:#ffffff;';
 		
 		var extractBtn = document.createElement('button');
-		extractBtn.id = '__browserwing_extract_btn__';
+		extractBtn.id = '__bret_extract_btn__';
 		extractBtn.style.cssText = 'flex:1;min-width:90px;padding:7px 12px;background:#ffffff;color:#374151;border:1px solid #e5e7eb;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.2s ease;white-space:nowrap;';
 		extractBtn.textContent = '{{DATA_EXTRACT}}';
 		extractBtn.onmouseover = function() {
@@ -92,7 +92,7 @@ if (window.__browserwingRecorder__) {
 		};
 		
 		var aiExtractBtn = document.createElement('button');
-		aiExtractBtn.id = '__browserwing_ai_extract_btn__';
+		aiExtractBtn.id = '__bret_ai_extract_btn__';
 		aiExtractBtn.style.cssText = 'flex:1;min-width:90px;padding:7px 12px;background:#111827;color:#ffffff;border:1px solid #111827;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.2s ease;white-space:nowrap;';
 		aiExtractBtn.textContent = '{{AI_EXTRACT}}';
 		aiExtractBtn.onmouseover = function() {
@@ -110,7 +110,7 @@ if (window.__browserwingRecorder__) {
 		};
 		
 		var aiFormFillBtn = document.createElement('button');
-		aiFormFillBtn.id = '__browserwing_ai_formfill_btn__';
+		aiFormFillBtn.id = '__bret_ai_formfill_btn__';
 		aiFormFillBtn.style.cssText = 'flex:1;min-width:90px;padding:7px 12px;background:#4b5563;color:#ffffff;border:1px solid #4b5563;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;transition:all 0.2s ease;white-space:nowrap;';
 		aiFormFillBtn.textContent = '{{AI_FORMFILL}}';
 		aiFormFillBtn.onmouseover = function() {
@@ -133,17 +133,17 @@ if (window.__browserwingRecorder__) {
 		// 创建动作列表区域
 
 		var actionList = document.createElement('div');
-		actionList.id = '__browserwing_action_list__';
+		actionList.id = '__bret_action_list__';
 		actionList.style.cssText = 'max-height:280px;overflow-y:auto;padding:12px;background:transparent;';
 		
 	var emptyState = document.createElement('div');
-	emptyState.id = '__browserwing_empty_state__';
+	emptyState.id = '__bret_empty_state__';
 	emptyState.style.cssText = 'padding:32px 24px;text-align:center;color:#94a3b8;font-size:13px;font-weight:500;letter-spacing:-0.01em;';
 	emptyState.textContent = '{{EMPTY_STEPS}}';
 	
 	actionList.appendChild(emptyState);		// 创建当前操作提示区域
 		var currentAction = document.createElement('div');
-		currentAction.id = '__browserwing_current_action__';
+		currentAction.id = '__bret_current_action__';
 		currentAction.style.cssText = 'display:none;padding:14px 20px;background:rgba(248,250,252,0.8);border-top:1px solid rgba(0,0,0,0.05);color:#475569;font-size:12px;font-weight:500;line-height:1.5;letter-spacing:-0.01em;';
 		
 		// 添加拖动功能
@@ -195,12 +195,12 @@ if (window.__browserwingRecorder__) {
 		
 		// 创建结束录制按钮区域
 		var stopRecordingArea = document.createElement('div');
-		stopRecordingArea.id = '__browserwing_stop_recording_area__';
+		stopRecordingArea.id = '__bret_stop_recording_area__';
 		stopRecordingArea.style.cssText = 'padding:16px 20px 20px;background:transparent;border-top:1px solid rgba(0,0,0,0.05);';
 		
 		var stopRecordingBtn = document.createElement('button');
 		
-		stopRecordingBtn.id = '__browserwing_stop_recording_btn__';
+		stopRecordingBtn.id = '__bret_stop_recording_btn__';
 		
 		stopRecordingBtn.style.cssText = 'width:100%;padding:12px 20px;background:#ef4444;color:white;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;transition:all 0.2s ease;box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.2);';
 		
@@ -225,7 +225,7 @@ if (window.__browserwingRecorder__) {
 			timestamp: Date.now(),
 			action: 'stop'
 		};
-		console.log('[BrowserWing] Recording stop request set');
+		console.log('[Bret] Recording stop request set');
 		
 		// 禁用按钮,防止重复点击
 		this.disabled = true;
@@ -236,7 +236,7 @@ if (window.__browserwingRecorder__) {
 		
 		// 创建抓取类型选择菜单
 		var menu = document.createElement('div');
-		menu.id = '__browserwing_extract_menu__';
+		menu.id = '__bret_extract_menu__';
 		menu.style.cssText = 'display:none;position:fixed;background:#ffffff;border:1px solid #e5e7eb;border-radius:10px;box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);z-index:2147483647;padding:4px;min-width:180px;backdrop-filter:blur(10px);';
 		
 		var menuItems = [
@@ -326,14 +326,14 @@ if (window.__browserwingRecorder__) {
 		if (window.__highlightElement__) return;
 		
 		var highlight = document.createElement('div');
-		highlight.id = '__browserwing_highlight__';
+		highlight.id = '__bret_highlight__';
 		highlight.style.cssText = 'position:absolute;pointer-events:none;z-index:2147483646;border:2px solid #3b82f6;border-radius:4px;box-shadow:0 0 0 2px rgba(59,130,246,0.1);transition:all 0.1s ease;display:none;';
 		document.body.appendChild(highlight);
 		window.__highlightElement__ = highlight;
 		
 		// 创建信息标签
 		var infoLabel = document.createElement('div');
-		infoLabel.id = '__browserwing_highlight_label__';
+		infoLabel.id = '__bret_highlight_label__';
 		infoLabel.style.cssText = 'position:absolute;pointer-events:none;z-index:2147483647;background:#111827;color:white;padding:5px 10px;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:600;box-shadow:0 10px 15px -3px rgba(0, 0, 0, 0.3);display:none;max-width:500px;line-height:1.4;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.1);';
 		document.body.appendChild(infoLabel);
 		window.__highlightLabel__ = infoLabel;
@@ -429,7 +429,7 @@ if (window.__browserwingRecorder__) {
 		removeFullPageLoading();
 		
 		var loadingOverlay = document.createElement('div');
-		loadingOverlay.id = '__browserwing_loading_overlay__';
+		loadingOverlay.id = '__bret_loading_overlay__';
 		loadingOverlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,0.85);z-index:2147483647;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);';
 		
 		var loadingBox = document.createElement('div');
@@ -452,9 +452,9 @@ if (window.__browserwingRecorder__) {
 		loadingOverlay.appendChild(loadingBox);
 		
 		// 添加旋转动画
-		if (!document.getElementById('__browserwing_spin_animation__')) {
+		if (!document.getElementById('__bret_spin_animation__')) {
 			var style = document.createElement('style');
-			style.id = '__browserwing_spin_animation__';
+			style.id = '__bret_spin_animation__';
 			style.textContent = '@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }';
 			document.head.appendChild(style);
 		}
@@ -644,7 +644,7 @@ if (window.__browserwingRecorder__) {
 	
 	// 显示当前操作提示
 	var showCurrentAction = function(actionText) {
-		window.__browserwingCurrentAction__ = {
+		window.__bretCurrentAction__ = {
 			text: actionText || '',
 			timestamp: Date.now()
 		};
@@ -664,7 +664,7 @@ if (window.__browserwingRecorder__) {
 	// 删除指定的操作步骤
 	var deleteAction = function(index) {
 		if (!window.__recordedActions__ || index < 0 || index >= window.__recordedActions__.length) {
-			console.error('[BrowserWing] Invalid action index:', index);
+			console.error('[Bret] Invalid action index:', index);
 			return;
 		}
 		
@@ -677,13 +677,13 @@ if (window.__browserwingRecorder__) {
 		
 		// 从数组中删除
 		window.__recordedActions__.splice(index, 1);
-		console.log('[BrowserWing] Deleted action at index:', index);
+		console.log('[Bret] Deleted action at index:', index);
 		
 		// 更新 sessionStorage
 		try {
-			sessionStorage.setItem('__browserwing_actions__', JSON.stringify(window.__recordedActions__));
+			sessionStorage.setItem('__bret_actions__', JSON.stringify(window.__recordedActions__));
 		} catch (e) {
-			console.error('[BrowserWing] sessionStorage save error:', e);
+			console.error('[Bret] sessionStorage save error:', e);
 		}
 		
 		// 重新渲染整个列表
@@ -738,7 +738,7 @@ if (window.__browserwingRecorder__) {
 	// 预览 execute_js 操作的结果
 	var previewExecuteJSResult = function(action) {
 		if (!action || !action.js_code) {
-			console.error('[BrowserWing] Invalid action for preview');
+			console.error('[Bret] Invalid action for preview');
 			return;
 		}
 		
@@ -750,7 +750,7 @@ if (window.__browserwingRecorder__) {
 			// 直接 eval 执行即可，不需要再包装一层 function
 			var result = eval(action.js_code);
 			
-			console.log('[BrowserWing] Execute result:', result);
+			console.log('[Bret] Execute result:', result);
 			
 			// 移除 Loading
 			removeFullPageLoading();
@@ -763,7 +763,7 @@ if (window.__browserwingRecorder__) {
 			
 			// 显示错误
 			alert('{{EXECUTE_ERROR}}\n\n' + error.message);
-			console.error('[BrowserWing] Execute JS error:', error);
+			console.error('[Bret] Execute JS error:', error);
 		}
 	};
 	
@@ -771,7 +771,7 @@ if (window.__browserwingRecorder__) {
 	var showPreviewDialog = function(action, result) {
 		// 创建遮罩层
 		var overlay = document.createElement('div');
-		overlay.id = '__browserwing_preview_dialog__';
+		overlay.id = '__bret_preview_dialog__';
 		overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:2147483647;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);';
 		
 		// 创建对话框
@@ -880,7 +880,7 @@ if (window.__browserwingRecorder__) {
 								copyBtn.style.background = 'rgba(255,255,255,0.15)';
 							}, 2000);
 						}).catch(function(err) {
-							console.error('[BrowserWing] Copy failed:', err);
+							console.error('[Bret] Copy failed:', err);
 							alert('{{COPY_FAILED}}');
 						});
 					} else {
@@ -904,14 +904,14 @@ if (window.__browserwingRecorder__) {
 								copyBtn.style.background = 'rgba(255,255,255,0.15)';
 							}, 2000);
 						} catch (err) {
-							console.error('[BrowserWing] Copy failed:', err);
+							console.error('[Bret] Copy failed:', err);
 							alert('{{COPY_FAILED}}');
 						} finally {
 							document.body.removeChild(textarea);
 						}
 					}
 				} catch (err) {
-					console.error('[BrowserWing] Copy error:', err);
+					console.error('[Bret] Copy error:', err);
 					alert('{{COPY_FAILED}}');
 				}
 			};
@@ -1000,7 +1000,7 @@ if (window.__browserwingRecorder__) {
 				modeText = '{{EXTRACT_ATTRIBUTE_MODE}}';
 			}
 			showCurrentAction(modeText);
-			console.log('[BrowserWing] Extract mode enabled, type:', extractType);
+			console.log('[Bret] Extract mode enabled, type:', extractType);
 		} else {
 			// 关闭抓取模式
 			if (ui && ui.extractBtn) {
@@ -1022,7 +1022,7 @@ if (window.__browserwingRecorder__) {
 			}
 			document.body.style.cursor = 'default';
 			hideHighlight();
-			console.log('[BrowserWing] Extract mode disabled');
+			console.log('[Bret] Extract mode disabled');
 		}
 	};
 	
@@ -1053,7 +1053,7 @@ if (window.__browserwingRecorder__) {
 			}
 			document.body.style.cursor = 'crosshair';
 			showCurrentAction('{{AI_FORMFILL_MODE_ENABLED}}');
-			console.log('[BrowserWing] AI Form Fill mode enabled');
+			console.log('[Bret] AI Form Fill mode enabled');
 		} else {
 			// 关闭 AI 填充表单模式
 			if (ui && ui.aiFormFillBtn) {
@@ -1070,7 +1070,7 @@ if (window.__browserwingRecorder__) {
 			document.body.style.cursor = 'default';
 			window.__selectedElement__ = null;
 			hideHighlight();
-			console.log('[BrowserWing] AI Form Fill mode disabled');
+			console.log('[Bret] AI Form Fill mode disabled');
 		}
 	};
 	
@@ -1101,7 +1101,7 @@ if (window.__browserwingRecorder__) {
 			}
 			document.body.style.cursor = 'crosshair';
 			showCurrentAction('{{AI_EXTRACT_MODE_ENABLED}}');
-			console.log('[BrowserWing] AI Extract mode enabled');
+			console.log('[Bret] AI Extract mode enabled');
 		} else {
 			// 关闭 AI 提取模式
 			if (ui && ui.aiExtractBtn) {
@@ -1118,14 +1118,14 @@ if (window.__browserwingRecorder__) {
 			document.body.style.cursor = 'default';
 			window.__selectedElement__ = null;
 			hideHighlight();
-			console.log('[BrowserWing] AI Extract mode disabled');
+			console.log('[Bret] AI Extract mode disabled');
 		}
 	};
 	
 	// 处理 AI 填充表单元素点击
 	var handleAIFormFillClick = async function(element) {
 		if (!element || !element.outerHTML) {
-			console.error('[BrowserWing] Invalid element for AI form fill');
+			console.error('[Bret] Invalid element for AI form fill');
 			return;
 		}
 		
@@ -1141,7 +1141,7 @@ if (window.__browserwingRecorder__) {
 			
 			// 用户取消输入，直接返回
 			if (userPrompt === null) {
-				console.log('[BrowserWing] User cancelled AI form fill');
+				console.log('[Bret] User cancelled AI form fill');
 				return;
 			}
 		}
@@ -1169,7 +1169,7 @@ if (window.__browserwingRecorder__) {
 				if (loadingText) loadingText.textContent = '{{AI_GENERATING_FILL}}';
 			}
 			
-			console.log('[BrowserWing] Submitting AI form fill request via polling...');
+			console.log('[Bret] Submitting AI form fill request via polling...');
 			
 			// 设置请求到全局变量，让后端轮询处理
 			window.__aiExtractionRequest__ = {
@@ -1211,7 +1211,7 @@ if (window.__browserwingRecorder__) {
 				throw new Error('{{NO_CODE_RECEIVED}}');
 			}
 			
-			console.log('[BrowserWing] AI form fill successful, code length:', result.javascript.length);
+			console.log('[Bret] AI form fill successful, code length:', result.javascript.length);
 			
 			// 创建一个 execute_js 操作记录
 			var selectors = getSelector(formElement);
@@ -1232,7 +1232,7 @@ if (window.__browserwingRecorder__) {
 			removeFullPageLoading();
 			
 			showCurrentAction('{{AI_FORMFILL_SUCCESS}}' + (result.used_model || 'unknown'));
-			console.log('[BrowserWing] AI form fill code added:', variableName);
+			console.log('[Bret] AI form fill code added:', variableName);
 			
 			// 自动退出 AI 填充表单模式
 			setTimeout(function() {
@@ -1249,7 +1249,7 @@ if (window.__browserwingRecorder__) {
 			delete window.__aiExtractionRequest__;
 			delete window.__aiFormFillResponse__;
 			
-			console.error('[BrowserWing] AI form fill error:', error);
+			console.error('[Bret] AI form fill error:', error);
 			showCurrentAction('{{AI_FORMFILL_ERROR}}' + error.message);
 		}
 	};
@@ -1257,7 +1257,7 @@ if (window.__browserwingRecorder__) {
 	// 处理 AI 提取元素点击
 	var handleAIExtractClick = async function(element) {
 		if (!element || !element.outerHTML) {
-			console.error('[BrowserWing] Invalid element for AI extraction');
+			console.error('[Bret] Invalid element for AI extraction');
 			return;
 		}
 		
@@ -1273,7 +1273,7 @@ if (window.__browserwingRecorder__) {
 			
 			// 用户取消输入，直接返回
 			if (userPrompt === null) {
-				console.log('[BrowserWing] User cancelled AI extraction');
+				console.log('[Bret] User cancelled AI extraction');
 				return;
 			}
 		}
@@ -1291,7 +1291,7 @@ if (window.__browserwingRecorder__) {
 			if (loadingText) loadingText.textContent = '{{AI_GENERATING}}';
 		}
 		
-		console.log('[BrowserWing] Submitting AI extraction request via polling...');			// 设置请求到全局变量，让后端轮询处理（避免 CSP 问题）
+		console.log('[Bret] Submitting AI extraction request via polling...');			// 设置请求到全局变量，让后端轮询处理（避免 CSP 问题）
 			window.__aiExtractionRequest__ = {
 				html: cleanedHtml,
 				description: '{{EXTRACT_PROMPT}}',
@@ -1335,7 +1335,7 @@ if (window.__browserwingRecorder__) {
 				throw new Error('No JavaScript code returned');
 			}
 			
-			console.log('[BrowserWing] AI extraction successful, code length:', result.javascript.length);
+			console.log('[Bret] AI extraction successful, code length:', result.javascript.length);
 			
 			// 创建一个 execute_js 操作记录
 			var selectors = getSelector(element);
@@ -1356,7 +1356,7 @@ if (window.__browserwingRecorder__) {
 			removeFullPageLoading();
 			
 			showCurrentAction('{{AI_EXTRACT_SUCCESS}}' + (result.used_model || 'unknown'));
-			console.log('[BrowserWing] AI extraction code added:', variableName);
+			console.log('[Bret] AI extraction code added:', variableName);
 			
 			// 自动退出 AI 提取模式
 			setTimeout(function() {
@@ -1373,14 +1373,14 @@ if (window.__browserwingRecorder__) {
 			delete window.__aiExtractionRequest__;
 			delete window.__aiExtractionResponse__;
 			
-			console.error('[BrowserWing] AI extraction error:', error);
+			console.error('[Bret] AI extraction error:', error);
 			showCurrentAction('{{AI_EXTRACT_ERROR}}' + error.message);
 		}
 	};
 	
 	// 清理和采样 HTML - 移除无关属性并智能提取列表项样本
 	var cleanAndSampleHTML = function(element) {
-		console.log('[BrowserWing] Starting HTML cleanup and sampling...');
+		console.log('[Bret] Starting HTML cleanup and sampling...');
 		
 		// 克隆元素以避免修改原始 DOM
 		var clone = element.cloneNode(true);
@@ -1456,7 +1456,7 @@ if (window.__browserwingRecorder__) {
 			.replace(/>\s+</g, '><') // 移除标签间空白
 			.trim();
 		
-		console.log('[BrowserWing] Original length: ' + element.outerHTML.length + ', Cleaned length: ' + cleanedHtml.length);
+		console.log('[Bret] Original length: ' + element.outerHTML.length + ', Cleaned length: ' + cleanedHtml.length);
 		
 		// 如果还是太长，截断
 		if (cleanedHtml.length > 30000) {
@@ -1581,7 +1581,7 @@ if (window.__browserwingRecorder__) {
 		var actionText = 'Extracted ' + extractType + ' from <' + action.tagName + '> as ' + variableName;
 		showCurrentAction(actionText);
 		
-		console.log('[BrowserWing] Recorded extraction:', extractType, variableName);
+		console.log('[Bret] Recorded extraction:', extractType, variableName);
 	};
 	
 	// 生成更精确和可靠的选择器（支持 CSS 和 XPath）
@@ -1703,10 +1703,10 @@ if (window.__browserwingRecorder__) {
 						var result = document.evaluate(textXPath, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
 						if (result.snapshotLength > 1) {
 							hasDuplicates = true;
-							console.log('[BrowserWing] Found ' + result.snapshotLength + ' elements with text "' + textContent.substring(0, 20) + '", using full XPath');
+							console.log('[Bret] Found ' + result.snapshotLength + ' elements with text "' + textContent.substring(0, 20) + '", using full XPath');
 						}
 					} catch (e) {
-						console.warn('[BrowserWing] Failed to check duplicates:', e);
+						console.warn('[Bret] Failed to check duplicates:', e);
 					}
 
 					var hasNumbers = /[0-9]/.test(textContent);
@@ -1783,7 +1783,7 @@ if (window.__browserwingRecorder__) {
 			
 			return { css: css, xpath: xpath };
 		} catch (e) {
-			console.error('[BrowserWing] getSelector error:', e);
+			console.error('[Bret] getSelector error:', e);
 			return { css: 'body', xpath: '//body' };
 		}
 	};
@@ -2161,7 +2161,7 @@ if (window.__browserwingRecorder__) {
 			};
 			
 		} catch (e) {
-			console.error('[BrowserWing] Failed to enrich action with semantics:', e);
+			console.error('[Bret] Failed to enrich action with semantics:', e);
 		}
 		
 		return action;
@@ -2170,7 +2170,7 @@ if (window.__browserwingRecorder__) {
 	// 记录操作的辅助函数（带去重）
 	var syncActionsFromSessionStorage = function() {
 		try {
-			var saved = sessionStorage.getItem('__browserwing_actions__');
+			var saved = sessionStorage.getItem('__bret_actions__');
 			if (!saved) return;
 			var parsed = JSON.parse(saved);
 			if (!Array.isArray(parsed)) return;
@@ -2252,13 +2252,13 @@ if (window.__browserwingRecorder__) {
 			var lastAction = window.__recordedActions__[window.__recordedActions__.length - 1];
 
 			if (isRapidDuplicateAction(action, lastAction)) {
-				console.log('[BrowserWing] ⊘ Skipped rapid duplicate action:', action.type);
+				console.log('[Bret] ⊘ Skipped rapid duplicate action:', action.type);
 				return;
 			}
 			
 			// 如果是 scroll 类型，始终更新最后一个 scroll 操作（而不是添加新的）
 			if (action.type === 'scroll' && lastAction.type === 'scroll') {
-				console.log('[BrowserWing] ↻ Updated last scroll position: X=' + action.scroll_x + ', Y=' + action.scroll_y);
+				console.log('[Bret] ↻ Updated last scroll position: X=' + action.scroll_x + ', Y=' + action.scroll_y);
 				lastAction.scroll_x = action.scroll_x;
 				lastAction.scroll_y = action.scroll_y;
 				lastAction.timestamp = action.timestamp;
@@ -2266,9 +2266,9 @@ if (window.__browserwingRecorder__) {
 				
 				// 更新 sessionStorage
 				try {
-					sessionStorage.setItem('__browserwing_actions__', JSON.stringify(window.__recordedActions__));
+					sessionStorage.setItem('__bret_actions__', JSON.stringify(window.__recordedActions__));
 				} catch (e) {
-					console.error('[BrowserWing] sessionStorage save error:', e);
+					console.error('[Bret] sessionStorage save error:', e);
 				}
 				
 				// 更新 UI 显示
@@ -2284,21 +2284,21 @@ if (window.__browserwingRecorder__) {
 				var isSameValue = action.value === lastAction.value;
 				
 				if (isSameSelector && isSameValue && timeDiff < 3000) {
-					console.log('[BrowserWing] ⊘ Skipped duplicate input action');
+					console.log('[Bret] ⊘ Skipped duplicate input action');
 					return; // 跳过重复操作
 				}
 				
 				// 如果选择器相同但值不同，更新最后一个操作的值（而不是添加新操作）
 				if (isSameSelector && !isSameValue && timeDiff < 3000) {
-					console.log('[BrowserWing] ↻ Updated last input action value');
+					console.log('[Bret] ↻ Updated last input action value');
 					lastAction.value = action.value;
 					lastAction.timestamp = action.timestamp;
 					
 					// 更新 sessionStorage
 					try {
-						sessionStorage.setItem('__browserwing_actions__', JSON.stringify(window.__recordedActions__));
+						sessionStorage.setItem('__bret_actions__', JSON.stringify(window.__recordedActions__));
 					} catch (e) {
-						console.error('[BrowserWing] sessionStorage save error:', e);
+						console.error('[Bret] sessionStorage save error:', e);
 					}
 					return; // 不添加新操作
 				}
@@ -2320,7 +2320,7 @@ if (window.__browserwingRecorder__) {
 				duration: sleepDuration,
 				description: '{{AUTO_WAIT}}' + (sleepDuration / 1000).toFixed(1) + ' {{SECONDS_UNIT}}'
 			};				window.__recordedActions__.push(sleepAction);
-				console.log('[BrowserWing] ⏱ Auto-inserted sleep action: ' + sleepDuration + 'ms');
+				console.log('[Bret] ⏱ Auto-inserted sleep action: ' + sleepDuration + 'ms');
 				
 				// 更新 UI（添加 sleep action）
 				updateActionCount();
@@ -2335,7 +2335,7 @@ if (window.__browserwingRecorder__) {
 		
 		// 添加新操作
 		window.__recordedActions__.push(action);
-		console.log('[BrowserWing] Recorded action #' + window.__recordedActions__.length + ':', action.type, 'on', action.tagName);
+		console.log('[Bret] Recorded action #' + window.__recordedActions__.length + ':', action.type, 'on', action.tagName);
 		
 		// 更新 UI
 		updateActionCount();
@@ -2343,20 +2343,20 @@ if (window.__browserwingRecorder__) {
 		
 		// 立即将操作保存到 sessionStorage，防止页面刷新丢失
 		try {
-			sessionStorage.setItem('__browserwing_actions__', JSON.stringify(window.__recordedActions__));
+			sessionStorage.setItem('__bret_actions__', JSON.stringify(window.__recordedActions__));
 		} catch (e) {
-			console.error('[BrowserWing] sessionStorage save error:', e);
+			console.error('[Bret] sessionStorage save error:', e);
 		}
 	};
 	
 	// 页面加载时恢复之前的录制（如果有）
 	try {
-		var savedActions = sessionStorage.getItem('__browserwing_actions__');
+		var savedActions = sessionStorage.getItem('__bret_actions__');
 		if (savedActions) {
 			var parsed = JSON.parse(savedActions);
 			if (Array.isArray(parsed) && parsed.length > 0) {
 				window.__recordedActions__ = parsed;
-				console.log('[BrowserWing] Restored ' + parsed.length + ' previous actions');
+				console.log('[Bret] Restored ' + parsed.length + ' previous actions');
 				
 				// 初始化 UI 后重建动作列表
 				setTimeout(function() {
@@ -2370,18 +2370,18 @@ if (window.__browserwingRecorder__) {
 			}
 		}
 	} catch (e) {
-		console.error('[BrowserWing] sessionStorage restore error:', e);
+		console.error('[Bret] sessionStorage restore error:', e);
 	}
 	
 	// 监听页面卸载事件，最后保存一次
 	window.addEventListener('beforeunload', function() {
 		try {
 			if (window.__recordedActions__ && window.__recordedActions__.length > 0) {
-				sessionStorage.setItem('__browserwing_actions__', JSON.stringify(window.__recordedActions__));
-				console.log('[BrowserWing] Saved ' + window.__recordedActions__.length + ' actions before unload');
+				sessionStorage.setItem('__bret_actions__', JSON.stringify(window.__recordedActions__));
+				console.log('[Bret] Saved ' + window.__recordedActions__.length + ' actions before unload');
 			}
 		} catch (e) {
-			console.error('[BrowserWing] beforeunload save error:', e);
+			console.error('[Bret] beforeunload save error:', e);
 		}
 	});
 	
@@ -2389,49 +2389,49 @@ if (window.__browserwingRecorder__) {
 	var hasRecordedActions = false;
 	var wasRecording = false;
 	try {
-		var savedActions = sessionStorage.getItem('__browserwing_actions__');
+		var savedActions = sessionStorage.getItem('__bret_actions__');
 		if (savedActions) {
 			var parsed = JSON.parse(savedActions);
 			hasRecordedActions = Array.isArray(parsed) && parsed.length > 0;
 		}
 		
 		// 检查是否有持久化的录制状态标志（跨页面）
-		var recordingState = sessionStorage.getItem('__browserwing_recording_state__');
+		var recordingState = sessionStorage.getItem('__bret_recording_state__');
 		if (recordingState === 'active') {
 			wasRecording = true;
-			console.log('[BrowserWing] Detected active recording state from previous page');
+			console.log('[Bret] Detected active recording state from previous page');
 		}
 	} catch (e) {
 		// 忽略错误
 	}
 	
 	// 检查是否是从页面内启动的录制或从上一个页面继承的录制状态
-	var isRecordingMode = window.__browserwingRecordingMode__ === true || wasRecording;
+	var isRecordingMode = window.__bretRecordingMode__ === true || wasRecording;
 	
 	// 如果进入录制模式,保存状态到sessionStorage以便跨页面保持
 	if (isRecordingMode) {
 		try {
-			sessionStorage.setItem('__browserwing_recording_state__', 'active');
-			console.log('[BrowserWing] Recording state persisted to sessionStorage');
+			sessionStorage.setItem('__bret_recording_state__', 'active');
+			console.log('[Bret] Recording state persisted to sessionStorage');
 		} catch (e) {
-			console.error('[BrowserWing] Failed to persist recording state:', e);
+			console.error('[Bret] Failed to persist recording state:', e);
 		}
 	}
 	
 	if (isRecordingMode || hasRecordedActions) {
 		// 录制模式：显示录制控制面板
 		window.__isRecordingActive__ = true;
-		window.__browserwingRecordingMode__ = true; // 确保在当前页面也设置此标志
+		window.__bretRecordingMode__ = true; // 确保在当前页面也设置此标志
 		createRecorderUI();
-		if (window.__browserwingUseOverlayRecorderUI__ && window.__recorderUI__ && window.__recorderUI__.panel) {
+		if (window.__bretUseOverlayRecorderUI__ && window.__recorderUI__ && window.__recorderUI__.panel) {
 			window.__recorderUI__.panel.style.display = 'none';
 		}
 		createHighlightElement();
-		console.log('[BrowserWing] Recording UI restored after page navigation');
+		console.log('[Bret] Recording UI restored after page navigation');
 	} else {
 		// 非录制模式：只显示浮动录制按钮
 		// 注意: 浮动按钮由float_button.js单独注入,这里不需要创建
-		console.log('[BrowserWing] Not in recording mode, floating button should be present.');
+		console.log('[Bret] Not in recording mode, floating button should be present.');
 	}
 	
 	// 鼠标悬停事件 - 高亮元素（仅在录制模式下）
@@ -2443,14 +2443,14 @@ if (window.__browserwingRecorder__) {
 			if (!target || !target.tagName) return;
 			
 		// 忽略录制器 UI 自身
-		if (target.id && target.id.indexOf('__browserwing_') === 0) return;
-		if (target.closest && target.closest('#__browserwing_recorder_panel__')) return;
-		if (target.closest && target.closest('#__browserwing_extract_menu__')) return;
-		if (target.closest && target.closest('#__browserwing_preview_dialog__')) return;
+		if (target.id && target.id.indexOf('__bret_') === 0) return;
+		if (target.closest && target.closest('#__bret_recorder_panel__')) return;
+		if (target.closest && target.closest('#__bret_extract_menu__')) return;
+		if (target.closest && target.closest('#__bret_preview_dialog__')) return;
 		
 		highlightElement(target);
 		} catch (err) {
-			console.error('[BrowserWing] mouseover event error:', err);
+			console.error('[Bret] mouseover event error:', err);
 		}
 	});
 	
@@ -2469,10 +2469,10 @@ if (window.__browserwingRecorder__) {
 			if (!target || !target.tagName) return;
 			
 		// 忽略录制器 UI 自身的点击
-		if (target.id && target.id.indexOf('__browserwing_') === 0) return;
-		if (target.closest && target.closest('#__browserwing_recorder_panel__')) return;
-		if (target.closest && target.closest('#__browserwing_extract_menu__')) return;
-		if (target.closest && target.closest('#__browserwing_preview_dialog__')) return;
+		if (target.id && target.id.indexOf('__bret_') === 0) return;
+		if (target.closest && target.closest('#__bret_recorder_panel__')) return;
+		if (target.closest && target.closest('#__bret_extract_menu__')) return;
+		if (target.closest && target.closest('#__bret_preview_dialog__')) return;
 			
 			// 如果在 AI 填充表单模式下，阻止默认行为并调用 AI 生成
 			if (window.__aiFormFillMode__) {
@@ -2523,7 +2523,7 @@ if (window.__browserwingRecorder__) {
 					if (associated && associated.tagName.toLowerCase() === 'input' && associated.type === 'file') {
 						fileInput = associated;
 						isFileInput = true;
-						console.log('[BrowserWing] Found file input via label.htmlFor');
+						console.log('[Bret] Found file input via label.htmlFor');
 					}
 				}
 				
@@ -2533,7 +2533,7 @@ if (window.__browserwingRecorder__) {
 					if (inputInLabel) {
 						fileInput = inputInLabel;
 						isFileInput = true;
-						console.log('[BrowserWing] Found file input inside label');
+						console.log('[Bret] Found file input inside label');
 					}
 				}
 				
@@ -2545,7 +2545,7 @@ if (window.__browserwingRecorder__) {
 						if (directChildren[i].tagName.toLowerCase() === 'input' && directChildren[i].type === 'file') {
 							fileInput = directChildren[i];
 							isFileInput = true;
-							console.log('[BrowserWing] Found file input as direct child');
+							console.log('[Bret] Found file input as direct child');
 							break;
 						}
 					}
@@ -2569,7 +2569,7 @@ if (window.__browserwingRecorder__) {
 							if (inputs.length > 0) {
 								fileInput = inputs[0];
 								isFileInput = true;
-								console.log('[BrowserWing] Found file input in upload container (depth=' + depth + ')');
+								console.log('[Bret] Found file input in upload container (depth=' + depth + ')');
 								break;
 							}
 						}
@@ -2579,18 +2579,18 @@ if (window.__browserwingRecorder__) {
 				}
 			} else {
 				fileInput = target;
-				console.log('[BrowserWing] Clicked directly on file input');
+				console.log('[Bret] Clicked directly on file input');
 			}
 			
 			// 如果是文件上传，设置监听器等待文件选择
 			if (isFileInput && fileInput) {
 				// 检查是否已经添加过监听器(防止重复)
-				if (fileInput.__browserwing_listener_added__) {
-					console.log('[BrowserWing] File input listener already added, skipping');
+				if (fileInput.__bret_listener_added__) {
+					console.log('[Bret] File input listener already added, skipping');
 					return; // 不记录 click 事件
 				}
 				
-				console.log('[BrowserWing] File input detected:', {
+				console.log('[Bret] File input detected:', {
 					tagName: fileInput.tagName,
 					type: fileInput.type,
 					name: fileInput.name,
@@ -2599,16 +2599,16 @@ if (window.__browserwingRecorder__) {
 				});
 				
 				// 标记已添加监听器
-				fileInput.__browserwing_listener_added__ = true;
+				fileInput.__bret_listener_added__ = true;
 				
 				var selectors = getSelector(fileInput);
 				
 				// 监听 change 事件记录上传的文件
 				var changeHandler = function(changeEvent) {
-					console.log('[BrowserWing] File input change event fired');
+					console.log('[Bret] File input change event fired');
 					
 					// 标记此事件已被处理，防止全局 change 事件重复处理
-					changeEvent.__browserwing_handled__ = true;
+					changeEvent.__bret_handled__ = true;
 					
 					var files = changeEvent.target.files;
 					if (files && files.length > 0) {
@@ -2617,7 +2617,7 @@ if (window.__browserwingRecorder__) {
 							fileNames.push(files[i].name);
 						}
 						
-						console.log('[BrowserWing] Recording file upload action, files:', fileNames);
+						console.log('[Bret] Recording file upload action, files:', fileNames);
 						
 						var action = {
 							type: 'upload_file',
@@ -2634,17 +2634,17 @@ if (window.__browserwingRecorder__) {
 						recordAction(action, fileInput, 'change');
 						showCurrentAction('{{UPLOAD_FILE}}' + fileNames.join(', '));
 					} else {
-						console.log('[BrowserWing] No files selected');
+						console.log('[Bret] No files selected');
 					}
 					
 					// 清除标记，允许下次使用
-					delete fileInput.__browserwing_listener_added__;
+					delete fileInput.__bret_listener_added__;
 				};
 				
 				// 添加 change 事件监听器
 				fileInput.addEventListener('change', changeHandler, { once: true });
 				
-				console.log('[BrowserWing] File input change listener added, waiting for file selection...');
+				console.log('[Bret] File input change listener added, waiting for file selection...');
 				return; // 不记录 click 事件，等待 change 事件
 			}
 			
@@ -2669,7 +2669,7 @@ if (window.__browserwingRecorder__) {
 			}
 			showCurrentAction(actionText);
 		} catch (err) {
-			console.error('[BrowserWing] click event error:', err);
+			console.error('[Bret] click event error:', err);
 		}
 	}, true);
 	
@@ -2690,7 +2690,7 @@ if (window.__browserwingRecorder__) {
 			
 			// 排除文件输入框（文件选择由 change 事件处理）
 			if (tagName === 'INPUT' && target.type === 'file') {
-				console.log('[BrowserWing] Ignoring input event on file input');
+				console.log('[Bret] Ignoring input event on file input');
 				return;
 			}
 			
@@ -2704,7 +2704,7 @@ if (window.__browserwingRecorder__) {
 				if (lastAction.type === 'keyboard' && lastAction.key === 'ctrl+v') {
 					var lastSelector = lastAction.selector || lastAction.xpath;
 					if (lastSelector && (lastSelector === selectors.css || lastSelector === selectors.xpath)) {
-						console.log('[BrowserWing] Skipping input event after ctrl+v on same element');
+						console.log('[Bret] Skipping input event after ctrl+v on same element');
 						return;
 					}
 				}
@@ -2735,7 +2735,7 @@ if (window.__browserwingRecorder__) {
 				}, target, 'input');
 			}, 500);
 		} catch (err) {
-			console.error('[BrowserWing] input event error:', err);
+			console.error('[Bret] input event error:', err);
 		}
 	}, true);
 	
@@ -2764,7 +2764,7 @@ if (window.__browserwingRecorder__) {
 				if (lastAction.type === 'keyboard' && lastAction.key === 'ctrl+v') {
 					var lastSelector = lastAction.selector || lastAction.xpath;
 					if (lastSelector && (lastSelector === selectors.css || lastSelector === selectors.xpath)) {
-						console.log('[BrowserWing] Skipping blur input event after ctrl+v on same element');
+						console.log('[Bret] Skipping blur input event after ctrl+v on same element');
 						// 清除定时器
 						if (window.__inputTimers__[selectorKey]) {
 							clearTimeout(window.__inputTimers__[selectorKey]);
@@ -2801,7 +2801,7 @@ if (window.__browserwingRecorder__) {
 				}, target, 'blur');
 			}
 		} catch (err) {
-			console.error('[BrowserWing] blur event error:', err);
+			console.error('[Bret] blur event error:', err);
 		}
 	}, true);
 	
@@ -2843,7 +2843,7 @@ if (window.__browserwingRecorder__) {
 				}, editableParent, 'input');
 			}, 500);
 		} catch (err) {
-			console.error('[BrowserWing] DOMCharacterDataModified event error:', err);
+			console.error('[Bret] DOMCharacterDataModified event error:', err);
 		}
 	}, true);
 	
@@ -2861,12 +2861,12 @@ if (window.__browserwingRecorder__) {
 			// 文件上传 - 这里作为备份处理(主要由 click 事件中的监听器处理)
 			if (tagName === 'INPUT' && target.type === 'file') {
 				// 检查事件是否已被 click 监听器处理过
-				if (e.__browserwing_handled__) {
-					console.log('[BrowserWing] File upload already handled by click listener, skipping');
+				if (e.__bret_handled__) {
+					console.log('[Bret] File upload already handled by click listener, skipping');
 					return;
 				}
 				
-				console.log('[BrowserWing] Global change event detected file input (backup handler)');
+				console.log('[Bret] Global change event detected file input (backup handler)');
 				var files = target.files;
 				if (files && files.length > 0) {
 					var fileNames = [];
@@ -2874,7 +2874,7 @@ if (window.__browserwingRecorder__) {
 						fileNames.push(files[i].name);
 					}
 					
-					console.log('[BrowserWing] Recording file upload from global change, files:', fileNames);
+					console.log('[Bret] Recording file upload from global change, files:', fileNames);
 					
 					var selectors = getSelector(target);
 					var action = {
@@ -2924,7 +2924,7 @@ if (window.__browserwingRecorder__) {
 				}, target, 'change');
 			}
 		} catch (err) {
-			console.error('[BrowserWing] change event error:', err);
+			console.error('[Bret] change event error:', err);
 		}
 	}, true);
 
@@ -2936,10 +2936,10 @@ if (window.__browserwingRecorder__) {
 		if (!target || !target.tagName) return;
 		
 		// 忽略录制器 UI 自身
-		if (target.id && target.id.indexOf('__browserwing_') === 0) return;
-		if (target.closest && target.closest('#__browserwing_recorder_panel__')) return;
-		if (target.closest && target.closest('#__browserwing_extract_menu__')) return;
-		if (target.closest && target.closest('#__browserwing_preview_dialog__')) return;
+		if (target.id && target.id.indexOf('__bret_') === 0) return;
+		if (target.closest && target.closest('#__bret_recorder_panel__')) return;
+		if (target.closest && target.closest('#__bret_extract_menu__')) return;
+		if (target.closest && target.closest('#__bret_preview_dialog__')) return;
 		
 		e.preventDefault();
 		e.stopPropagation();
@@ -2987,9 +2987,9 @@ if (window.__browserwingRecorder__) {
 				if (!target) return;
 				
 			// 忽略录制器 UI 自身的键盘事件
-			if (target.id && target.id.indexOf('__browserwing_') === 0) return;
-			if (target.closest && target.closest('#__browserwing_recorder_panel__')) return;
-			if (target.closest && target.closest('#__browserwing_preview_dialog__')) return;
+			if (target.id && target.id.indexOf('__bret_') === 0) return;
+			if (target.closest && target.closest('#__bret_recorder_panel__')) return;
+			if (target.closest && target.closest('#__bret_preview_dialog__')) return;
 
 				var targetTagName = target.tagName ? target.tagName.toLowerCase() : '';
 				var isEditableTarget = targetTagName === 'input' || targetTagName === 'textarea' || target.contentEditable === 'true' || target.isContentEditable;
@@ -3115,10 +3115,10 @@ if (window.__browserwingRecorder__) {
 			if (keyAction) {
 				recordAction(keyAction, target, 'keydown');
 				showCurrentAction(keyAction.description);
-				console.log('[BrowserWing] Recorded keyboard action:', keyAction.key);
+				console.log('[Bret] Recorded keyboard action:', keyAction.key);
 			}
 		} catch (err) {
-			console.error('[BrowserWing] keydown event error:', err);
+			console.error('[Bret] keydown event error:', err);
 		}
 	}, true);
 	
@@ -3128,7 +3128,7 @@ if (window.__browserwingRecorder__) {
 			var menu = window.__recorderUI__.menu;
 			if (menu && menu.style.display !== 'none') {
 				// 如果点击的不是菜单项，关闭菜单
-				if (!e.target.closest('#__browserwing_extract_menu__')) {
+				if (!e.target.closest('#__bret_extract_menu__')) {
 					menu.style.display = 'none';
 				}
 			}
@@ -3169,7 +3169,7 @@ if (window.__browserwingRecorder__) {
 					lastScrollY = currentScrollY;
 				}
 			} catch (err) {
-				console.error('[BrowserWing] scroll event error:', err);
+				console.error('[Bret] scroll event error:', err);
 			}
 		}, 500); // 500ms 防抖延迟
 	}, true);
@@ -3185,7 +3185,7 @@ if (window.__browserwingRecorder__) {
 		}
 	};
 
-	window.__browserwingRecorderBridge__ = {
+	window.__bretRecorderBridge__ = {
 		getOverlayState: function() {
 			return {
 				isRecordingActive: !!window.__isRecordingActive__,
@@ -3193,7 +3193,7 @@ if (window.__browserwingRecorder__) {
 				extractType: window.__extractType__ || 'text',
 				aiExtractMode: !!window.__aiExtractMode__,
 				aiFormFillMode: !!window.__aiFormFillMode__,
-				currentAction: window.__browserwingCurrentAction__ || null,
+				currentAction: window.__bretCurrentAction__ || null,
 				actionsCount: window.__recordedActions__ ? window.__recordedActions__.length : 0
 			};
 		},
@@ -3232,9 +3232,9 @@ if (window.__browserwingRecorder__) {
 			}
 			window.__recordedActions__.splice(index, 1);
 			try {
-				sessionStorage.setItem('__browserwing_actions__', JSON.stringify(window.__recordedActions__));
+				sessionStorage.setItem('__bret_actions__', JSON.stringify(window.__recordedActions__));
 			} catch (e) {
-				console.error('[BrowserWing] sessionStorage save error:', e);
+				console.error('[Bret] sessionStorage save error:', e);
 			}
 			refreshActionList();
 			updateActionCount();
@@ -3267,11 +3267,11 @@ if (window.__browserwingRecorder__) {
 		}
 	};
 
-	if (window.__browserwingUseOverlayRecorderUI__ && window.__browserwingRecorderBridge__) {
-		window.__browserwingRecorderBridge__.hideInternalRecorderUI();
+	if (window.__bretUseOverlayRecorderUI__ && window.__bretRecorderBridge__) {
+		window.__bretRecorderBridge__.hideInternalRecorderUI();
 	}
 
-	console.log('[BrowserWing] Recorder initialized successfully');
-	console.log('[BrowserWing] Monitoring: click, input, select, checkbox, radio, contenteditable, scroll');
-	console.log('[BrowserWing] Extract mode available');
+	console.log('[Bret] Recorder initialized successfully');
+	console.log('[Bret] Monitoring: click, input, select, checkbox, radio, contenteditable, scroll');
+	console.log('[Bret] Extract mode available');
 }

@@ -32,7 +32,7 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 	r.Use(cors.New(cors.Config{
 		AllowAllOrigins:  true,
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Trace-ID"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Trace-ID", "X-Bret-Key"},
 		ExposeHeaders:    []string{"Content-Length", "X-Trace-ID"},
 		AllowCredentials: false, // AllowAllOrigins 为 true 时必须设置为 false
 	}))
@@ -61,28 +61,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 			api.POST("/tools/register", toolRegistryHandler.RegisterTools)
 		}
 
-		// 浏览器相关
-		browserAPI := api.Group("/browser")
-		{
-			browserAPI.POST("/start", handler.StartBrowser)
-			browserAPI.POST("/stop", handler.StopBrowser)
-			browserAPI.GET("/status", handler.BrowserStatus)
-			browserAPI.POST("/open", handler.OpenBrowserPage)
-			browserAPI.POST("/cookies/save", handler.SaveBrowserCookies)
-			browserAPI.POST("/cookies/import", handler.ImportBrowserCookies)
-
-			// 浏览器实例管理
-			browserAPI.POST("/instances", handler.CreateBrowserInstance)
-			browserAPI.GET("/instances", handler.ListBrowserInstances)
-			browserAPI.GET("/instances/current", handler.GetCurrentBrowserInstance)
-			browserAPI.GET("/instances/:id", handler.GetBrowserInstance)
-			browserAPI.PUT("/instances/:id", handler.UpdateBrowserInstance)
-			browserAPI.DELETE("/instances/:id", handler.DeleteBrowserInstance)
-			browserAPI.POST("/instances/:id/start", handler.StartBrowserInstance)
-			browserAPI.POST("/instances/:id/stop", handler.StopBrowserInstance)
-			browserAPI.POST("/instances/:id/switch", handler.SwitchBrowserInstance)
-		}
-
 		// Cookie 管理
 		api.GET("/cookies/:id", handler.GetCookies)
 
@@ -94,8 +72,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 			scripts.POST("", handler.SaveScript)
 			scripts.PUT("/:id", handler.UpdateScript)
 			scripts.DELETE("/:id", handler.DeleteScript)
-			scripts.GET("/play/result", handler.GetPlayResult) // 获取回放抓取的数据
-
 			// MCP 命令相关
 			scripts.POST("/:id/mcp/generate", handler.GenerateMCPConfig) // AI 生成 MCP 配置
 			scripts.POST("/:id/mcp", handler.ToggleScriptMCPCommand)     // 设置/取消 MCP 命令
@@ -108,13 +84,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 			// Claude Skills 导出
 			scripts.POST("/export/skill", handler.ExportScriptsSkill) // 导出 SKILL.md
 			scripts.GET("/summary", handler.GetScriptsSummary)        // 获取脚本摘要（用于 Claude Skills）
-		}
-
-		// PlayScript接口使用JWT或ApiKey认证（支持内部和外部调用）
-		scriptsPlay := r.Group("/api/v1/scripts")
-		scriptsPlay.Use(JWTOrApiKeyAuthenticationMiddleware(handler.config, handler.db))
-		{
-			scriptsPlay.POST("/:id/play", handler.PlayScript)
 		}
 
 		// 脚本执行记录相关
@@ -222,7 +191,7 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 		if strings.HasPrefix(c.Request.URL.Path, "/api/v1/mcp/message") {
 			// 验证ApiKey
 			if handler.config.Auth.Enabled {
-				apiKey := c.GetHeader("X-BrowserWing-Key")
+				apiKey := c.GetHeader("X-Bret-Key")
 				if apiKey == "" {
 					c.JSON(http.StatusUnauthorized, gin.H{"error": "error.unauthorized"})
 					return
@@ -327,7 +296,7 @@ func ApiKeyAuthenticationMiddleware(config *config.Config, db *storage.BoltDB) g
 			return
 		}
 
-		apiKey := c.GetHeader("X-BrowserWing-Key")
+		apiKey := c.GetHeader("X-Bret-Key")
 		if apiKey == "" {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "error.unauthorized"})
 			c.Abort()
@@ -358,7 +327,7 @@ func JWTOrApiKeyAuthenticationMiddleware(config *config.Config, db *storage.Bolt
 		}
 
 		// 先尝试API Key认证
-		apiKey := c.GetHeader("X-BrowserWing-Key")
+		apiKey := c.GetHeader("X-Bret-Key")
 		if apiKey != "" {
 			key, err := db.GetApiKeyByKey(apiKey)
 			if err == nil {
