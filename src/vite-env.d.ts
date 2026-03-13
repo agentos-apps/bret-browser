@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 
 import type { ToolCallInput } from './type/ai-chat';
+import type { Tab } from './components/Browser/types';
+import type { ScriptRunOverlaySnapshot } from './components/Browser/ScriptRunOverlayPanel';
 
 type OverlayRect = {
   x: number;
@@ -69,11 +71,32 @@ type RecordingStopResult = {
 declare global {
 interface Window {
   // expose in the `electron/preload/index.ts`
-  ipcRenderer: {
-    on: (channel: string, listener: (event: any, ...args: any[]) => void) => () => void
-    off: (channel: string, ...args: any[]) => void
-    send: (channel: string, ...args: any[]) => void
-    invoke: (channel: string, ...args: any[]) => Promise<any>
+  shellEventAPI: {
+    onSidebarToggle: (listener: () => void) => () => void
+    onSidebarSet: (listener: (payload: { open?: boolean }) => void) => () => void
+    requestSidebarState: () => void
+    onWindowMetrics: (listener: (payload: { width?: number; height?: number }) => void) => () => void
+    requestWindowMetrics: () => void
+    onOmniboxShow: (listener: (payload: OmniboxOverlayPayload) => void) => () => void
+    onOmniboxUpdate: (listener: (payload: OmniboxOverlayPayload) => void) => () => void
+    onOmniboxHide: (listener: () => void) => () => void
+    onUserMenuShow: (listener: (payload: UserMenuPayload) => void) => () => void
+    onUserMenuHide: (listener: () => void) => () => void
+    onScriptRunState: (listener: (payload: ScriptRunOverlaySnapshot | null) => void) => () => void
+    onRecordingState: (listener: (payload: OverlayRecordingStateSnapshot | null) => void) => () => void
+    onTabCreated: (listener: (payload: Tab) => void) => () => void
+    onTabUpdated: (listener: (payload: { id: number; change: Partial<Tab> }) => void) => () => void
+    onTabActive: (listener: (payload: { id: number }) => void) => () => void
+    onTabDestroyed: (listener: (payload: { id: number }) => void) => () => void
+    onTabSync: (listener: (payload: { tabs: Tab[]; activeTabId: number | null }) => void) => () => void
+    requestTabsSync: () => void
+    onNewTabDidFinishLoad: (listener: (payload: { id?: number }) => void) => () => void
+    onHistoryUpdate: (listener: (payload: unknown) => void) => () => void
+    requestHistorySync: () => void
+    onSettingsUpdate: (listener: (payload: { searchEngine?: string }) => void) => () => void
+    requestSettingsSync: () => void
+    onOmniboxRequestClose: (listener: () => void) => () => void
+    onOmniboxSelect: (listener: (payload: { url?: string }) => void) => () => void
   }
   browserAPI: {
     updateLayout: (metrics: { sidebarWidth?: number, sidebarOpen?: boolean, headerHeight?: number }) => void

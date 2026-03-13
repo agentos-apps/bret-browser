@@ -8,12 +8,11 @@ export const TopViewApp: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = window.ipcRenderer?.on('sidebar:set', (_event, data: { open: boolean }) => {
+    const unsubscribe = window.shellEventAPI?.onSidebarSet((data) => {
       setIsSidebarOpen(data.open);
     });
 
-    // 请求初始状态
-    window.ipcRenderer?.send('shell:sidebar:state:request');
+    window.shellEventAPI?.requestSidebarState();
 
     return () => {
       unsubscribe?.();
@@ -22,11 +21,7 @@ export const TopViewApp: React.FC = () => {
 
   const handleToggleSidebar = useCallback(() => {
     console.log('handleToggleSidebar');
-    if (window.browserAPI?.toggleSidebar) {
-      window.browserAPI.toggleSidebar();
-    } else {
-      window.ipcRenderer.send('shell:sidebar:toggle');
-    }
+    window.browserAPI?.toggleSidebar();
   }, []);
 
   const updateLayout = useCallback(() => {

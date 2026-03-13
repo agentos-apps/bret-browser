@@ -6,35 +6,28 @@ export const useTabs = () => {
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
 
   useEffect(() => {
-    const removeCreated = window.ipcRenderer.on('tab:created', (_event, newTab: Tab) => {
+    const removeCreated = window.shellEventAPI.onTabCreated((newTab: Tab) => {
       setTabs((prev) => [...prev, newTab]);
     });
 
-    const removeUpdated = window.ipcRenderer.on(
-      'tab:updated',
-      (_event, { id, change }: { id: number; change: Partial<Tab> }) => {
-        setTabs((prev) => prev.map((tab) => (tab.id === id ? { ...tab, ...change } : tab)));
-      },
-    );
+    const removeUpdated = window.shellEventAPI.onTabUpdated(({ id, change }) => {
+      setTabs((prev) => prev.map((tab) => (tab.id === id ? { ...tab, ...change } : tab)));
+    });
 
-    const removeActive = window.ipcRenderer.on('tab:active', (_event, { id }: { id: number }) => {
+    const removeActive = window.shellEventAPI.onTabActive(({ id }) => {
       setActiveTabId(id);
     });
 
-    const removeDestroyed = window.ipcRenderer.on('tab:destroyed', (_event, { id }: { id: number }) => {
+    const removeDestroyed = window.shellEventAPI.onTabDestroyed(({ id }) => {
       setTabs((prev) => prev.filter((t) => t.id !== id));
     });
 
-    const removeSync = window.ipcRenderer.on(
-      'tab:sync',
-      (_event, payload: { tabs: Tab[]; activeTabId: number | null }) => {
-        setTabs(payload.tabs || []);
-        setActiveTabId(payload.activeTabId ?? null);
-      },
-    );
+    const removeSync = window.shellEventAPI.onTabSync((payload) => {
+      setTabs(payload.tabs || []);
+      setActiveTabId(payload.activeTabId ?? null);
+    });
 
-    // Initial sync request
-    window.ipcRenderer.send('shell:tabs:sync:request');
+    window.shellEventAPI.requestTabsSync();
 
     return () => {
       removeCreated();

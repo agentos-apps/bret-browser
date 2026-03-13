@@ -28,23 +28,20 @@ export const SideViewApp: React.FC = () => {
   }, [scheduleLayoutUpdate, sidebarWidth, isSidebarOpen]);
 
   useEffect(() => {
-    const removeToggle = window.ipcRenderer.on('sidebar:toggle', () => {
+    const removeToggle = window.shellEventAPI.onSidebarToggle(() => {
       setIsSidebarOpen((prev) => !prev);
     });
-    const removeSet = window.ipcRenderer.on('sidebar:set', (_event, payload: { open: boolean }) => {
+    const removeSet = window.shellEventAPI.onSidebarSet((payload) => {
       if (typeof payload?.open === 'boolean') {
         setIsSidebarOpen(payload.open);
       }
     });
-    const removeWindowMetrics = window.ipcRenderer.on(
-      'shell:window:metrics',
-      (_event, metrics: { width: number; height: number }) => {
-        setWindowWidth(metrics.width);
-      },
-    );
+    const removeWindowMetrics = window.shellEventAPI.onWindowMetrics((metrics) => {
+      setWindowWidth(typeof metrics.width === 'number' ? metrics.width : null);
+    });
 
-    window.ipcRenderer.send('shell:window:metrics:request');
-    window.ipcRenderer.send('shell:sidebar:state:request');
+    window.shellEventAPI.requestWindowMetrics();
+    window.shellEventAPI.requestSidebarState();
 
     return () => {
       removeToggle();

@@ -53,17 +53,17 @@ export const OverlayViewApp: React.FC = () => {
   const closeSidebarForScriptRun = useCallback(async () => {
     await new Promise<void>((resolve) => {
       let settled = false;
-      const cleanup = window.ipcRenderer.on('sidebar:set', (_event, payload: { open?: boolean }) => {
+      const cleanup = window.shellEventAPI.onSidebarSet((payload) => {
         if (settled) return;
         settled = true;
         cleanup();
         if (payload?.open) {
-          window.ipcRenderer.send('shell:sidebar:toggle');
+          window.browserAPI?.toggleSidebar();
         }
         resolve();
       });
 
-      window.ipcRenderer.send('shell:sidebar:state:request');
+      window.shellEventAPI.requestSidebarState();
       window.setTimeout(() => {
         if (settled) return;
         settled = true;
@@ -99,34 +99,31 @@ export const OverlayViewApp: React.FC = () => {
   }, [clearPendingScriptRun, clearScriptRunHideTimer]);
 
   useEffect(() => {
-    const removeOmniboxShow = window.ipcRenderer.on('overlay:omnibox:show', (_event, payload: OmniboxOverlayPayload) => {
+    const removeOmniboxShow = window.shellEventAPI.onOmniboxShow((payload: OmniboxOverlayPayload) => {
       if (scriptGroupActiveRef.current) return;
       setOmnibox(payload);
       setUserMenu(null);
     });
-    const removeOmniboxUpdate = window.ipcRenderer.on(
-      'overlay:omnibox:update',
-      (_event, payload: OmniboxOverlayPayload) => {
-        if (scriptGroupActiveRef.current) return;
-        setOmnibox(payload);
-        setUserMenu(null);
-      },
-    );
-    const removeOmniboxHide = window.ipcRenderer.on('overlay:omnibox:hide', () => {
+    const removeOmniboxUpdate = window.shellEventAPI.onOmniboxUpdate((payload: OmniboxOverlayPayload) => {
+      if (scriptGroupActiveRef.current) return;
+      setOmnibox(payload);
+      setUserMenu(null);
+    });
+    const removeOmniboxHide = window.shellEventAPI.onOmniboxHide(() => {
       setOmnibox(null);
       setHoverIndex(null);
     });
-    const removeUserMenuShow = window.ipcRenderer.on('overlay:usermenu:show', (_event, payload: UserMenuPayload) => {
+    const removeUserMenuShow = window.shellEventAPI.onUserMenuShow((payload: UserMenuPayload) => {
       if (scriptGroupActiveRef.current) return;
       // 用户菜单显示时仅清理 overlay 内部的 omnibox 状态，避免 request-close 回流把菜单边界清空。
       setOmnibox(null);
       setHoverIndex(null);
       setUserMenu(payload);
     });
-    const removeUserMenuHide = window.ipcRenderer.on('overlay:usermenu:hide', () => {
+    const removeUserMenuHide = window.shellEventAPI.onUserMenuHide(() => {
       setUserMenu(null);
     });
-    const removeScriptRunState = window.ipcRenderer.on('overlay:script-run:state', (_event, payload: ScriptRunOverlaySnapshot | null) => {
+    const removeScriptRunState = window.shellEventAPI.onScriptRunState((payload: ScriptRunOverlaySnapshot | null) => {
       if (!payload || payload.visible === false) {
         clearPendingScriptRun();
         clearScriptRunHideTimer();
@@ -175,16 +172,13 @@ export const OverlayViewApp: React.FC = () => {
       clearPendingScriptRun();
       applyScriptRunOverlay(payload);
     });
-    const removeWindowMetrics = window.ipcRenderer.on(
-      'shell:window:metrics',
-      (_event, metrics: { width?: number; height?: number }) => {
-        if (typeof metrics?.width === 'number' && typeof metrics?.height === 'number') {
-          setWindowMetrics({ width: metrics.width, height: metrics.height });
-        }
-      },
-    );
+    const removeWindowMetrics = window.shellEventAPI.onWindowMetrics((metrics) => {
+      if (typeof metrics?.width === 'number' && typeof metrics?.height === 'number') {
+        setWindowMetrics({ width: metrics.width, height: metrics.height });
+      }
+    });
 
-    window.ipcRenderer.send('shell:window:metrics:request');
+    window.shellEventAPI.requestWindowMetrics();
 
     return () => {
       removeOmniboxShow();

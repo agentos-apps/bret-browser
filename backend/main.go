@@ -7,10 +7,12 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"litevar/bret-browser/backend/agent"
 	"litevar/bret-browser/backend/api"
+	"litevar/bret-browser/backend/auth"
 	btools "litevar/bret-browser/backend/bridge"
 	"litevar/bret-browser/backend/config"
 	"litevar/bret-browser/backend/llm"
@@ -71,6 +73,8 @@ func main() {
 		cfg.Server.Host = envHost
 	}
 
+	enforceLocalServerBinding(cfg)
+
 	// 确保数据库目录存在
 	dbDir := filepath.Dir(cfg.Database.Path)
 	err = os.MkdirAll(dbDir, 0o755)
@@ -119,11 +123,7 @@ func main() {
 	}
 
 	if cfg.Server.MCPPort != "" {
-		host := ""
-		if cfg.Server.MCPHost != "" {
-			host = cfg.Server.MCPHost
-		}
-		err = mcpServer.StartStreamableHTTPServer(host + ":" + cfg.Server.MCPPort)
+		err = mcpServer.StartStreamableHTTPServer(net.JoinHostPort(cfg.Server.MCPHost, cfg.Server.MCPPort))
 		if err != nil {
 			log.Printf("Warning: Failed to start streamable HTTP server: %v", err)
 		} else {
@@ -155,9 +155,6 @@ func main() {
 	router := api.SetupRouter(handler, agentHandler, toolRegistryHandler, cfg.Debug)
 
 	addr := fmt.Sprintf("%s:%s", cfg.Server.Host, cfg.Server.Port)
-	if !isLoopbackHost(cfg.Server.Host) {
-		log.Printf("⚠️ 安全警告：当前监听地址为 %s（非回环地址），这与单机模式假设不一致", cfg.Server.Host)
-	}
 	log.Printf("🚀 server started at http://%s", addr)
 
 	if err := router.Run(addr); err != nil {
@@ -174,6 +171,28 @@ func isLoopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func enforceLocalServerBinding(cfg *config.Config) {
+	if cfg == nil || cfg.Server == nil {
+		return
+	}
+	if cfg.Debug {
+		if cfg.Server.MCPPort != "" && strings.TrimSpace(cfg.Server.MCPHost) == "" {
+			cfg.Server.MCPHost = "127.0.0.1"
+		}
+		return
+	}
+
+	if !isLoopbackHost(cfg.Server.Host) {
+		log.Printf("非开发环境强制使用 loopback 监听，已将 server.host 从 %q 收敛到 127.0.0.1", cfg.Server.Host)
+		cfg.Server.Host = "127.0.0.1"
+	}
+
+	if cfg.Server.MCPPort != "" && !isLoopbackHost(cfg.Server.MCPHost) {
+		log.Printf("非开发环境强制使用 loopback 监听，已将 server.mcp_host 从 %q 收敛到 127.0.0.1", cfg.Server.MCPHost)
+		cfg.Server.MCPHost = "127.0.0.1"
+	}
 }
 
 // initDefaultUser 初始化默认用户
@@ -197,14 +216,19 @@ func initDefaultUser(db *storage.BoltDB, cfg *config.Config) error {
 		return nil
 	}
 
+	passwordHash, err := auth.HashPassword(cfg.Auth.DefaultPassword)
+	if err != nil {
+		return err
+	}
+
 	// 创建默认用户
-	log.Printf("Creating default user: username=%s, password=%s", cfg.Auth.DefaultUsername, cfg.Auth.DefaultPassword)
+	log.Printf("Creating default user: username=%s", cfg.Auth.DefaultUsername)
 	defaultUser := &models.User{
-		ID:        uuid.New().String(),
-		Username:  cfg.Auth.DefaultUsername,
-		Password:  cfg.Auth.DefaultPassword,
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		ID:           uuid.New().String(),
+		Username:     cfg.Auth.DefaultUsername,
+		PasswordHash: passwordHash,
+		CreatedAt:    time.Now(),
+		UpdatedAt:    time.Now(),
 	}
 
 	err = db.CreateUser(defaultUser)

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -28,13 +29,25 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 	// 请求日志中间件
 	r.Use(LoggerMiddleware())
 
-	// CORS配置 - 允许所有来源（因为录制时可能访问任何网站）
+	// CORS 配置只允许本地开发源、Electron file 页面的 null origin，以及无 Origin 的本地调用。
 	r.Use(cors.New(cors.Config{
-		AllowAllOrigins:  true,
-		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Trace-ID", "X-Bret-Key"},
-		ExposeHeaders:    []string{"Content-Length", "X-Trace-ID"},
-		AllowCredentials: false, // AllowAllOrigins 为 true 时必须设置为 false
+		AllowMethods:  []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowHeaders:  []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Trace-ID", "X-Bret-Key"},
+		ExposeHeaders: []string{"Content-Length", "X-Trace-ID"},
+		AllowOriginFunc: func(origin string) bool {
+			if origin == "" || origin == "null" {
+				return true
+			}
+			parsed, err := url.Parse(origin)
+			if err != nil {
+				return false
+			}
+			if parsed.Scheme != "http" && parsed.Scheme != "https" {
+				return false
+			}
+			host := parsed.Hostname()
+			return host == "localhost" || host == "127.0.0.1" || host == "::1"
+		},
 	}))
 
 	// 健康检查

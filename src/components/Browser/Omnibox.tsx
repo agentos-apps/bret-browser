@@ -193,14 +193,11 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   }, [activeTab?.id, activeTab?.url, clearFocusRetry, requestNewTabFocus]);
 
   useEffect(() => {
-    const removeNewTabLoad = window.ipcRenderer.on(
-      'tab:new-tab:did-finish-load',
-      (_event, payload: { id?: number }) => {
-        if (!activeTab || !isNewTabUrl(activeTab.url)) return;
-        if (typeof payload?.id === 'number' && payload.id !== activeTab.id) return;
-        requestNewTabFocus();
-      },
-    );
+    const removeNewTabLoad = window.shellEventAPI.onNewTabDidFinishLoad((payload) => {
+      if (!activeTab || !isNewTabUrl(activeTab.url)) return;
+      if (typeof payload?.id === 'number' && payload.id !== activeTab.id) return;
+      requestNewTabFocus();
+    });
     return () => {
       removeNewTabLoad();
     };
@@ -216,25 +213,19 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   }, [clearFocusRetry]);
 
   useEffect(() => {
-    const removeHistoryUpdate = window.ipcRenderer.on(
-      'browser:history:update',
-      (_event, records: unknown) => {
-        setHistoryEntries(normalizeHistoryEntries(records));
-      },
-    );
+    const removeHistoryUpdate = window.shellEventAPI.onHistoryUpdate((records: unknown) => {
+      setHistoryEntries(normalizeHistoryEntries(records));
+    });
 
-    const removeSettingsUpdate = window.ipcRenderer.on(
-      'browser:settings:update',
-      (_event, settings: { searchEngine?: string }) => {
-        const engine = settings?.searchEngine;
-        if (engine === 'google' || engine === 'bing' || engine === 'baidu') {
-          setSearchEngine(engine);
-        }
-      },
-    );
+    const removeSettingsUpdate = window.shellEventAPI.onSettingsUpdate((settings) => {
+      const engine = settings?.searchEngine;
+      if (engine === 'google' || engine === 'bing' || engine === 'baidu') {
+        setSearchEngine(engine);
+      }
+    });
 
-    window.ipcRenderer.send('shell:history:sync:request');
-    window.ipcRenderer.send('shell:settings:sync:request');
+    window.shellEventAPI.requestHistorySync();
+    window.shellEventAPI.requestSettingsSync();
 
     return () => {
       removeHistoryUpdate();
@@ -528,10 +519,10 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
   };
 
   useEffect(() => {
-    const removeClose = window.ipcRenderer.on('omnibox:request-close', () => {
+    const removeClose = window.shellEventAPI.onOmniboxRequestClose(() => {
       closePanel(true);
     });
-    const removeSelect = window.ipcRenderer.on('omnibox:select', (_event, payload: { url?: string }) => {
+    const removeSelect = window.shellEventAPI.onOmniboxSelect((payload) => {
       if (payload?.url) {
         setUrlInput(payload.url);
         commitNavigation(payload.url);

@@ -6,11 +6,12 @@ import (
 
 // User 用户模型
 type User struct {
-	ID        string    `json:"id"`
-	Username  string    `json:"username"`
-	Password  string    `json:"password,omitempty"` // 密码字段，返回给前端时应清空
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID           string    `json:"id"`
+	Username     string    `json:"username"`
+	Password     string    `json:"password,omitempty"`      // 兼容旧库中的明文字段，迁移完成后应保持为空
+	PasswordHash string    `json:"password_hash,omitempty"` // 当前使用的密码哈希
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // ApiKey API密钥模型

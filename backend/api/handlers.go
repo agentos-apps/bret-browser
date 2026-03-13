@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"litevar/bret-browser/backend/auth"
 	"litevar/bret-browser/backend/config"
 	"litevar/bret-browser/backend/llm"
 	"litevar/bret-browser/backend/models"
@@ -1306,10 +1307,25 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 
-	// 验证密码
-	if user.Password != req.Password {
+	// 验证密码。若命中旧库明文数据，则在登录成功后原地迁移为哈希。
+	matched, needsUpgrade, err := auth.VerifyPassword(user, req.Password)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.invalidCredentials"})
+		return
+	}
+	if !matched {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "error.invalidCredentials"})
 		return
+	}
+	if needsUpgrade {
+		if err := auth.UpgradeLegacyPassword(user, req.Password); err == nil {
+			user.UpdatedAt = time.Now()
+			if saveErr := h.db.UpdateUser(user); saveErr != nil {
+				logger.Warn(c.Request.Context(), "legacy password upgraded but failed to persist", "user_id", user.ID, "error", saveErr)
+			}
+		} else {
+			logger.Warn(c.Request.Context(), "failed to upgrade legacy password", "user_id", user.ID, "error", err)
+		}
 	}
 
 	// 生成JWT Token
@@ -1319,12 +1335,9 @@ func (h *Handler) Login(c *gin.Context) {
 		return
 	}
 
-	// 清空密码字段，不返回给前端
-	user.Password = ""
-
 	c.JSON(http.StatusOK, models.LoginResponse{
 		Token: token,
-		User:  user,
+		User:  auth.SanitizeUser(user),
 	})
 }
 
@@ -1343,13 +1356,19 @@ func (h *Handler) Register(c *gin.Context) {
 		return
 	}
 
+	passwordHash, err := auth.HashPassword(req.Password)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "error.invalidPassword"})
+		return
+	}
+
 	// 创建用户
 	user := &models.User{
-		ID:        uuid.New().String(),
-		Username:  req.Username,
-		Password:  req.Password,
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		ID:           uuid.New().String(),
+		Username:     req.Username,
+		PasswordHash: passwordHash,
+		CreatedAt:    time.Now(),
+		UpdatedAt:    time.Now(),
 	}
 
 	if err := h.db.CreateUser(user); err != nil {
@@ -1364,12 +1383,9 @@ func (h *Handler) Register(c *gin.Context) {
 		return
 	}
 
-	// 清空密码字段，不返回给前端
-	user.Password = ""
-
 	c.JSON(http.StatusOK, models.LoginResponse{
 		Token: token,
-		User:  user,
+		User:  auth.SanitizeUser(user),
 	})
 }
 

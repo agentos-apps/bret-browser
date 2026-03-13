@@ -63,29 +63,28 @@ function isSettingsPage(url: URL) {
   return getFileNameFromUrl(url) === 'bret-settings.html'
 }
 
-const ipcBridge = {
-  on(...args: Parameters<typeof ipcRenderer.on>) {
-    const [channel, listener] = args
-    const subscription = (_event: any, ...args: any[]) => listener(_event, ...args)
-    ipcRenderer.on(channel, subscription)
-    
-    // Return a cleanup function
-    return () => {
-      ipcRenderer.removeListener(channel, subscription)
-    }
-  },
-  off(...args: Parameters<typeof ipcRenderer.off>) {
-    const [channel, ...omit] = args
-    return ipcRenderer.off(channel, ...omit)
-  },
-  send(...args: Parameters<typeof ipcRenderer.send>) {
-    const [channel, ...omit] = args
-    return ipcRenderer.send(channel, ...omit)
-  },
-  invoke(...args: Parameters<typeof ipcRenderer.invoke>) {
-    const [channel, ...omit] = args
-    return ipcRenderer.invoke(channel, ...omit)
-  },
+type Cleanup = () => void
+type SidebarStatePayload = { open?: boolean }
+type WindowMetricsPayload = { width?: number; height?: number }
+type TabSyncPayload = { tabs?: unknown[]; activeTabId?: number | null }
+type TabUpdatedPayload = { id: number; change: Record<string, unknown> }
+type TabIdPayload = { id: number }
+type OmniboxSelectPayload = { url?: string }
+
+function onIpcEvent<T>(channel: string, listener: (payload: T) => void): Cleanup {
+  const subscription = (_event: Electron.IpcRendererEvent, payload: T) => listener(payload)
+  ipcRenderer.on(channel, subscription)
+  return () => {
+    ipcRenderer.removeListener(channel, subscription)
+  }
+}
+
+function onIpcSignal(channel: string, listener: () => void): Cleanup {
+  const subscription = () => listener()
+  ipcRenderer.on(channel, subscription)
+  return () => {
+    ipcRenderer.removeListener(channel, subscription)
+  }
 }
 
 const browserBridge = {
@@ -113,6 +112,34 @@ const browserBridge = {
   reload: (id: number) => ipcRenderer.send('shell:reload', { id }),
   goBack: (id: number) => ipcRenderer.send('shell:goBack', { id }),
   goForward: (id: number) => ipcRenderer.send('shell:goForward', { id }),
+}
+
+const shellEventBridge = {
+  onSidebarToggle: (listener: () => void) => onIpcSignal('sidebar:toggle', listener),
+  onSidebarSet: (listener: (payload: SidebarStatePayload) => void) => onIpcEvent('sidebar:set', listener),
+  requestSidebarState: () => ipcRenderer.send('shell:sidebar:state:request'),
+  onWindowMetrics: (listener: (payload: WindowMetricsPayload) => void) => onIpcEvent('shell:window:metrics', listener),
+  requestWindowMetrics: () => ipcRenderer.send('shell:window:metrics:request'),
+  onOmniboxShow: (listener: (payload: unknown) => void) => onIpcEvent('overlay:omnibox:show', listener),
+  onOmniboxUpdate: (listener: (payload: unknown) => void) => onIpcEvent('overlay:omnibox:update', listener),
+  onOmniboxHide: (listener: () => void) => onIpcSignal('overlay:omnibox:hide', listener),
+  onUserMenuShow: (listener: (payload: unknown) => void) => onIpcEvent('overlay:usermenu:show', listener),
+  onUserMenuHide: (listener: () => void) => onIpcSignal('overlay:usermenu:hide', listener),
+  onScriptRunState: (listener: (payload: unknown) => void) => onIpcEvent('overlay:script-run:state', listener),
+  onRecordingState: (listener: (payload: unknown) => void) => onIpcEvent('overlay:recording:state', listener),
+  onTabCreated: (listener: (payload: unknown) => void) => onIpcEvent('tab:created', listener),
+  onTabUpdated: (listener: (payload: TabUpdatedPayload) => void) => onIpcEvent('tab:updated', listener),
+  onTabActive: (listener: (payload: TabIdPayload) => void) => onIpcEvent('tab:active', listener),
+  onTabDestroyed: (listener: (payload: TabIdPayload) => void) => onIpcEvent('tab:destroyed', listener),
+  onTabSync: (listener: (payload: TabSyncPayload) => void) => onIpcEvent('tab:sync', listener),
+  requestTabsSync: () => ipcRenderer.send('shell:tabs:sync:request'),
+  onNewTabDidFinishLoad: (listener: (payload: TabIdPayload) => void) => onIpcEvent('tab:new-tab:did-finish-load', listener),
+  onHistoryUpdate: (listener: (payload: unknown) => void) => onIpcEvent('browser:history:update', listener),
+  requestHistorySync: () => ipcRenderer.send('shell:history:sync:request'),
+  onSettingsUpdate: (listener: (payload: { searchEngine?: string }) => void) => onIpcEvent('browser:settings:update', listener),
+  requestSettingsSync: () => ipcRenderer.send('shell:settings:sync:request'),
+  onOmniboxRequestClose: (listener: () => void) => onIpcSignal('omnibox:request-close', listener),
+  onOmniboxSelect: (listener: (payload: OmniboxSelectPayload) => void) => onIpcEvent('omnibox:select', listener),
 }
 
 const recordingBridge = {
@@ -176,7 +203,7 @@ const backendBridge = {
 const currentUrl = parseCurrentUrl()
 
 if (currentUrl && isShellViewPage(currentUrl)) {
-  contextBridge.exposeInMainWorld('ipcRenderer', ipcBridge)
+  contextBridge.exposeInMainWorld('shellEventAPI', shellEventBridge)
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('recordingAPI', recordingBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)

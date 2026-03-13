@@ -10,10 +10,10 @@ export const UserMenuButton: React.FC<UserMenuButtonProps> = ({ user }) => {
   const [isMenuVisible, setIsMenuVisible] = useState(false);
 
   useEffect(() => {
-    const removeShow = window.ipcRenderer.on('overlay:usermenu:show', () => {
+    const removeShow = window.shellEventAPI.onUserMenuShow(() => {
       setIsMenuVisible(true);
     });
-    const removeHide = window.ipcRenderer.on('overlay:usermenu:hide', () => {
+    const removeHide = window.shellEventAPI.onUserMenuHide(() => {
       setIsMenuVisible(false);
     });
 

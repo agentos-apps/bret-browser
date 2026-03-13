@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -40,7 +41,27 @@ func (h *ToolRegistryHandler) RegisterTools(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "callback_url missing"})
 		return
 	}
+	if !isAllowedLocalCallbackURL(req.CallbackURL) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "callback_url must use local loopback http/https"})
+		return
+	}
 
 	h.registry.Register(req.CallbackURL, req.Token)
 	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+func isAllowedLocalCallbackURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return false
+	}
+	if parsed.Hostname() == "" || parsed.Port() == "" {
+		return false
+	}
+
+	host := parsed.Hostname()
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }

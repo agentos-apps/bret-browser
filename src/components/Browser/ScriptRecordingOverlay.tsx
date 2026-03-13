@@ -225,7 +225,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   const getActiveTabUrl = useCallback(async (): Promise<string | null> => {
     return await new Promise<string | null>((resolve) => {
       let settled = false;
-      const cleanup = window.ipcRenderer.on('tab:sync', (_event, payload: TabSyncPayload) => {
+      const cleanup = window.shellEventAPI.onTabSync((payload: TabSyncPayload) => {
         if (settled) return;
         settled = true;
         cleanup();
@@ -235,7 +235,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
         resolve(active && typeof active.url === 'string' ? active.url : null);
       });
 
-      window.ipcRenderer.send('shell:tabs:sync:request');
+      window.shellEventAPI.requestTabsSync();
       window.setTimeout(() => {
         if (settled) return;
         settled = true;
@@ -248,7 +248,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   const getToolsTabId = useCallback(async (): Promise<number | null> => {
     return await new Promise<number | null>((resolve) => {
       let settled = false;
-      const cleanup = window.ipcRenderer.on('tab:sync', (_event, payload: TabSyncPayload) => {
+      const cleanup = window.shellEventAPI.onTabSync((payload: TabSyncPayload) => {
         if (settled) return;
         settled = true;
         cleanup();
@@ -259,7 +259,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
         resolve(typeof toolsTab?.id === 'number' ? toolsTab.id : null);
       });
 
-      window.ipcRenderer.send('shell:tabs:sync:request');
+      window.shellEventAPI.requestTabsSync();
       window.setTimeout(() => {
         if (settled) return;
         settled = true;
@@ -272,17 +272,17 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   const closeSidebarIfOpen = useCallback(async () => {
     await new Promise<void>((resolve) => {
       let settled = false;
-      const cleanup = window.ipcRenderer.on('sidebar:set', (_event, payload: { open?: boolean }) => {
+      const cleanup = window.shellEventAPI.onSidebarSet((payload: { open?: boolean }) => {
         if (settled) return;
         settled = true;
         cleanup();
         if (payload?.open) {
-          window.ipcRenderer.send('shell:sidebar:toggle');
+          window.browserAPI?.toggleSidebar();
         }
         resolve();
       });
 
-      window.ipcRenderer.send('shell:sidebar:state:request');
+      window.shellEventAPI.requestSidebarState();
       window.setTimeout(() => {
         if (settled) return;
         settled = true;
@@ -681,7 +681,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
   ]);
 
   useEffect(() => {
-    const removeRecordingState = window.ipcRenderer.on('overlay:recording:state', (_event, snapshot: RecordingRuntimeSnapshot) => {
+    const removeRecordingState = window.shellEventAPI.onRecordingState((snapshot: RecordingRuntimeSnapshot | null) => {
       applyRuntimeSnapshot(snapshot);
     });
     void requestRecordingSnapshot();
