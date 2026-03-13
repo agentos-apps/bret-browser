@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,7 +124,21 @@ func main() {
 	}
 
 	if cfg.Server.MCPPort != "" {
-		err = mcpServer.StartStreamableHTTPServer(net.JoinHostPort(cfg.Server.MCPHost, cfg.Server.MCPPort))
+		err = mcpServer.StartStreamableHTTPServer(
+			net.JoinHostPort(cfg.Server.MCPHost, cfg.Server.MCPPort),
+			func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					_, statusCode, errorKey := api.ValidateAPIKeyForRequest(cfg, db, r)
+					if errorKey != "" {
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(statusCode)
+						_, _ = w.Write([]byte(fmt.Sprintf(`{"error":"%s"}`, errorKey)))
+						return
+					}
+					next.ServeHTTP(w, r)
+				})
+			},
+		)
 		if err != nil {
 			log.Printf("Warning: Failed to start streamable HTTP server: %v", err)
 		} else {

@@ -73,17 +73,31 @@ func NewMCPServer(storage *storage.BoltDB, registry *btools.CallbackRegistry) *M
 	return s
 }
 
-func (s *MCPServer) StartStreamableHTTPServer(port string) error {
+func (s *MCPServer) StartStreamableHTTPServer(addr string, authMiddleware func(http.Handler) http.Handler) error {
 	go func() {
+		mux := http.NewServeMux()
+		httpServer := &http.Server{
+			Addr:    addr,
+			Handler: mux,
+		}
+
 		newServer := server.NewStreamableHTTPServer(
 			s.mcpServer,
 			server.WithEndpointPath("/mcp"),
 			server.WithStateful(true),
+			server.WithStreamableHTTPServer(httpServer),
 		)
-		if err := newServer.Start(port); err != nil {
+
+		var handler http.Handler = newServer
+		if authMiddleware != nil {
+			handler = authMiddleware(handler)
+		}
+		mux.Handle("/mcp", handler)
+
+		if err := newServer.Start(addr); err != nil {
 			logger.Error(s.ctx, "Failed to start streamable HTTP server: %v", err)
 		}
-		logger.Info(s.ctx, "Streamable HTTP server started on %s", port)
+		logger.Info(s.ctx, "Streamable HTTP server started on %s", addr)
 	}()
 	return nil
 }

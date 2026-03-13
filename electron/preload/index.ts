@@ -1,7 +1,6 @@
 import { ipcRenderer, contextBridge } from 'electron'
+import { isSettingsPage, isShellViewPage, isToolsPage, resolveDevServerOrigin } from './pageGuards'
 
-const SHELL_VIEW_NAMES = new Set(['host', 'top', 'side', 'overlay'])
-const SHELL_ENTRY_PATHS = new Set(['/', '/index.html'])
 const DEV_SERVER_ORIGIN = resolveDevServerOrigin(process.env.VITE_DEV_SERVER_URL)
 
 function parseCurrentUrl() {
@@ -10,57 +9,6 @@ function parseCurrentUrl() {
   } catch {
     return null
   }
-}
-
-function getFileNameFromUrl(url: URL) {
-  const decodedPath = decodeURIComponent(url.pathname || '')
-  const segments = decodedPath.split('/')
-  return (segments[segments.length - 1] || '').toLowerCase()
-}
-
-function resolveDevServerOrigin(rawUrl?: string) {
-  if (!rawUrl) return null
-  try {
-    return new URL(rawUrl).origin.toLowerCase()
-  } catch {
-    return null
-  }
-}
-
-function normalizePathname(pathname: string) {
-  const trimmed = pathname.toLowerCase().replace(/\/+$/, '')
-  return trimmed || '/'
-}
-
-function isShellViewPage(url: URL) {
-  const view = (url.searchParams.get('view') || '').toLowerCase()
-  if (!SHELL_VIEW_NAMES.has(view)) return false
-
-  if (url.protocol === 'file:') {
-    const fileName = getFileNameFromUrl(url)
-    if (fileName !== 'index.html') return false
-
-    const decodedPath = decodeURIComponent(url.pathname || '').toLowerCase()
-    return decodedPath.includes('/dist/index.html') || decodedPath.includes('.asar/dist/index.html')
-  }
-
-  if (url.protocol === 'http:' || url.protocol === 'https:') {
-    if (!DEV_SERVER_ORIGIN) return false
-    if (url.origin.toLowerCase() !== DEV_SERVER_ORIGIN) return false
-    return SHELL_ENTRY_PATHS.has(normalizePathname(url.pathname || '/'))
-  }
-
-  return false
-}
-
-function isToolsPage(url: URL) {
-  if (url.protocol !== 'file:') return false
-  return getFileNameFromUrl(url) === 'bret-tools.html'
-}
-
-function isSettingsPage(url: URL) {
-  if (url.protocol !== 'file:') return false
-  return getFileNameFromUrl(url) === 'bret-settings.html'
 }
 
 type Cleanup = () => void
@@ -202,7 +150,7 @@ const backendBridge = {
 
 const currentUrl = parseCurrentUrl()
 
-if (currentUrl && isShellViewPage(currentUrl)) {
+if (currentUrl && isShellViewPage(currentUrl, DEV_SERVER_ORIGIN)) {
   contextBridge.exposeInMainWorld('shellEventAPI', shellEventBridge)
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('recordingAPI', recordingBridge)

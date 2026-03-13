@@ -111,12 +111,26 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 			mcp.GET("/commands", handler.ListMCPCommands) // 列出所有 MCP 命令
 		}
 
-		// MCP SSE端点（使用ApiKey认证，供外部MCP客户端调用）
+		// MCP 外部入口（使用 ApiKey 认证，供外部 MCP 客户端调用）
 		mcpSSE := r.Group("/api/v1/mcp")
 		mcpSSE.Use(ApiKeyAuthenticationMiddleware(handler.config, handler.db))
 		{
 			mcpSSE.Any("/sse", gin.WrapH(handler.mcpServer.GetSSEServer().SSEHandler()))
 			mcpSSE.Any("/sse_message", gin.WrapH(handler.mcpServer.GetSSEServer().MessageHandler()))
+			mcpSSE.Any("/message", func(c *gin.Context) {
+				handler.mcpServer.ServeSteamableHTTP(c.Writer, c.Request)
+			})
+		}
+
+		// LLM 配置管理
+		llmConfigs := api.Group("/llm-configs")
+		{
+			llmConfigs.GET("", handler.ListLLMConfigs)
+			llmConfigs.GET("/:id", handler.GetLLMConfig)
+			llmConfigs.POST("", handler.CreateLLMConfig)
+			llmConfigs.PUT("/:id", handler.UpdateLLMConfig)
+			llmConfigs.DELETE("/:id", handler.DeleteLLMConfig)
+			llmConfigs.POST("/test", handler.TestLLMConfig)
 		}
 
 		// MCP服务管理
@@ -159,23 +173,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 	}
 
 	r.NoRoute(func(c *gin.Context) {
-		if strings.HasPrefix(c.Request.URL.Path, "/api/v1/mcp/message") {
-			// 验证ApiKey
-			if handler.config.Auth.Enabled {
-				apiKey := c.GetHeader("X-Bret-Key")
-				if apiKey == "" {
-					c.JSON(http.StatusUnauthorized, gin.H{"error": "error.unauthorized"})
-					return
-				}
-				_, err := handler.db.GetApiKeyByKey(apiKey)
-				if err != nil {
-					c.JSON(http.StatusUnauthorized, gin.H{"error": "error.invalidApiKey"})
-					return
-				}
-			}
-			handler.mcpServer.ServeSteamableHTTP(c.Writer, c.Request)
-			return
-		}
 		c.String(http.StatusNotFound, "404 page not found")
 	})
 
@@ -267,17 +264,9 @@ func ApiKeyAuthenticationMiddleware(config *config.Config, db *storage.BoltDB) g
 			return
 		}
 
-		apiKey := c.GetHeader("X-Bret-Key")
-		if apiKey == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "error.unauthorized"})
-			c.Abort()
-			return
-		}
-
-		// 验证API Key
-		key, err := db.GetApiKeyByKey(apiKey)
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "error.invalidApiKey"})
+		key, statusCode, errorKey := validateAPIKey(config, db, c.GetHeader("X-Bret-Key"))
+		if errorKey != "" {
+			c.JSON(statusCode, gin.H{"error": errorKey})
 			c.Abort()
 			return
 		}

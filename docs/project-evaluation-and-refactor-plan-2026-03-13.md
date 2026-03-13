@@ -270,6 +270,14 @@ Bret Browser 是一个基于 Electron + React + Go Backend 的多进程桌面浏
 - preload 删除泛化 `ipcRenderer` 暴露，renderer 改为使用显式 `shellEventAPI`
 - 增加认证与工具注册最小回归测试，并通过 `go test ./...` 与 `pnpm pretest`
 
+补充完成的 P0 收口：
+
+- 认证相关请求日志增加敏感字段打码，避免 `password`、`token`、`api_key` 落盘
+- `/api/v1/mcp/message` 从 `NoRoute` 特判改为显式 ApiKey 保护路由
+- 独立 `server.mcp_port` streamable HTTP 入口增加同一套 ApiKey 包装
+- 明确访问模型：Electron 内部管理接口走 JWT；外部 MCP 客户端入口统一走 ApiKey
+- 抽离 preload 页面暴露判定函数，并增加最小测试覆盖
+
 ## 是否需要优化
 
 结论：**需要，而且建议尽快开始。**

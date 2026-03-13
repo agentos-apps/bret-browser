@@ -2,8 +2,10 @@ package api
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"log"
+	"strings"
 	"time"
 
 	"litevar/bret-browser/backend/pkg/logger"
@@ -11,6 +13,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
+
+var sensitiveLogFields = map[string]struct{}{
+	"password":     {},
+	"old_password": {},
+	"new_password": {},
+	"token":        {},
+	"api_key":      {},
+	"app_key":      {},
+	"x-bret-key":   {},
+}
 
 // TraceIDMiddleware 为每个请求生成 trace_id
 func TraceIDMiddleware() gin.HandlerFunc {
@@ -63,7 +75,7 @@ func LoggerMiddleware() gin.HandlerFunc {
 					// 读取后需要重新赋值回去，否则后续无法读取
 					c.Request.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
 					if len(bodyBytes) > 0 {
-						bodyLog = string(bodyBytes)
+						bodyLog = sanitizeRequestBodyForLog(path, bodyBytes)
 					}
 				}
 			}
@@ -97,5 +109,49 @@ func LoggerMiddleware() gin.HandlerFunc {
 			path,
 		)
 		log.Printf("<- %d | %v | %s | %s %s\n", statusCode, latency, clientIP, method, path)
+	}
+}
+
+func sanitizeRequestBodyForLog(path string, body []byte) string {
+	if len(body) == 0 {
+		return ""
+	}
+
+	var payload interface{}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		if strings.Contains(path, "/auth/") {
+			return "[REDACTED]"
+		}
+		return string(body)
+	}
+
+	sanitized := sanitizeValue(payload)
+	data, err := json.Marshal(sanitized)
+	if err != nil {
+		return "[REDACTED]"
+	}
+	return string(data)
+}
+
+func sanitizeValue(value interface{}) interface{} {
+	switch typed := value.(type) {
+	case map[string]interface{}:
+		result := make(map[string]interface{}, len(typed))
+		for key, item := range typed {
+			if _, sensitive := sensitiveLogFields[strings.ToLower(key)]; sensitive {
+				result[key] = "[REDACTED]"
+				continue
+			}
+			result[key] = sanitizeValue(item)
+		}
+		return result
+	case []interface{}:
+		result := make([]interface{}, len(typed))
+		for index, item := range typed {
+			result[index] = sanitizeValue(item)
+		}
+		return result
+	default:
+		return value
 	}
 }
