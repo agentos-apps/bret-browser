@@ -185,50 +185,6 @@ func (h *Handler) SendMessage(c *gin.Context) {
 	}
 }
 
-// SetLLMConfig 设置 LLM 配置
-func (h *Handler) SetLLMConfig(c *gin.Context) {
-	userID := getRequestUserID(c)
-
-	var req struct {
-		ConfigID string `json:"config_id" binding:"required"`
-	}
-
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "error.configIdEmpty"})
-		return
-	}
-
-	// 从数据库获取 LLM 配置
-	config, err := h.manager.db.GetLLMConfigForUserOrSystem(userID, req.ConfigID)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "error.configNotFound"})
-		return
-	}
-
-	// 设置 LLM 配置
-	if err := h.manager.SetLLMConfig(config); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"message": "agent.llmConfigSet",
-		"config":  GetProviderInfo(config),
-	})
-}
-
-// ReloadLLM 重新加载 LLM 配置 (用于配置更新后的热加载)
-func (h *Handler) ReloadLLM(c *gin.Context) {
-	if err := h.manager.ReloadLLM(); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"message": "agent.llmConfigReloaded",
-	})
-}
-
 // GetMCPStatus 获取 MCP 状态
 func (h *Handler) GetMCPStatus(c *gin.Context) {
 	status := h.manager.GetMCPStatus()

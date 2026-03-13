@@ -117,7 +117,7 @@ graph TB
     end
     
     subgraph "Backend 后端"
-        AuthAPI["GET /api/v1/auth/check<br/>POST /api/v1/auth/login"]
+        AuthAPI["POST /api/v1/auth/login<br/>POST /api/v1/auth/register"]
     end
     
     AuthMgr <-->|IPC| AuthIPC
@@ -137,7 +137,7 @@ graph TB
 
 ```
 AuthManager
-├── checkAuth()          检查后端是否启用认证 + 本地 token 校验
+├── checkAuth()          读取本地 token 并校验有效期
 ├── login(user, pass)    调用后端登录 API，存储 token
 ├── logout()             清除 token，销毁浏览器阶段资源
 ├── getToken()           获取当前 token（供 BackendBridge 等使用）
@@ -173,13 +173,7 @@ graph LR
 
 ```
 checkAuth():
-  1. 调用 GET /api/v1/auth/check
-     ├── 失败 (网络不通) → 返回 { state: 'error', reason: 'network' }
-     └── 成功 → { enabled: boolean }
-  
-  2. 如果 enabled = false → 返回 { state: 'authenticated' } (无需认证)
-  
-  3. 如果 enabled = true → 检查本地 token
+  1. 读取本地持久化 token
      ├── 无本地 token → 返回 { state: 'need_login' }
      └── 有本地 token → 解析 JWT 过期时间
          ├── 已过期 → 清除本地 token → 返回 { state: 'need_login' }
@@ -455,10 +449,8 @@ sequenceDiagram
     participant SS as safeStorage
     participant BE as Backend
 
-    Note over App,BE: 启动时 Token 检查
+    Note over App,AM: 启动时 Token 检查
     App->>AM: checkAuth()
-    AM->>BE: GET /api/v1/auth/check
-    BE-->>AM: { enabled: true }
     AM->>FS: 读取 auth.enc
     FS-->>AM: 加密数据
     AM->>SS: decryptString(data)

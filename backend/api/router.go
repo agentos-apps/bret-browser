@@ -49,7 +49,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 	{
 		auth.POST("/login", handler.Login)
 		auth.POST("/register", handler.Register)
-		auth.GET("/check", handler.CheckAuth) // 检查是否需要认证
 	}
 
 	// API路由组（需要JWT认证）
@@ -60,9 +59,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 		if toolRegistryHandler != nil {
 			api.POST("/tools/register", toolRegistryHandler.RegisterTools)
 		}
-
-		// Cookie 管理
-		api.GET("/cookies/:id", handler.GetCookies)
 
 		// 脚本相关
 		scripts := api.Group("/scripts")
@@ -110,30 +106,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 			mcpSSE.Any("/sse_message", gin.WrapH(handler.mcpServer.GetSSEServer().MessageHandler()))
 		}
 
-		// LLM 配置管理
-		llmConfigs := api.Group("/llm-configs")
-		{
-			llmConfigs.GET("", handler.ListLLMConfigs)
-			llmConfigs.GET("/:id", handler.GetLLMConfig)
-			llmConfigs.POST("", handler.CreateLLMConfig)
-			llmConfigs.PUT("/:id", handler.UpdateLLMConfig)
-			llmConfigs.DELETE("/:id", handler.DeleteLLMConfig)
-			llmConfigs.POST("/test", handler.TestLLMConfig)
-		}
-
-		// 录制配置管理
-		api.GET("/recording-config", handler.GetRecordingConfig)
-		api.PUT("/recording-config", handler.UpdateRecordingConfig)
-
-		// 工具配置管理
-		toolConfigs := api.Group("/tool-configs")
-		{
-			toolConfigs.GET("", handler.ListToolConfigs)       // 列出所有工具配置
-			toolConfigs.GET("/:id", handler.GetToolConfig)     // 获取单个工具配置
-			toolConfigs.PUT("/:id", handler.UpdateToolConfig)  // 更新工具配置
-			toolConfigs.POST("/sync", handler.SyncToolConfigs) // 同步工具配置
-		}
-
 		// MCP服务管理
 		mcpServices := api.Group("/mcp-services")
 		{
@@ -148,16 +120,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 			mcpServices.PUT("/:id/tools/:toolName", handler.UpdateMCPServiceToolEnabled) // 更新工具启用状态
 		}
 
-		// 用户管理
-		users := api.Group("/users")
-		{
-			users.GET("", handler.ListUsers)                   // 列出所有用户
-			users.GET("/:id", handler.GetUser)                 // 获取用户信息
-			users.POST("", handler.CreateUser)                 // 创建用户
-			users.PUT("/:id/password", handler.UpdatePassword) // 更新密码
-			users.DELETE("/:id", handler.DeleteUser)           // 删除用户
-		}
-
 		// Agent 聊天相关
 		if agentHandler != nil {
 			type AgentHandlerInterface interface {
@@ -166,8 +128,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 				ListSessions(c *gin.Context)
 				DeleteSession(c *gin.Context)
 				SendMessage(c *gin.Context)
-				SetLLMConfig(c *gin.Context)
-				ReloadLLM(c *gin.Context)
 				GetMCPStatus(c *gin.Context)
 			}
 
@@ -179,8 +139,6 @@ func SetupRouter(handler *Handler, agentHandler interface{}, toolRegistryHandler
 					agentAPI.GET("/sessions/:id", ah.GetSession)            // 获取会话
 					agentAPI.DELETE("/sessions/:id", ah.DeleteSession)      // 删除会话
 					agentAPI.POST("/sessions/:id/messages", ah.SendMessage) // 发送消息 (SSE流式)
-					agentAPI.POST("/llm/set", ah.SetLLMConfig)              // 设置 LLM 配置
-					agentAPI.POST("/llm/reload", ah.ReloadLLM)              // 重新加载 LLM 配置
 					agentAPI.GET("/mcp/status", ah.GetMCPStatus)            // 获取 MCP 状态
 				}
 			}

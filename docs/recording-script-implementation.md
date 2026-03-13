@@ -186,4 +186,4 @@
 1. 当前引擎固定为 Electron（`newBrowserEngine` 直接返回 ElectronEngine）。
 2. 录制步骤持久化中间态依赖页面 `sessionStorage`（应对导航后恢复）。
 3. `in_page_stopped` 是为“页面内停止录制”设计的兼容状态，必须通过 `clear-state` 手动清理。
-4. `GET/PUT /api/v1/recording-config` 已存在，但不在当前 Overlay 录制主流程调用链中。
+4. 录制配置已完全收敛到 Electron 本地录制链路，不再依赖后端 HTTP 配置接口。
