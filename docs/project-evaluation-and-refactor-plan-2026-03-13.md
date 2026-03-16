@@ -387,6 +387,16 @@ Bret Browser 是一个基于 Electron + React + Go Backend 的多进程桌面浏
 - 把“会话、工具、流式、评估、实例管理”拆开
 - 降低 Agent 功能修改时的耦合面
 
+当前进展（2026-03-13）：
+
+- 已新增 `backend/agent/session_store.go`
+- 已新增 `backend/agent/tool_registry.go`
+- 已新增 `backend/agent/streaming_runtime.go`
+- 已新增 `backend/agent/task_evaluator.go`
+- 已新增 `backend/agent/agent_instances.go`
+- `backend/agent/agent.go` 已收敛为共享类型、`AgentManager` 骨架、LLM 配置与公共入口
+- 已通过 `cd backend && go test ./...`
+
 #### 6. 拆分主进程编排器
 
 建议从 `electron/main/index.ts` 中抽出：

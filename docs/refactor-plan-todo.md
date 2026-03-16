@@ -47,12 +47,12 @@
 
 ### Agent 核心
 
-- [ ] 拆分 `backend/agent/agent.go`
-- [ ] 抽离 session store
-- [ ] 抽离 tool registry / tool assembly
-- [ ] 抽离 streaming runtime
-- [ ] 抽离 task evaluator
-- [ ] 抽离 agent instances 管理
+- [x] 拆分 `backend/agent/agent.go`
+- [x] 抽离 session store
+- [x] 抽离 tool registry / tool assembly
+- [x] 抽离 streaming runtime
+- [x] 抽离 task evaluator
+- [x] 抽离 agent instances 管理
 
 ### Electron Main 启动编排
 
