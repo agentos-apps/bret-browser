@@ -2,6 +2,7 @@ import { app, safeStorage } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import type { AuthCheckResult, AuthLoginResult, AuthUser } from '../../../shared/contracts/auth'
+import { logMainError, toErrorMessage } from '../utils/logger'
 
 interface PersistedAuth {
   token: string
@@ -41,7 +42,7 @@ export class AuthManager {
         user: this.user!,
       }
     } catch (error) {
-      console.error('认证检查失败:', error)
+      logMainError('AuthManager', '认证检查失败', error)
       return {
         state: 'error',
         reason: 'network',
@@ -80,11 +81,11 @@ export class AuthManager {
         success: true,
         user: this.user,
       }
-    } catch (error: any) {
-      console.error('登录失败:', error)
+    } catch (error) {
+      logMainError('AuthManager', '登录失败', error)
       return {
         success: false,
-        error: error.message || '网络错误',
+        error: toErrorMessage(error) || '网络错误',
       }
     }
   }
@@ -125,11 +126,11 @@ export class AuthManager {
         success: true,
         user: this.user,
       }
-    } catch (error: any) {
-      console.error('注册失败:', error)
+    } catch (error) {
+      logMainError('AuthManager', '注册失败', error)
       return {
         success: false,
-        error: error.message || '网络错误',
+        error: toErrorMessage(error) || '网络错误',
       }
     }
   }
@@ -185,7 +186,7 @@ export class AuthManager {
       this.user = data.user
       return true
     } catch (error) {
-      console.error('加载 token 失败:', error)
+      logMainError('AuthManager', '加载 token 失败', error)
       return false
     }
   }
@@ -200,7 +201,7 @@ export class AuthManager {
       const encrypted = safeStorage.encryptString(json)
       fs.writeFileSync(this.authFilePath, encrypted)
     } catch (error) {
-      console.error('持久化 token 失败:', error)
+      logMainError('AuthManager', '持久化 token 失败', error)
     }
   }
 
@@ -213,7 +214,7 @@ export class AuthManager {
         fs.unlinkSync(this.authFilePath)
       }
     } catch (error) {
-      console.error('清除 token 失败:', error)
+      logMainError('AuthManager', '清除 token 失败', error)
     }
   }
 
@@ -241,7 +242,7 @@ export class AuthManager {
       const now = Math.floor(Date.now() / 1000)
       return payload.exp > now
     } catch (error) {
-      console.error('JWT 解析失败:', error)
+      logMainError('AuthManager', 'JWT 解析失败', error)
       return false
     }
   }
@@ -249,7 +250,7 @@ export class AuthManager {
   /**
    * 调用后端 API
    */
-  private async callBackend(endpoint: string, options?: RequestInit): Promise<any> {
+  private async callBackend<T>(endpoint: string, options?: RequestInit): Promise<T> {
     const url = `${this.backendURL}${endpoint}`
     const response = await fetch(url, {
       ...options,
@@ -264,7 +265,6 @@ export class AuthManager {
       throw new Error(error.error || `HTTP ${response.status}`)
     }
 
-    console.log('response', response);
-    return await response.json()
+    return response.json() as Promise<T>
   }
 }

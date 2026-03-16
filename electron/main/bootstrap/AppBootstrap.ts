@@ -8,6 +8,7 @@ import { BackendProcessManager } from '../managers/BackendProcessManager'
 import type { ManagerContext } from '../types'
 import { VITE_PUBLIC } from '../constants'
 import { update } from '../update'
+import { logMainError } from '../utils/logger'
 import { AuthModeRuntime } from './AuthModeRuntime'
 import { BrowserModeRuntime } from './BrowserModeRuntime'
 import { registerAppLifecycleHandlers } from './lifecycle'
@@ -123,9 +124,9 @@ export class AppBootstrap {
 
     try {
       await backendProcessManager.start()
-    } catch (error: any) {
-      console.error('Backend 启动失败:', error)
-      dialog.showErrorBox('Bret 启动失败', error?.message || '内置 backend 启动失败。')
+    } catch (error) {
+      logMainError('AppBootstrap', 'Backend 启动失败', error)
+      dialog.showErrorBox('Bret 启动失败', error instanceof Error ? error.message : '内置 backend 启动失败。')
       app.quit()
       throw error
     }

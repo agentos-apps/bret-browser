@@ -562,7 +562,6 @@ export const ChatUI: React.FC = () => {
           upsertToolCall(aiMessage.id, normalizedToolCall);
         },
         onComplete: () => {
-          console.log('onComplete - streaming finished');
           messageManager.updateMessage(aiMessage.id, { status: 'sent' });
           setMessages(messageManager.getMessages());
           if (runId !== activeRunIdRef.current) return;
@@ -748,8 +747,7 @@ export const ChatUI: React.FC = () => {
 // 获取错误消息
 function getErrorMessage(error: Error): string {
   const errorMessage = error.message || error.toString() || '';
-  
-  console.log('errorMessage', errorMessage);
+
   if (errorMessage.includes('500') || errorMessage.includes('Server responded with 500')) {
     return '连接已断开，请稍后重试。';
   }

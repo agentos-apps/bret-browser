@@ -1,5 +1,8 @@
 import { ipcRenderer, contextBridge } from 'electron'
 import { isSettingsPage, isShellViewPage, isToolsPage, resolveDevServerOrigin } from './pageGuards'
+import type { AuthStateChangedPayload } from '../../shared/contracts/auth'
+import type { OverlayRecordingStateSnapshot } from '../../shared/contracts/recording'
+import type { ToolCall } from '../main/agent-runtime/toolTypes'
 
 const DEV_SERVER_ORIGIN = resolveDevServerOrigin(process.env.VITE_DEV_SERVER_URL)
 
@@ -13,11 +16,34 @@ function parseCurrentUrl() {
 
 type Cleanup = () => void
 type SidebarStatePayload = { open?: boolean }
+type ShellLayoutMetrics = { headerHeight?: number; sidebarWidth?: number; sidebarOpen?: boolean }
 type WindowMetricsPayload = { width?: number; height?: number }
 type TabSyncPayload = { tabs?: unknown[]; activeTabId?: number | null }
 type TabUpdatedPayload = { id: number; change: Record<string, unknown> }
 type TabIdPayload = { id: number }
 type OmniboxSelectPayload = { url?: string }
+type OverlayRect = { x: number; y: number; width: number; height: number }
+type OmniboxSuggestion = {
+  id: string
+  kind: 'url' | 'search' | 'tab' | 'history'
+  url: string
+  label: string
+  meta?: string
+  score: number
+  lastVisited?: number
+}
+type OmniboxOverlayPayload = {
+  rect: OverlayRect
+  suggestions: OmniboxSuggestion[]
+  selectedIndex: number
+}
+type UserMenuPayload = {
+  rect: OverlayRect
+  user: {
+    id: string
+    username: string
+  }
+}
 
 function onIpcEvent<T>(channel: string, listener: (payload: T) => void): Cleanup {
   const subscription = (_event: Electron.IpcRendererEvent, payload: T) => listener(payload)
@@ -36,20 +62,20 @@ function onIpcSignal(channel: string, listener: () => void): Cleanup {
 }
 
 const browserBridge = {
-  updateLayout: (metrics: any) => ipcRenderer.send('shell:layout:update', metrics),
+  updateLayout: (metrics: ShellLayoutMetrics) => ipcRenderer.send('shell:layout:update', metrics),
   createTab: (url?: string) => ipcRenderer.send('shell:tabs:create', url),
   switchTab: (id: number) => ipcRenderer.send('shell:tabs:switch', { id }),
   closeTab: (id: number) => ipcRenderer.send('shell:tabs:close', { id }),
   windowControl: (action: string) => ipcRenderer.send(`window:${action}`),
   toggleSidebar: () => ipcRenderer.send('shell:sidebar:toggle'),
   focusTopView: () => ipcRenderer.send('shell:top:focus'),
-  showOmnibox: (payload: any) => ipcRenderer.send('shell:overlay:omnibox:show', payload),
+  showOmnibox: (payload: OmniboxOverlayPayload) => ipcRenderer.send('shell:overlay:omnibox:show', payload),
   hideOmnibox: () => ipcRenderer.send('shell:overlay:omnibox:hide'),
   setOverlayInteractive: (interactive: boolean) => ipcRenderer.send('shell:overlay:interactive', { interactive }),
-  setOverlayBounds: (bounds: any | null) => ipcRenderer.send('shell:overlay:bounds', bounds),
+  setOverlayBounds: (bounds: OverlayRect | null) => ipcRenderer.send('shell:overlay:bounds', bounds),
   requestOmniboxClose: () => ipcRenderer.send('shell:omnibox:request-close'),
   selectOmniboxSuggestion: (url: string) => ipcRenderer.send('shell:omnibox:select', { url }),
-  showUserMenu: (payload: any) => ipcRenderer.send('shell:overlay:usermenu:show', payload),
+  showUserMenu: (payload: UserMenuPayload) => ipcRenderer.send('shell:overlay:usermenu:show', payload),
   hideUserMenu: () => ipcRenderer.send('shell:overlay:usermenu:hide'),
   stopScriptRun: (runId?: string) => ipcRenderer.invoke('shell:script-run:stop', { runId }),
   getRecordingStateSnapshot: () => ipcRenderer.invoke('shell:recording:state:snapshot'),
@@ -74,7 +100,7 @@ const shellEventBridge = {
   onUserMenuShow: (listener: (payload: unknown) => void) => onIpcEvent('overlay:usermenu:show', listener),
   onUserMenuHide: (listener: () => void) => onIpcSignal('overlay:usermenu:hide', listener),
   onScriptRunState: (listener: (payload: unknown) => void) => onIpcEvent('overlay:script-run:state', listener),
-  onRecordingState: (listener: (payload: unknown) => void) => onIpcEvent('overlay:recording:state', listener),
+  onRecordingState: (listener: (payload: OverlayRecordingStateSnapshot | null) => void) => onIpcEvent('overlay:recording:state', listener),
   onTabCreated: (listener: (payload: unknown) => void) => onIpcEvent('tab:created', listener),
   onTabUpdated: (listener: (payload: TabUpdatedPayload) => void) => onIpcEvent('tab:updated', listener),
   onTabActive: (listener: (payload: TabIdPayload) => void) => onIpcEvent('tab:active', listener),
@@ -107,14 +133,14 @@ const recordingBridge = {
 
 const agentBridge = {
   readPage: () => ipcRenderer.invoke('agent:read-page'),
-  executeTool: (toolCall: any) => ipcRenderer.invoke('agent:tool', toolCall),
+  executeTool: (toolCall: ToolCall) => ipcRenderer.invoke('agent:tool', toolCall),
   ensureBackendBridge: (token?: string | null) => ipcRenderer.invoke('agent:ensure-bridge', token),
 }
 
 const TOOLS_PAGE_ALLOWED_TOOLS = new Set(['browser_script_run'])
 
 const toolsAgentBridge = {
-  executeTool: async (toolCall: any) => {
+  executeTool: async (toolCall: ToolCall) => {
     const toolName = typeof toolCall?.name === 'string' ? toolCall.name : ''
     if (!TOOLS_PAGE_ALLOWED_TOOLS.has(toolName)) {
       return {
@@ -137,8 +163,8 @@ const authBridge = {
     ipcRenderer.invoke('auth:register', { username, password }),
   getToken: () => ipcRenderer.invoke('auth:token'),
   logout: () => ipcRenderer.send('auth:logout'),
-  onStateChanged: (callback: (event: any, data: any) => void) => {
-    const subscription = (_event: any, data: any) => callback(_event, data)
+  onStateChanged: (callback: (data: AuthStateChangedPayload) => void) => {
+    const subscription = (_event: Electron.IpcRendererEvent, data: AuthStateChangedPayload) => callback(data)
     ipcRenderer.on('auth:state-changed', subscription)
     return () => ipcRenderer.removeListener('auth:state-changed', subscription)
   },

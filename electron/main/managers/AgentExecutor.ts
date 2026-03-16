@@ -36,6 +36,7 @@ import type {
   ToolCallArgsMap,
   ToolCallName,
 } from '../agent-runtime/toolTypes'
+import { logMainError, logMainInfo, toErrorMessage } from '../utils/logger'
 
 export class AgentExecutor {
   private eventBus: AgentEventBus
@@ -47,7 +48,7 @@ export class AgentExecutor {
   constructor(
     private tabManager: TabManager,
     private readonly options: {
-      sendToOverlay?: (channel: string, payload?: any) => void
+      sendToOverlay?: (channel: string, payload?: unknown) => void
     } = {}
   ) {
     this.refStore = new RefStore()
@@ -184,17 +185,17 @@ export class AgentExecutor {
 
   private async trackToolExecution(
     toolName: string,
-    args: any,
+    args: Record<string, unknown>,
     executor: () => Promise<ActionResult> | ActionResult
   ): Promise<ActionResult> {
     const startedAt = Date.now()
-    console.info('[工具日志] 开始执行工具', {
+    logMainInfo('AgentExecutor', '开始执行工具', {
       tool: toolName,
       args: this.previewValue(args),
     })
     try {
       const result = await executor()
-      console.info('[工具日志] 工具执行完成', {
+      logMainInfo('AgentExecutor', '工具执行完成', {
         tool: toolName,
         success: result.success,
         durationMs: Date.now() - startedAt,
@@ -202,11 +203,8 @@ export class AgentExecutor {
         errorMessage: result.error?.message,
       })
       return result
-    } catch (error: any) {
-      console.error('[工具日志] 工具执行异常', {
-        tool: toolName,
-        error: error?.message || String(error),
-      })
+    } catch (error) {
+      logMainError('AgentExecutor', '工具执行异常', error, { tool: toolName })
       throw error
     }
   }
@@ -267,8 +265,8 @@ export class AgentExecutor {
           rect: rect ?? null,
         },
       }
-    } catch (error: any) {
-      return this.error('execution', error?.message || 'capturePage failed')
+    } catch (error) {
+      return this.error('execution', toErrorMessage(error) || 'capturePage failed')
     }
   }
 

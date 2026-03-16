@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import type { AppWindow } from '../managers/AppWindow'
 import type { AuthManager } from '../managers/AuthManager'
+import { logMainError } from '../utils/logger'
 
 type AuthModeRuntimeOptions = {
   getWindow: () => BrowserWindow | null
@@ -36,7 +37,7 @@ export class AuthModeRuntime {
 
       this.showNeedLogin(authResult)
     } catch (error) {
-      console.error('启动阶段认证检查失败:', error)
+      logMainError('AuthModeRuntime', '启动阶段认证检查失败', error)
       this.showNeedLogin({ state: 'need_login' })
     }
   }

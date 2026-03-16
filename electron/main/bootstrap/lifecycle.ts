@@ -1,4 +1,5 @@
 import { app, BrowserWindow } from 'electron'
+import { logMainError } from '../utils/logger'
 
 const DEV_RESTART_MESSAGE = 'bret-browser:dev-restart'
 
@@ -19,16 +20,16 @@ export function registerAppLifecycleHandlers(handlers: LifecycleHandlers): void 
   }
 
   process.on('uncaughtException', (error) => {
-    console.error('主进程未捕获异常:', error)
+    logMainError('Lifecycle', '主进程未捕获异常', error)
   })
 
   process.on('unhandledRejection', (reason) => {
-    console.error('主进程未处理 Promise 拒绝:', reason)
+    logMainError('Lifecycle', '主进程未处理 Promise 拒绝', reason)
   })
 
   app.on('before-quit', () => {
     void handlers.cleanup().catch((error) => {
-      console.error('主进程退出清理失败:', error)
+      logMainError('Lifecycle', '主进程退出清理失败', error)
     })
   })
 
@@ -51,7 +52,7 @@ export function registerAppLifecycleHandlers(handlers: LifecycleHandlers): void 
     }
 
     void handlers.createWindow().catch((error) => {
-      console.error('重新创建主窗口失败:', error)
+      logMainError('Lifecycle', '重新创建主窗口失败', error)
     })
   })
 }

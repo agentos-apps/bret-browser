@@ -278,6 +278,13 @@ Bret Browser 是一个基于 Electron + React + Go Backend 的多进程桌面浏
 - 明确访问模型：Electron 内部管理接口走 JWT；外部 MCP 客户端入口统一走 ApiKey
 - 抽离 preload 页面暴露判定函数，并增加最小测试覆盖
 
+补充完成的 P3 非测试项（2026-03-16）：
+
+- Main 侧新增统一日志助手，收敛 `AppBootstrap`、`AuthModeRuntime`、`lifecycle`、`AuthManager`、`BackendBridge`、`AgentExecutor` 的错误日志格式
+- 删除主链路中的高噪音调试输出，去掉认证请求与聊天面板里的临时 `console.log`
+- 收紧 `electron/preload/index.ts` 中 `browserAPI`、`agentAPI`、`authAPI` 的关键 payload 类型，减少 `any` 在 Main / Preload / Renderer 边界上的扩散
+- 通过 `pnpm pretest`，确认本轮类型与日志清理未引入构建回归
+
 ## 是否需要优化
 
 结论：**需要，而且建议尽快开始。**

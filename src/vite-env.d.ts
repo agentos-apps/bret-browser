@@ -180,9 +180,7 @@ interface Window {
     register: (username: string, password: string) => Promise<AuthLoginResult>
     getToken: () => Promise<string | null>
     logout: () => void
-    onStateChanged: (
-      callback: (event: any, data: AuthStateChangedPayload) => void
-    ) => () => void
+    onStateChanged: (callback: (data: AuthStateChangedPayload) => void) => () => void
   }
   backendAPI?: {
     getConfig: () => Promise<{

@@ -20,7 +20,6 @@ export const TopViewApp: React.FC = () => {
   }, []);
 
   const handleToggleSidebar = useCallback(() => {
-    console.log('handleToggleSidebar');
     window.browserAPI?.toggleSidebar();
   }, []);
 

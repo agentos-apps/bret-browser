@@ -1,6 +1,8 @@
 import crypto from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { AgentExecutor } from './AgentExecutor'
+import type { ToolCall, ToolCallName } from '../agent-runtime/toolTypes'
+import { logMainError, logMainInfo, logMainWarn, toErrorMessage } from '../utils/logger'
 
 type BackendBridgeOptions = {
   backendURL?: string
@@ -15,6 +17,12 @@ export class BackendBridge {
   private queue: Promise<void> = Promise.resolve()
   private isRegistered = false
   private authToken: string | null = null
+
+  private isToolCallPayload(payload: unknown): payload is ToolCall {
+    if (!payload || typeof payload !== 'object') return false
+    const value = payload as Partial<ToolCall>
+    return typeof value.name === 'string'
+  }
 
   constructor(executor: AgentExecutor, options?: BackendBridgeOptions) {
     this.executor = executor
@@ -61,7 +69,8 @@ export class BackendBridge {
 
       server.listen(0, () => {
         this.localServer = server
-        this.localPort = (server.address() as any).port
+        const address = server.address()
+        this.localPort = address && typeof address === 'object' ? address.port : null
         resolve()
       })
     })
@@ -79,30 +88,30 @@ export class BackendBridge {
       return
     }
 
-    let payload: any
+    let payload: unknown
     try {
       payload = await this.readJsonBody(req)
-    } catch (error: any) {
-      this.sendJson(res, 400, { error: error?.message || 'invalid json body' })
+    } catch (error) {
+      this.sendJson(res, 400, { error: toErrorMessage(error) || 'invalid json body' })
       return
     }
 
-    const { name, args } = payload || {}
-    if (!name) {
+    if (!this.isToolCallPayload(payload)) {
       this.sendJson(res, 400, { error: 'tool name required' })
       return
     }
+    const { name, args } = payload
 
     const requestId = crypto.randomUUID()
-    console.info('[工具日志] 收到后端工具调用', {
+    logMainInfo('BackendBridge', '收到后端工具调用', {
       requestId,
       tool: name,
       args: this.previewValue(args),
     })
 
     try {
-      const result = await this.enqueue(() => this.executor.executeTool({ name, args }))
-      console.info('[工具日志] 后端工具调用完成', {
+      const result = await this.enqueue(() => this.executor.executeTool({ name: name as ToolCallName, args }))
+      logMainInfo('BackendBridge', '后端工具调用完成', {
         requestId,
         tool: name,
         success: result.success,
@@ -110,13 +119,9 @@ export class BackendBridge {
         errorMessage: result.error?.message,
       })
       this.sendJson(res, 200, { success: true, data: result })
-    } catch (error: any) {
-      console.error('[工具日志] 后端工具调用异常', {
-        requestId,
-        tool: name,
-        error: error?.message || 'execute tool failed',
-      })
-      this.sendJson(res, 500, { error: error?.message || 'execute tool failed' })
+    } catch (error) {
+      logMainError('BackendBridge', '后端工具调用异常', error, { requestId, tool: name })
+      this.sendJson(res, 500, { error: toErrorMessage(error) || 'execute tool failed' })
     }
   }
 
@@ -174,14 +179,17 @@ export class BackendBridge {
 
       if (!response.ok) {
         const message = await response.text()
-        console.warn(`[BackendBridge] register failed: ${response.status} ${message}`)
+        logMainWarn('BackendBridge', '注册 backend bridge 失败', {
+          status: response.status,
+          message,
+        })
         return false
       }
 
       this.isRegistered = true
       return true
     } catch (error) {
-      console.warn('[BackendBridge] Failed to register with backend (offline?):', error)
+      logMainError('BackendBridge', '注册 backend bridge 异常', error)
       return false
     }
   }

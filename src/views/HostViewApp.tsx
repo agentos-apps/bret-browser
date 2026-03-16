@@ -13,7 +13,7 @@ export const HostViewApp: React.FC = () => {
 
   useEffect(() => {
     // 监听认证状态变化
-    const unsubscribe = window.authAPI.onStateChanged((_, data: AuthStateChangedPayload) => {
+    const unsubscribe = window.authAPI.onStateChanged((data: AuthStateChangedPayload) => {
       if (data.state === 'authenticated') {
         setAuthState('authenticated')
         setUser(data.user || null)
