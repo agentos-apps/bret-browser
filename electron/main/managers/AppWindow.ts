@@ -17,6 +17,7 @@ import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
 export class AppWindow {
   private win: BrowserWindow | null = null
   private readonly shouldOpenDevTools = process.env.BRET_OPEN_DEVTOOLS === '1'
+  private resizeHandler: (() => void) | null = null
 
   /**
    * 创建主窗口
@@ -76,7 +77,9 @@ export class AppWindow {
   setupResizeHandler(context: ManagerContext) {
     if (!this.win) return
 
-    this.win.on('resize', () => {
+    this.clearResizeHandler()
+
+    this.resizeHandler = () => {
       context.viewLayoutManager?.refreshWindowSize()
       context.tabManager?.refreshLayout()
       context.shellViewManager?.refreshLayout()
@@ -85,7 +88,15 @@ export class AppWindow {
         const [width, height] = this.win.getContentSize()
         context.shellViewManager.broadcast('shell:window:metrics', { width, height })
       }
-    })
+    }
+
+    this.win.on('resize', this.resizeHandler)
+  }
+
+  clearResizeHandler() {
+    if (!this.win || !this.resizeHandler) return
+    this.win.removeListener('resize', this.resizeHandler)
+    this.resizeHandler = null
   }
 
   /**

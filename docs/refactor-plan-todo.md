@@ -56,11 +56,11 @@
 
 ### Electron Main 启动编排
 
-- [ ] 拆分 `electron/main/index.ts`
-- [ ] 抽离 AppBootstrap
-- [ ] 抽离 BrowserModeRuntime
-- [ ] 抽离 AuthModeRuntime
-- [ ] 抽离生命周期清理逻辑
+- [x] 拆分 `electron/main/index.ts`
+- [x] 抽离 AppBootstrap
+- [x] 抽离 BrowserModeRuntime
+- [x] 抽离 AuthModeRuntime
+- [x] 抽离生命周期清理逻辑
 
 ## P2 Electron Main 与 Renderer 服务整理
 

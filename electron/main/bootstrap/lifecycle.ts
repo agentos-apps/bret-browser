@@ -1,0 +1,57 @@
+import { app, BrowserWindow } from 'electron'
+
+const DEV_RESTART_MESSAGE = 'bret-browser:dev-restart'
+
+type LifecycleHandlers = {
+  createWindow: () => Promise<void>
+  clearWindowReference: () => void
+  focusWindow: () => void
+  cleanup: () => Promise<void>
+}
+
+export function registerAppLifecycleHandlers(handlers: LifecycleHandlers): void {
+  if (import.meta.env.DEV) {
+    process.on('message', (message) => {
+      if (message === DEV_RESTART_MESSAGE) {
+        app.quit()
+      }
+    })
+  }
+
+  process.on('uncaughtException', (error) => {
+    console.error('主进程未捕获异常:', error)
+  })
+
+  process.on('unhandledRejection', (reason) => {
+    console.error('主进程未处理 Promise 拒绝:', reason)
+  })
+
+  app.on('before-quit', () => {
+    void handlers.cleanup().catch((error) => {
+      console.error('主进程退出清理失败:', error)
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    handlers.clearWindowReference()
+    if (process.platform !== 'darwin') {
+      app.quit()
+    }
+  })
+
+  app.on('second-instance', () => {
+    handlers.focusWindow()
+  })
+
+  app.on('activate', () => {
+    const allWindows = BrowserWindow.getAllWindows()
+    if (allWindows.length) {
+      allWindows[0].focus()
+      return
+    }
+
+    void handlers.createWindow().catch((error) => {
+      console.error('重新创建主窗口失败:', error)
+    })
+  })
+}
