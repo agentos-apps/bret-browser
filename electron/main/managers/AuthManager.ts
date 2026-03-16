@@ -1,32 +1,16 @@
 import { app, safeStorage } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
-
-interface User {
-  id: string
-  username: string
-}
-
-interface AuthCheckResult {
-  state: 'authenticated' | 'need_login' | 'error'
-  user?: User
-  reason?: string
-}
-
-interface LoginResult {
-  success: boolean
-  error?: string
-  user?: User
-}
+import type { AuthCheckResult, AuthLoginResult, AuthUser } from '../../../shared/contracts/auth'
 
 interface PersistedAuth {
   token: string
-  user: User
+  user: AuthUser
 }
 
 export class AuthManager {
   private token: string | null = null
-  private user: User | null = null
+  private user: AuthUser | null = null
   private backendURL: string
   private authFilePath: string
 
@@ -68,7 +52,7 @@ export class AuthManager {
   /**
    * 用户登录
    */
-  async login(username: string, password: string): Promise<LoginResult> {
+  async login(username: string, password: string): Promise<AuthLoginResult> {
     try {
       const response = await this.callBackend('/api/v1/auth/login', {
         method: 'POST',
@@ -108,7 +92,7 @@ export class AuthManager {
   /**
    * 用户注册
    */
-  async register(username: string, password: string): Promise<LoginResult> {
+  async register(username: string, password: string): Promise<AuthLoginResult> {
     try {
       const response = await this.callBackend('/api/v1/auth/register', {
         method: 'POST',
@@ -169,7 +153,7 @@ export class AuthManager {
   /**
    * 获取当前用户
    */
-  getUser(): User | null {
+  getUser(): AuthUser | null {
     return this.user
   }
 
@@ -209,7 +193,7 @@ export class AuthManager {
   /**
    * 持久化 token
    */
-  private async persistToken(token: string, user: User): Promise<void> {
+  private async persistToken(token: string, user: AuthUser): Promise<void> {
     try {
       const data: PersistedAuth = { token, user }
       const json = JSON.stringify(data)

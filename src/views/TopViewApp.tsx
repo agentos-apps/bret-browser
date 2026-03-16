@@ -9,7 +9,7 @@ export const TopViewApp: React.FC = () => {
 
   useEffect(() => {
     const unsubscribe = window.shellEventAPI?.onSidebarSet((data) => {
-      setIsSidebarOpen(data.open);
+      setIsSidebarOpen(Boolean(data.open));
     });
 
     window.shellEventAPI?.requestSidebarState();

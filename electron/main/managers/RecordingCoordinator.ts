@@ -2,35 +2,15 @@ import recorderScriptTemplate from '../assets/recording/recorder.js?raw'
 import iframeRecorderScriptTemplate from '../assets/recording/iframe_recorder.js?raw'
 import iframeMessageListenerScript from '../assets/recording/iframe_listener.js?raw'
 import type { AgentExecutor } from './AgentExecutor'
+import type {
+  BrowserStatusResponse,
+  OverlayRecordingStateSnapshot,
+  RecorderModeSnapshot,
+  RecordingStatusResponse,
+  RecordingStopResult,
+} from '../../../shared/contracts/recording'
 
-type BrowserStatusResponse = {
-  is_running?: boolean
-  engine?: string
-}
-
-type RecordingStatusResponse = {
-  is_recording?: boolean
-  in_page_stopped?: boolean
-  actions?: Array<Record<string, unknown>>
-  downloaded_files?: Array<Record<string, unknown>>
-  start_url?: string
-}
-
-export type RecorderModeSnapshot = {
-  extractMode: boolean
-  extractType: 'text' | 'html' | 'attribute'
-  aiExtractMode: boolean
-  aiFormFillMode: boolean
-  currentActionText: string
-  currentActionTimestamp: number
-}
-
-export type OverlayRecordingStateSnapshot = {
-  activeTabUrl: string
-  browserStatus: BrowserStatusResponse
-  recordingStatus: RecordingStatusResponse
-  modeState: RecorderModeSnapshot
-}
+export type { OverlayRecordingStateSnapshot, RecorderModeSnapshot } from '../../../shared/contracts/recording'
 
 type RecordingCoordinatorDeps = {
   getActiveTabUrl: () => string
@@ -43,14 +23,6 @@ type SetModePayload = {
   extractType?: 'text' | 'html' | 'attribute'
   aiExtractMode?: boolean
   aiFormFillMode?: boolean
-}
-
-type StopResult = {
-  ok: boolean
-  actions: Array<Record<string, unknown>>
-  downloaded_files: Array<Record<string, unknown>>
-  start_url: string
-  error?: string
 }
 
 const DEFAULT_MODE_STATE: RecorderModeSnapshot = {
@@ -204,7 +176,7 @@ export class RecordingCoordinator {
   private syncTimer: NodeJS.Timeout | null = null
   private syncBusy = false
   private syncTick = 0
-  private stopPromise: Promise<StopResult> | null = null
+  private stopPromise: Promise<RecordingStopResult> | null = null
 
   constructor(deps: RecordingCoordinatorDeps) {
     this.getActiveTabUrl = deps.getActiveTabUrl
@@ -270,7 +242,7 @@ export class RecordingCoordinator {
     return { ok: true }
   }
 
-  async stop(): Promise<StopResult> {
+  async stop(): Promise<RecordingStopResult> {
     return this.stopInternal({ inPageStop: false })
   }
 
@@ -400,7 +372,7 @@ export class RecordingCoordinator {
     return { ok: true, modeState: modeState || cloneModeState(DEFAULT_MODE_STATE) }
   }
 
-  private async stopInternal(options: { inPageStop: boolean }): Promise<StopResult> {
+  private async stopInternal(options: { inPageStop: boolean }): Promise<RecordingStopResult> {
     if (this.stopPromise) {
       return this.stopPromise
     }
@@ -411,7 +383,7 @@ export class RecordingCoordinator {
     return this.stopPromise
   }
 
-  private async stopInternalUnsafe(options: { inPageStop: boolean }): Promise<StopResult> {
+  private async stopInternalUnsafe(options: { inPageStop: boolean }): Promise<RecordingStopResult> {
     if (!this.state.isRecording) {
       return {
         ok: false,

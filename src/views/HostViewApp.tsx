@@ -5,28 +5,15 @@ import { LoginForm } from '../components/Auth/LoginForm'
 import { RegisterForm } from '../components/Auth/RegisterForm'
 import { TermsOfServiceScreen } from '../components/Auth/TermsOfServiceScreen'
 import { PrivacyPolicyScreen } from '../components/Auth/PrivacyPolicyScreen'
-
-type AuthState =
-  | 'loading'
-  | 'welcome'
-  | 'login'
-  | 'register'
-  | 'terms'
-  | 'privacy'
-  | 'authenticated'
-
-interface User {
-  id: string
-  username: string
-}
+import type { AuthStateChangedPayload, AuthUser, HostAuthViewState } from '../../shared/contracts/auth'
 
 export const HostViewApp: React.FC = () => {
-  const [authState, setAuthState] = useState<AuthState>('loading')
-  const [user, setUser] = useState<User | null>(null)
+  const [authState, setAuthState] = useState<HostAuthViewState>('loading')
+  const [user, setUser] = useState<AuthUser | null>(null)
 
   useEffect(() => {
     // 监听认证状态变化
-    const unsubscribe = window.authAPI.onStateChanged((_, data) => {
+    const unsubscribe = window.authAPI.onStateChanged((_, data: AuthStateChangedPayload) => {
       if (data.state === 'authenticated') {
         setAuthState('authenticated')
         setUser(data.user || null)

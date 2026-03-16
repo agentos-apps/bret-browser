@@ -67,27 +67,27 @@
 ### Electron Main 重型 manager
 
 - [ ] 拆分 `TabManager`
-- [ ] 拆分 `RecordingCoordinator`
+- [~] 拆分 `RecordingCoordinator`
 - [ ] 拆分 `ScriptRunner`
 - [ ] 拆分 `AgentExecutor`
-- [ ] 梳理 manager 间共享状态和事件边界
+- [x] 梳理 manager 间共享状态和事件边界
 
 ### Renderer 服务层
 
-- [ ] 拆分 `src/services/AgentService.ts`
-- [ ] 抽离 Agent API client
-- [ ] 抽离 session store
-- [ ] 抽离 SSE parser
-- [ ] 抽离 tool call mapper
-- [ ] 清理重复会话创建逻辑
+- [x] 拆分 `src/services/AgentService.ts`
+- [x] 抽离 Agent API client
+- [x] 抽离 session store
+- [x] 抽离 SSE parser
+- [x] 抽离 tool call mapper
+- [x] 清理重复会话创建逻辑
 
 ### 共享协议定义
 
-- [ ] 建立共享 contract 层
-- [ ] 统一 auth state 类型
-- [ ] 统一 session DTO
-- [ ] 统一 tool call / tool result 类型
-- [ ] 统一 recording state DTO
+- [x] 建立共享 contract 层
+- [x] 统一 auth state 类型
+- [x] 统一 session DTO
+- [x] 统一 tool call / tool result 类型
+- [x] 统一 recording state DTO
 
 ## P3 测试与稳定化
 
@@ -111,5 +111,5 @@
 
 - [x] 第一阶段完成：安全与边界收口
 - [ ] 第二阶段完成：主干单体拆分
-- [ ] 第三阶段完成：Electron Main 与 Renderer 服务整理
+- [~] 第三阶段完成：Electron Main 与 Renderer 服务整理
 - [ ] 第四阶段完成：测试补强与协议稳定化

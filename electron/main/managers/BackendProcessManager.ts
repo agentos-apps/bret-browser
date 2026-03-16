@@ -69,15 +69,20 @@ export class BackendProcessManager {
     if (!child) return
 
     await new Promise<void>((resolve) => {
+      const childEvents = child as ChildProcess & {
+        on: (event: string, listener: (...args: any[]) => void) => void
+      }
       let settled = false
       const finish = () => {
         if (settled) return
         settled = true
         resolve()
       }
+      const onExit = () => finish()
+      const onError = () => finish()
 
-      child.once('exit', finish)
-      child.once('error', finish)
+      childEvents.on('exit', onExit)
+      childEvents.on('error', onError)
 
       try {
         child.kill('SIGTERM')
@@ -121,6 +126,9 @@ export class BackendProcessManager {
     })
 
     this.child = child
+    const childEvents = child as ChildProcess & {
+      on: (event: string, listener: (...args: any[]) => void) => void
+    }
 
     child.stdout?.on('data', (chunk) => {
       const output = String(chunk).trim()
@@ -136,14 +144,14 @@ export class BackendProcessManager {
       }
     })
 
-    child.once('exit', (code, signal) => {
+    childEvents.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
       if (this.child?.pid === child.pid) {
         this.child = null
       }
       console.warn('[BackendProcessManager] backend exited', { code, signal })
     })
 
-    child.once('error', (error) => {
+    childEvents.on('error', (error: Error) => {
       console.error('[BackendProcessManager] backend process error', error)
     })
 
@@ -239,8 +247,11 @@ export class BackendProcessManager {
   private async findFreePort(): Promise<number> {
     return await new Promise<number>((resolve, reject) => {
       const server = net.createServer()
+      const serverEvents = server as net.Server & {
+        on: (event: string, listener: (...args: any[]) => void) => void
+      }
 
-      server.once('error', (error) => reject(error))
+      serverEvents.on('error', (error: Error) => reject(error))
       server.listen(0, LOOPBACK_HOST, () => {
         const address = server.address()
         if (!address || typeof address === 'string') {

@@ -3,6 +3,8 @@
 import type { ToolCallInput } from './type/ai-chat';
 import type { Tab } from './components/Browser/types';
 import type { ScriptRunOverlaySnapshot } from './components/Browser/ScriptRunOverlayPanel';
+import type { AuthCheckResult, AuthLoginResult, AuthStateChangedPayload } from '../shared/contracts/auth';
+import type { OverlayRecordingStateSnapshot, RecordingStopResult } from '../shared/contracts/recording';
 
 type OverlayRect = {
   x: number;
@@ -35,37 +37,6 @@ type UserMenuPayload = {
     id: string;
     username: string;
   };
-};
-
-type OverlayRecordingStateSnapshot = {
-  activeTabUrl: string;
-  browserStatus: {
-    is_running?: boolean;
-    engine?: string;
-  };
-  recordingStatus: {
-    is_recording?: boolean;
-    in_page_stopped?: boolean;
-    actions?: Array<Record<string, unknown>>;
-    downloaded_files?: Array<Record<string, unknown>>;
-    start_url?: string;
-  };
-  modeState: {
-    extractMode: boolean;
-    extractType: 'text' | 'html' | 'attribute';
-    aiExtractMode: boolean;
-    aiFormFillMode: boolean;
-    currentActionText: string;
-    currentActionTimestamp: number;
-  };
-};
-
-type RecordingStopResult = {
-  ok: boolean;
-  actions: Array<Record<string, unknown>>;
-  downloaded_files: Array<Record<string, unknown>>;
-  start_url: string;
-  error?: string;
 };
 
 declare global {
@@ -204,29 +175,13 @@ interface Window {
     ensureBackendBridge: (token?: string | null) => Promise<boolean>
   }
   authAPI: {
-    check: () => Promise<{
-      state: 'authenticated' | 'need_login' | 'error'
-      user?: { id: string; username: string }
-      reason?: string
-    }>
-    login: (username: string, password: string) => Promise<{
-      success: boolean
-      error?: string
-      user?: { id: string; username: string }
-    }>
-    register: (username: string, password: string) => Promise<{
-      success: boolean
-      error?: string
-      user?: { id: string; username: string }
-    }>
+    check: () => Promise<AuthCheckResult>
+    login: (username: string, password: string) => Promise<AuthLoginResult>
+    register: (username: string, password: string) => Promise<AuthLoginResult>
     getToken: () => Promise<string | null>
     logout: () => void
     onStateChanged: (
-      callback: (event: any, data: {
-        state: 'authenticated' | 'need_login' | 'error' | 'welcome'
-        user?: { id: string; username: string }
-        reason?: string
-      }) => void
+      callback: (event: any, data: AuthStateChangedPayload) => void
     ) => () => void
   }
   backendAPI?: {
