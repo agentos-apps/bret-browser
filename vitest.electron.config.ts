@@ -9,7 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['electron/tests/**/*.test.ts'],
+    include: ['electron/**/*.test.ts', 'src/**/*.test.ts'],
     setupFiles: ['electron/tests/setup/vitest.main.setup.ts'],
     clearMocks: true,
     restoreMocks: true,
