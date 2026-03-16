@@ -1,0 +1,17 @@
+import path from 'node:path'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, 'src'),
+    },
+  },
+  test: {
+    environment: 'node',
+    include: ['electron/tests/**/*.test.ts'],
+    setupFiles: ['electron/tests/setup/vitest.main.setup.ts'],
+    clearMocks: true,
+    restoreMocks: true,
+  },
+})

@@ -39,9 +39,14 @@ jobs:
       - name: Frontend pretest
         run: pnpm pretest
 
+      - name: Electron tests
+        run: pnpm test:electron
+
       - name: Backend tests
-        working-directory: backend
-        run: go test ./...
+        run: pnpm test:backend:go
+
+      - name: Backend integration tests
+        run: pnpm test:backend:integration
 
   build-mac:
     runs-on: macos-14

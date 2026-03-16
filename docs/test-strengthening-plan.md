@@ -2,6 +2,43 @@
 
 本文档用于约束 Bret Browser 当前阶段的测试补强方向，范围聚焦在 `backend` 与 `electron` 两个模块。
 
+## 当前落地状态
+
+截至当前代码状态，以下内容已经落地：
+
+- 已建立 `backend/tests/` 与 `electron/tests/`。
+- 已补齐 `electron/tests/setup/`、`vitest.electron.config.ts` 与统一测试脚本。
+- 已完成第一阶段首批测试文件，并额外补充了 `ViewLayoutManager`、`RecordingCoordinator`、`RecordingStatePublisher`、`tabs.ipc`、`navigation.ipc`、`backend bridge` 超时/异常场景。
+- 已接入本地统一测试命令：
+  - `pnpm test:electron`
+  - `pnpm test:backend:go`
+  - `pnpm test:backend:integration`
+  - `pnpm test:ci`
+- 已接入 CI：
+  - [ci.yml](/Users/shui/WebstormProjects/bret-browser/.github/workflows/ci.yml)
+  - [release.yml](/Users/shui/WebstormProjects/bret-browser/.github/workflows/release.yml) 的 `validate` 阶段已覆盖新增测试入口
+
+当前已落地的集中测试文件包括：
+
+- backend
+  - `backend/tests/api/auth_flow_test.go`
+  - `backend/tests/api/scripts_crud_test.go`
+  - `backend/tests/api/tool_register_test.go`
+  - `backend/tests/agent/session_flow_test.go`
+  - `backend/tests/bridge/callback_registry_integration_test.go`
+  - `backend/tests/bridge/bret_browser_tools_integration_test.go`
+- electron
+  - `electron/tests/main/BackendBridge.test.ts`
+  - `electron/tests/main/AgentExecutor.test.ts`
+  - `electron/tests/main/TabManager.test.ts`
+  - `electron/tests/main/ViewLayoutManager.test.ts`
+  - `electron/tests/main/RecordingCoordinator.test.ts`
+  - `electron/tests/main/RecordingStatePublisher.test.ts`
+  - `electron/tests/ipc/backend.ipc.test.ts`
+  - `electron/tests/ipc/tabs.ipc.test.ts`
+  - `electron/tests/ipc/navigation.ipc.test.ts`
+  - `electron/tests/bootstrap/BrowserModeRuntime.test.ts`
+
 当前原则：
 
 - UI 渲染层暂不纳入测试范围。
@@ -67,6 +104,12 @@
 这两个目录用于承接更高一层的集成测试、流程回归测试和跨模块场景测试。
 
 这里的“系统测试”不是指跨进程桌面 E2E，而是指在模块边界内，对关键业务链路做可控的系统级验证。
+
+需要特别说明：
+
+- `backend/tests/` 不是 Go 常规单测的替代目录。
+- Go 的纯逻辑测试、包内行为测试，仍然优先放在对应包目录的 `_test.go` 文件中。
+- `backend/tests/` 只承接跨包场景、HTTP 集成、桥接回归、系统级流程测试。
 
 ## 目录约定
 
@@ -134,6 +177,53 @@ electron/
 - `ipc/` 测 IPC 注册和参数转发边界。
 - `bootstrap/` 测应用在认证态与浏览器态之间的初始化流程。
 
+## Electron 测试前置约束
+
+`electron/main` 的测试可行性，取决于是否先解决 Electron runtime 依赖问题。
+
+项目现状下，以下模块都不能被当作“普通 TS 类”直接在 Vitest Node 环境里运行：
+
+- `TabManager`
+- `AgentExecutor`
+- `AppBootstrap`
+- 直接依赖 `BrowserWindow`、`BrowserView`、`webContents`、`app`、`dialog`、`Menu` 的模块
+
+因此第一阶段必须先明确测试策略，而不是直接写测试文件。
+
+### 默认策略
+
+第一阶段采用以下策略：
+
+1. 使用 `vi.mock('electron', ...)` 提供主进程测试所需的全局 mock。
+2. 对 `TabManager`、`webContents`、`BrowserWindow`、`BrowserView` 使用 fake 对象。
+3. 对 `AgentExecutor`、IPC、bootstrap 相关测试，优先通过依赖注入或适配层隔离 Electron runtime。
+4. 不在第一阶段依赖真实 Electron GUI 进程。
+
+### 可测性改造原则
+
+如果某个 manager 无法在不启动真实 Electron 的前提下测试，则允许先做轻量可测性改造，再补测试。
+
+允许的改造包括：
+
+- 抽出接口或 adapter
+- 将 Electron 全局访问收口到独立模块
+- 将纯逻辑与副作用逻辑拆开
+- 将构造函数中的硬依赖改为可传入依赖
+
+不建议在第一阶段做大规模架构重写。
+
+### AgentExecutor 特别说明
+
+[AgentExecutor.ts](/Users/shui/WebstormProjects/bret-browser/electron/main/managers/AgentExecutor.ts) 当前是高复杂度分发器，直接围绕实现细节堆测试，容易得到脆弱测试。
+
+因此第一阶段对 `AgentExecutor` 的策略是：
+
+- 只验证外部契约
+- 只关注输入工具名、参数、active tab 状态与输出 `ActionResult`
+- 不深入断言内部调用顺序和私有实现细节
+
+如果在测试落地时发现 mock 成本持续升高，应先做轻量拆分，再扩展覆盖范围。
+
 ## backend 补强重点
 
 ### API 路由回归
@@ -176,6 +266,8 @@ electron/
 - 回调超时、无注册、响应异常时是否稳定失败
 
 这部分是后端与 Electron 协作的关键边界，应作为独立测试组维护。
+
+并且这部分应进入第一阶段首批测试范围，而不是后续再补。
 
 ### Storage 与中间件
 
@@ -260,7 +352,7 @@ electron/
 1. `backend/tests/api/auth_flow_test.go`
 2. `backend/tests/api/scripts_crud_test.go`
 3. `backend/tests/api/tool_register_test.go`
-4. `backend/tests/api/mcp_services_test.go`
+4. `backend/tests/bridge/callback_registry_integration_test.go`
 5. `backend/tests/agent/session_flow_test.go`
 
 ### electron
@@ -276,6 +368,7 @@ electron/
 - 覆盖高风险主链路
 - 同时覆盖后端和 Electron 主进程
 - 可在不引入高成本 E2E 的前提下快速建立回归保护网
+- 将 backend callback registry 边界提前纳入首批，优先保护 Electron 与 Go Backend 的工具桥接链路
 
 ## 执行方式
 
@@ -299,6 +392,23 @@ electron/
 - `test:backend:integration` 用于只跑集中式后端测试。
 - `test:electron` 只跑 Electron 主进程测试，不覆盖 UI 层。
 
+### Vitest 配置要求
+
+第一阶段在补 `electron/tests/` 之前，应先补齐以下配置能力：
+
+1. 单独的主进程测试 setup 文件，例如 `electron/tests/setup/vitest.main.setup.ts`
+2. `electron` 模块的统一 mock 入口，例如 `electron/tests/setup/electron-mocks.ts`
+3. 适配当前工程路径别名和 TS 编译配置的 Vitest 配置
+4. 允许在 Node 环境下运行，不依赖浏览器 DOM
+
+建议要求：
+
+- `environment` 使用 Node
+- 在 setup 中统一注入 `electron` mock
+- 对主进程测试需要的公共 fake 对象集中复用，避免每个测试文件各写一套
+
+如果这部分基础设施未先完成，`electron/tests/` 很可能在第一批测试中就卡住。
+
 ## 测试实现约束
 
 为了避免测试体系失控，新增测试时应遵循以下约束：
@@ -309,6 +419,8 @@ electron/
 4. 对文件系统与数据库操作，统一使用临时目录和测试数据。
 5. 新增系统测试优先放到 `tests/`，纯逻辑单测继续贴近模块。
 6. 测试命名要体现业务场景，不使用无语义命名。
+7. `AgentExecutor` 这类高复杂模块，第一阶段只测公开契约，不做实现细节快照式断言。
+8. Electron 主进程测试必须优先复用统一 mock 基础设施，避免在测试文件内重复拼装 runtime。
 
 ## 分阶段推进建议
 
@@ -316,19 +428,38 @@ electron/
 
 目标：建立最小可用回归保护网。
 
-- 建立 `backend/tests/` 与 `electron/tests/` 基础目录
-- 补齐测试 setup、helper 和 mock 基础设施
-- 完成首批 10 个高价值测试文件
-- 接入本地统一执行命令
+已完成：
+
+- 已建立 `backend/tests/` 与 `electron/tests/` 基础目录
+- 已补齐测试 setup、helper 和 mock 基础设施
+- 已完成首批 10 个高价值测试文件
+- 已接入本地统一执行命令
+
+第一阶段完成标准：
+
+- 已满足：首批 10 个测试文件已落地并可稳定执行
+- 已满足：`pnpm test:electron` 可运行 `electron/tests/`
+- 已满足：`cd backend && go test ./tests/...` 可运行后端集中测试
+- 已满足：新增测试不依赖真实 LLM、真实远程 MCP 服务、真实 Electron GUI
+- 已满足：已覆盖三类高风险链路：后端桥接边界、主进程工具分发、核心 API 回归
 
 ### 第二阶段
 
 目标：覆盖剩余核心管理器和关键异常路径。
 
-- 扩充 `AgentExecutor` 工具分支覆盖
-- 扩充 `BackendBridge` 错误路径与并发行为测试
-- 覆盖更多 script、recording、layout 相关模块
-- 将关键测试纳入 CI
+已完成：
+
+- 已扩充 `AgentExecutor` 工具分支覆盖
+- 已扩充 `BackendBridge` 错误路径与并发行为测试
+- 已扩充 backend bridge 超时、异常响应场景
+- 已覆盖更多 `recording`、`layout`、`ipc` 相关模块
+- 已将关键测试纳入 CI
+
+未完成 / 可继续推进：
+
+- `BackendBridge` 重复注册与更复杂恢复路径
+- 更多 `script run` / `recording` 深层异常场景
+- `ShellViewManager`、`AuthModeRuntime` 等剩余核心模块
 
 ### 第三阶段
 

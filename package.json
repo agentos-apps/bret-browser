@@ -27,7 +27,12 @@
     "release:win": "pnpm build:web && pnpm build:backend && electron-builder --config electron-builder.config.cjs --win nsis --publish always",
     "build": "pnpm build:mac:zip",
     "preview": "vite preview",
-    "pretest": "vite build --mode=test"
+    "pretest": "vite build --mode=test",
+    "test:electron": "vitest run --config vitest.electron.config.ts",
+    "test:electron:watch": "vitest --config vitest.electron.config.ts",
+    "test:backend:go": "cd backend && go test ./...",
+    "test:backend:integration": "cd backend && go test ./tests/...",
+    "test:ci": "pnpm test:electron && pnpm test:backend:go"
   },
   "dependencies": {
     "electron-updater": "^6.3.9",

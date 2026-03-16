@@ -1,0 +1,272 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => {
+  let nextWebContentsId = 1
+  const viewInstances: any[] = []
+
+  const appGetPathMock = vi.fn(() => '/tmp/bret-tests')
+  const shellOpenExternalMock = vi.fn()
+  const loadSettingsFromDiskMock = vi.fn(() => ({
+    searchEngine: 'google',
+    homePage: 'https://example.com',
+    askBeforeDownload: false,
+    sendDoNotTrack: false,
+    blockThirdPartyCookies: false,
+  }))
+  const saveSettingsToDiskMock = vi.fn()
+  const loadHistoryFromDiskMock = vi.fn(() => [])
+  const saveHistoryToDiskMock = vi.fn()
+  const loadDownloadsFromDiskMock = vi.fn(() => [])
+  const saveDownloadsToDiskMock = vi.fn()
+  const bindStandardEditShortcutsMock = vi.fn()
+  const prepareWillDownloadMock = vi.fn()
+  const contextMenuShowMock = vi.fn()
+  const renderNavigationErrorMock = vi.fn()
+  const shouldRenderHttpStatusErrorMock = vi.fn(() => false)
+  const extractHttpStatusTextMock = vi.fn(() => 'Bad Gateway')
+  const sessionOnMock = vi.fn()
+  const webRequestOnCompletedMock = vi.fn()
+  const webRequestOnErrorOccurredMock = vi.fn()
+
+  class MockWebContentsView {
+    webContents: any
+    setBounds = vi.fn()
+
+    constructor() {
+      const handlers = new Map<string, Function[]>()
+      this.webContents = {
+        id: nextWebContentsId++,
+        loadURL: vi.fn(),
+        on: vi.fn((event: string, handler: Function) => {
+          const list = handlers.get(event) ?? []
+          list.push(handler)
+          handlers.set(event, list)
+        }),
+        once: vi.fn((event: string, handler: Function) => {
+          const wrapped = (...args: unknown[]) => handler(...args)
+          const list = handlers.get(event) ?? []
+          list.push(wrapped)
+          handlers.set(event, list)
+        }),
+        emit: (event: string, ...args: unknown[]) => {
+          for (const handler of handlers.get(event) ?? []) {
+            handler(...args)
+          }
+        },
+        setWindowOpenHandler: vi.fn(),
+        executeJavaScript: vi.fn().mockResolvedValue(undefined),
+        reload: vi.fn(),
+        goBack: vi.fn(),
+        goForward: vi.fn(),
+        isDestroyed: vi.fn(() => false),
+        getURL: vi.fn(() => 'https://example.com'),
+        send: vi.fn(),
+      }
+      viewInstances.push(this)
+    }
+  }
+
+  return {
+    viewInstances,
+    appGetPathMock,
+    shellOpenExternalMock,
+    loadSettingsFromDiskMock,
+    saveSettingsToDiskMock,
+    loadHistoryFromDiskMock,
+    saveHistoryToDiskMock,
+    loadDownloadsFromDiskMock,
+    saveDownloadsToDiskMock,
+    bindStandardEditShortcutsMock,
+    prepareWillDownloadMock,
+    contextMenuShowMock,
+    renderNavigationErrorMock,
+    shouldRenderHttpStatusErrorMock,
+    extractHttpStatusTextMock,
+    sessionOnMock,
+    webRequestOnCompletedMock,
+    webRequestOnErrorOccurredMock,
+    MockWebContentsView,
+  }
+})
+
+vi.mock('electron', async () => {
+  const actual = await vi.importActual<typeof import('electron')>('electron')
+  return {
+    ...actual,
+    app: {
+      getPath: mocks.appGetPathMock,
+    },
+    shell: {
+      openExternal: mocks.shellOpenExternalMock,
+    },
+    session: {
+      defaultSession: {
+        on: mocks.sessionOnMock,
+        webRequest: {
+          onCompleted: mocks.webRequestOnCompletedMock,
+          onErrorOccurred: mocks.webRequestOnErrorOccurredMock,
+        },
+      },
+    },
+    WebContentsView: mocks.MockWebContentsView,
+  }
+})
+
+vi.mock('../../main/shortcuts/editShortcuts', () => ({
+  bindStandardEditShortcuts: mocks.bindStandardEditShortcutsMock,
+}))
+
+vi.mock('../../main/managers/tab-manager/browserSettings', () => ({
+  DEFAULT_BROWSER_SETTINGS: {
+    searchEngine: 'google',
+    homePage: 'https://example.com',
+    askBeforeDownload: false,
+    sendDoNotTrack: false,
+    blockThirdPartyCookies: false,
+  },
+  isSearchEngineKey: vi.fn(() => true),
+  loadSettingsFromDisk: mocks.loadSettingsFromDiskMock,
+  parseBooleanParam: vi.fn((_value: string | null, fallback: boolean) => fallback),
+  saveSettingsToDisk: mocks.saveSettingsToDiskMock,
+}))
+
+vi.mock('../../main/managers/tab-manager/persistence', () => ({
+  loadDownloadsFromDisk: mocks.loadDownloadsFromDiskMock,
+  loadHistoryFromDisk: mocks.loadHistoryFromDiskMock,
+  saveDownloadsToDisk: mocks.saveDownloadsToDiskMock,
+  saveHistoryToDisk: mocks.saveHistoryToDiskMock,
+}))
+
+vi.mock('../../main/managers/tab-manager/TabContextMenuService', () => ({
+  TabContextMenuService: class {
+    show = mocks.contextMenuShowMock
+    prepareWillDownload = mocks.prepareWillDownloadMock
+  },
+}))
+
+vi.mock('../../main/managers/tab-manager/NavigationErrorRenderer', () => ({
+  NavigationErrorRenderer: class {
+    render = mocks.renderNavigationErrorMock
+    shouldRenderHttpStatusError = mocks.shouldRenderHttpStatusErrorMock
+    extractHttpStatusText = mocks.extractHttpStatusTextMock
+  },
+}))
+
+import { TabManager } from '../../main/managers/TabManager'
+
+describe('TabManager', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.viewInstances.length = 0
+  })
+
+  function createManager() {
+    const window = {
+      contentView: {
+        addChildView: vi.fn(),
+        removeChildView: vi.fn(),
+      },
+      webContents: {
+        send: vi.fn(),
+      },
+      close: vi.fn(),
+      getContentSize: vi.fn(() => [1280, 720]),
+      setContentSize: vi.fn(),
+    }
+
+    const layoutManager = {
+      applyToPageView: vi.fn(),
+      refreshWindowSize: vi.fn(),
+    }
+
+    const broadcastToUI = vi.fn()
+    const manager = new TabManager(
+      window as never,
+      layoutManager as never,
+      '/Users/shui/WebstormProjects/bret-browser/public',
+      broadcastToUI,
+      () => 'http://127.0.0.1:8080',
+    )
+
+    return { manager, window, layoutManager, broadcastToUI }
+  }
+
+  it('创建标签页时自动激活并广播状态', () => {
+    const { manager, window, layoutManager, broadcastToUI } = createManager()
+
+    const tab = manager.createTab('example.com')
+
+    expect(tab.id).toBe(1)
+    expect(tab.url).toBe('https://example.com')
+    expect(tab.view.webContents.loadURL).toHaveBeenCalledWith('https://example.com')
+    expect(layoutManager.applyToPageView).toHaveBeenCalledWith(tab.view)
+    expect(window.contentView.addChildView).toHaveBeenCalledWith(tab.view, 0)
+    expect(manager.getActiveTabId()).toBe(1)
+    expect(manager.getActiveTab()).toBe(tab)
+    expect(manager.listTabs()).toEqual([
+      {
+        id: 1,
+        title: '新标签页',
+        url: 'https://example.com',
+        favicon: undefined,
+        active: true,
+      },
+    ])
+    expect(broadcastToUI).toHaveBeenCalledWith('tab:created', expect.objectContaining({ id: 1 }))
+    expect(broadcastToUI).toHaveBeenCalledWith('tab:active', { id: 1 })
+  })
+
+  it('切换活动标签页时移除旧视图并应用新布局', () => {
+    const { manager, window, layoutManager, broadcastToUI } = createManager()
+
+    const first = manager.createTab('https://one.example')
+    const second = manager.createTab('https://two.example')
+    vi.clearAllMocks()
+
+    manager.setActiveTab(first.id)
+
+    expect(window.contentView.removeChildView).toHaveBeenCalledWith(second.view)
+    expect(window.contentView.addChildView).toHaveBeenCalledWith(first.view, 0)
+    expect(layoutManager.applyToPageView).toHaveBeenCalledWith(first.view)
+    expect(manager.getActiveTabId()).toBe(first.id)
+    expect(broadcastToUI).toHaveBeenCalledWith('tab:active', { id: first.id })
+  })
+
+  it('关闭活动标签页时切换到剩余标签页，关闭最后一个标签页时关闭窗口', () => {
+    const { manager, window, broadcastToUI } = createManager()
+
+    const first = manager.createTab('https://one.example')
+    const second = manager.createTab('https://two.example')
+    vi.clearAllMocks()
+
+    manager.closeTab(second.id)
+
+    expect(window.contentView.removeChildView).toHaveBeenCalledWith(second.view)
+    expect(manager.getActiveTabId()).toBe(first.id)
+    expect(manager.getActiveTab()).toBe(first)
+    expect(broadcastToUI).toHaveBeenCalledWith('tab:destroyed', { id: second.id })
+
+    vi.clearAllMocks()
+    manager.closeTab(first.id)
+
+    expect(window.close).toHaveBeenCalled()
+    expect(manager.getActiveTab()).toBeUndefined()
+    expect(broadcastToUI).toHaveBeenCalledWith('tab:destroyed', { id: first.id })
+  })
+
+  it('关闭全部标签页时清空状态并移除所有视图', () => {
+    const { manager, window } = createManager()
+
+    const first = manager.createTab('https://one.example')
+    const second = manager.createTab('https://two.example')
+    vi.clearAllMocks()
+
+    manager.closeAllTabs()
+
+    expect(window.contentView.removeChildView).toHaveBeenCalledWith(first.view)
+    expect(window.contentView.removeChildView).toHaveBeenCalledWith(second.view)
+    expect(manager.listTabs()).toEqual([])
+    expect(manager.getActiveTab()).toBeUndefined()
+    expect(manager.getActiveTabId()).toBeNull()
+  })
+})
