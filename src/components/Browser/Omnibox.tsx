@@ -169,6 +169,18 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
     tryFocus(0);
   }, [clearFocusRetry]);
 
+  const focusOmnibox = useCallback(() => {
+    focusRetryTokenRef.current += 1;
+    clearFocusRetry();
+    const input = inputRef.current;
+    if (!input) return;
+    window.browserAPI?.focusTopView?.();
+    window.focus();
+    input.focus({ preventScroll: true });
+    input.select();
+    setIsFocused(true);
+  }, [clearFocusRetry]);
+
   useEffect(() => {
     if (activeTab) {
       const val = isNewTabUrl(activeTab.url) ? '' : activeTab.url;
@@ -530,11 +542,15 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
         closePanel(true);
       }
     });
+    const removeFocus = window.shellEventAPI.onOmniboxFocus(() => {
+      focusOmnibox();
+    });
     return () => {
       removeClose();
       removeSelect();
+      removeFocus();
     };
-  }, [closePanel, commitNavigation]);
+  }, [closePanel, commitNavigation, focusOmnibox]);
 
   return (
     <div

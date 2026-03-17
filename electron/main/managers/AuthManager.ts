@@ -9,6 +9,13 @@ interface PersistedAuth {
   user: AuthUser
 }
 
+type AuthBackendResponse = {
+  token?: string
+  user?: AuthUser
+  error?: string
+  message?: string
+}
+
 export class AuthManager {
   private token: string | null = null
   private user: AuthUser | null = null
@@ -59,7 +66,7 @@ export class AuthManager {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
-      })
+      }) as AuthBackendResponse
 
       if (!response.token || !response.user) {
         return {
@@ -99,7 +106,7 @@ export class AuthManager {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
-      })
+      }) as AuthBackendResponse
 
       // 注册成功后自动登录
       if (!response.token || !response.user) {

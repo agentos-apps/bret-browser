@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
   const bindStandardEditShortcutsMock = vi.fn()
+  const bindBrowserShortcutsMock = vi.fn()
   const viewInstances: any[] = []
 
   class MockWebContentsView {
@@ -34,6 +35,7 @@ const mocks = vi.hoisted(() => {
 
   return {
     bindStandardEditShortcutsMock,
+    bindBrowserShortcutsMock,
     viewInstances,
     MockWebContentsView,
   }
@@ -49,6 +51,10 @@ vi.mock('electron', async () => {
 
 vi.mock('../../main/shortcuts/editShortcuts', () => ({
   bindStandardEditShortcuts: mocks.bindStandardEditShortcutsMock,
+}))
+
+vi.mock('../../main/shortcuts/browserShortcuts', () => ({
+  bindBrowserShortcuts: mocks.bindBrowserShortcutsMock,
 }))
 
 import { ShellViewManager } from '../../main/managers/ShellViewManager'
@@ -83,6 +89,16 @@ describe('ShellViewManager', () => {
 
   it('initialize 会创建 top/side/overlay 视图并应用布局', async () => {
     const { manager, window, layoutManager, resolveUrl } = createManager()
+    manager.setBrowserShortcutActions({
+      createTab: vi.fn(),
+      closeActiveTab: vi.fn(),
+      focusOmnibox: vi.fn(),
+      goBackActiveTab: vi.fn(),
+      goForwardActiveTab: vi.fn(),
+      reloadActiveTab: vi.fn(),
+      switchToLastTab: vi.fn(),
+      switchToTabByIndex: vi.fn(),
+    })
     const initPromise = manager.initialize()
 
     expect(mocks.viewInstances).toHaveLength(3)
@@ -99,6 +115,7 @@ describe('ShellViewManager', () => {
     await initPromise
 
     expect(mocks.bindStandardEditShortcutsMock).toHaveBeenCalledTimes(3)
+    expect(mocks.bindBrowserShortcutsMock).toHaveBeenCalledTimes(3)
   })
 
   it('支持 overlay bounds、交互切换与广播', async () => {
@@ -115,6 +132,7 @@ describe('ShellViewManager', () => {
     manager.sendToSide('side:test', 2)
     manager.broadcast('all:test', { all: true })
     manager.focusTopView()
+    manager.focusOmnibox()
     manager.openTopDevTools()
     manager.openSideDevTools()
     manager.openOverlayDevTools()
@@ -128,6 +146,7 @@ describe('ShellViewManager', () => {
     expect(mocks.viewInstances[0].webContents.send).toHaveBeenCalledWith('all:test', { all: true })
     expect(mocks.viewInstances[2].webContents.send).toHaveBeenCalledWith('all:test', { all: true })
     expect(mocks.viewInstances[1].webContents.focus).toHaveBeenCalled()
+    expect(mocks.viewInstances[1].webContents.send).toHaveBeenLastCalledWith('omnibox:focus')
     expect(mocks.viewInstances[1].webContents.openDevTools).toHaveBeenCalledWith({ mode: 'detach' })
     expect(mocks.viewInstances[0].webContents.openDevTools).toHaveBeenCalledWith({ mode: 'detach' })
     expect(mocks.viewInstances[2].webContents.openDevTools).toHaveBeenCalledWith({ mode: 'detach' })

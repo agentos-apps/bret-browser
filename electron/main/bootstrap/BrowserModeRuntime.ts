@@ -6,6 +6,7 @@ import { RecordingStatePublisher } from '../managers/RecordingStatePublisher'
 import { ShellViewManager } from '../managers/ShellViewManager'
 import { TabManager } from '../managers/TabManager'
 import { ViewLayoutManager } from '../managers/ViewLayoutManager'
+import { createBrowserShortcutActionContext } from '../shortcuts/browserShortcuts'
 import type { ManagerContext } from '../types'
 import type { AppRuntimeState } from './types'
 
@@ -52,6 +53,7 @@ export class BrowserModeRuntime {
       PRELOAD_PATH,
       appWindow.getRendererUrl.bind(appWindow),
     )
+    shellViewManager.setBrowserShortcutActions(createBrowserShortcutActionContext(this.getManagerContext()))
 
     await shellViewManager.initialize()
 
@@ -65,6 +67,7 @@ export class BrowserModeRuntime {
       shellViewManager.broadcast.bind(shellViewManager),
       this.getBackendBaseUrl,
     )
+    tabManager.setBrowserShortcutActions(createBrowserShortcutActionContext(this.getManagerContext()))
 
     const agentExecutor = new AgentExecutor(tabManager, {
       sendToOverlay: (channel, payload) => {

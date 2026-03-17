@@ -1,5 +1,6 @@
 import { Menu, MenuItemConstructorOptions } from 'electron'
 import type { ManagerContext } from '../types'
+import { createBrowserMenu } from '../shortcuts/browserShortcuts'
 
 /**
  * 创建应用菜单（始终提供编辑菜单；开发模式附加 DevTools 菜单）
@@ -18,6 +19,7 @@ export function createDevToolsMenu(context: ManagerContext): Menu {
       label: '编辑',
       role: 'editMenu',
     },
+    createBrowserMenu(context),
     ...(process.env.VITE_DEV_SERVER_URL
       ? [
           {

@@ -70,7 +70,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
       }
     });
 
-    const unsubscribe = window.authAPI?.onStateChanged?.((_, data) => {
+    const unsubscribe = window.authAPI?.onStateChanged?.((data) => {
       if (data.state === 'authenticated' && data.user) {
         setUser(data.user);
       } else {

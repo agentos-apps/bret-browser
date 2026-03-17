@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
   const loadDownloadsFromDiskMock = vi.fn(() => [])
   const saveDownloadsToDiskMock = vi.fn()
   const bindStandardEditShortcutsMock = vi.fn()
+  const bindBrowserShortcutsMock = vi.fn()
   const prepareWillDownloadMock = vi.fn()
   const contextMenuShowMock = vi.fn()
   const renderNavigationErrorMock = vi.fn()
@@ -77,6 +78,7 @@ const mocks = vi.hoisted(() => {
     loadDownloadsFromDiskMock,
     saveDownloadsToDiskMock,
     bindStandardEditShortcutsMock,
+    bindBrowserShortcutsMock,
     prepareWillDownloadMock,
     contextMenuShowMock,
     renderNavigationErrorMock,
@@ -114,6 +116,10 @@ vi.mock('electron', async () => {
 
 vi.mock('../../main/shortcuts/editShortcuts', () => ({
   bindStandardEditShortcuts: mocks.bindStandardEditShortcutsMock,
+}))
+
+vi.mock('../../main/shortcuts/browserShortcuts', () => ({
+  bindBrowserShortcuts: mocks.bindBrowserShortcutsMock,
 }))
 
 vi.mock('../../main/managers/tab-manager/browserSettings', () => ({
@@ -193,6 +199,16 @@ describe('TabManager', () => {
 
   it('创建标签页时自动激活并广播状态', () => {
     const { manager, window, layoutManager, broadcastToUI } = createManager()
+    manager.setBrowserShortcutActions({
+      createTab: vi.fn(),
+      closeActiveTab: vi.fn(),
+      focusOmnibox: vi.fn(),
+      goBackActiveTab: vi.fn(),
+      goForwardActiveTab: vi.fn(),
+      reloadActiveTab: vi.fn(),
+      switchToLastTab: vi.fn(),
+      switchToTabByIndex: vi.fn(),
+    })
 
     const tab = manager.createTab('example.com')
 
@@ -201,6 +217,7 @@ describe('TabManager', () => {
     expect(tab.view.webContents.loadURL).toHaveBeenCalledWith('https://example.com')
     expect(layoutManager.applyToPageView).toHaveBeenCalledWith(tab.view)
     expect(window.contentView.addChildView).toHaveBeenCalledWith(tab.view, 0)
+    expect(mocks.bindBrowserShortcutsMock).toHaveBeenCalledWith(tab.view.webContents, expect.any(Object))
     expect(manager.getActiveTabId()).toBe(1)
     expect(manager.getActiveTab()).toBe(tab)
     expect(manager.listTabs()).toEqual([

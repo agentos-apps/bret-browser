@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ViewLayoutManager } from './ViewLayoutManager'
 import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
+import { bindBrowserShortcuts, type BrowserShortcutActionContext } from '../shortcuts/browserShortcuts'
 import { DEFAULT_BROWSER_SETTINGS, INTERNAL_PAGE_FILE_MAP } from './tab-manager/constants'
 import { TabContextMenuService } from './tab-manager/TabContextMenuService'
 import { NavigationErrorRenderer } from './tab-manager/NavigationErrorRenderer'
@@ -55,6 +56,7 @@ export class TabManager {
   private readonly maxLogEntries = 200
   private readonly maxDownloadRecords = 200
   private readonly maxHistoryRecords = 500
+  private browserShortcutActions: BrowserShortcutActionContext | null = null
 
   constructor(
     window: BrowserWindow,
@@ -107,6 +109,10 @@ export class TabManager {
     }
   }
 
+  setBrowserShortcutActions(actions: BrowserShortcutActionContext) {
+    this.browserShortcutActions = actions
+  }
+
   createTab(url?: string) {
     // 默认打开新标签页
     const resolvedTarget = this.resolveTargetUrl(url || this.newTabUrl)
@@ -120,6 +126,9 @@ export class TabManager {
       }
     })
     bindStandardEditShortcuts(view.webContents)
+    if (this.browserShortcutActions) {
+      bindBrowserShortcuts(view.webContents, this.browserShortcutActions)
+    }
 
     // Handle new windows
     view.webContents.setWindowOpenHandler(({ url }) => {

@@ -45,6 +45,10 @@ export function registerOverlayHandlers(context: ManagerContext) {
     context.shellViewManager?.sendToTop('omnibox:select', { url })
   })
 
+  ipcMain.on('shell:omnibox:focus', () => {
+    context.shellViewManager?.focusOmnibox()
+  })
+
   // 显示用户菜单
   ipcMain.on('shell:overlay:usermenu:show', (_event, payload) => {
     context.shellViewManager?.sendToOverlay('overlay:usermenu:show', payload)

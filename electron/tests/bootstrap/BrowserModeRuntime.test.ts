@@ -5,9 +5,11 @@ const mocks = vi.hoisted(() => {
   const broadcastShellViewManagerMock = vi.fn()
   const sendToOverlayMock = vi.fn()
   const destroyShellViewManagerMock = vi.fn()
+  const setBrowserShortcutActionsShellViewManagerMock = vi.fn()
   const createTabMock = vi.fn()
   const closeAllTabsMock = vi.fn()
   const getActiveTabMock = vi.fn()
+  const setBrowserShortcutActionsTabManagerMock = vi.fn()
   const backendBridgeStopMock = vi.fn()
   const recordingPublisherStartMock = vi.fn()
   const recordingPublisherStopMock = vi.fn()
@@ -18,9 +20,11 @@ const mocks = vi.hoisted(() => {
     broadcastShellViewManagerMock,
     sendToOverlayMock,
     destroyShellViewManagerMock,
+    setBrowserShortcutActionsShellViewManagerMock,
     createTabMock,
     closeAllTabsMock,
     getActiveTabMock,
+    setBrowserShortcutActionsTabManagerMock,
     backendBridgeStopMock,
     recordingPublisherStartMock,
     recordingPublisherStopMock,
@@ -30,11 +34,13 @@ const mocks = vi.hoisted(() => {
       broadcast: broadcastShellViewManagerMock,
       sendToOverlay: sendToOverlayMock,
       destroy: destroyShellViewManagerMock,
+      setBrowserShortcutActions: setBrowserShortcutActionsShellViewManagerMock,
     },
     tabManagerInstance: {
       createTab: createTabMock,
       closeAllTabs: closeAllTabsMock,
       getActiveTab: getActiveTabMock,
+      setBrowserShortcutActions: setBrowserShortcutActionsTabManagerMock,
     },
     backendBridgeInstance: {
       stop: backendBridgeStopMock,
@@ -61,6 +67,7 @@ vi.mock('../../main/managers/ShellViewManager', () => ({
     broadcast = mocks.broadcastShellViewManagerMock
     sendToOverlay = mocks.sendToOverlayMock
     destroy = mocks.destroyShellViewManagerMock
+    setBrowserShortcutActions = mocks.setBrowserShortcutActionsShellViewManagerMock
   },
 }))
 
@@ -69,6 +76,7 @@ vi.mock('../../main/managers/TabManager', () => ({
     createTab = mocks.createTabMock
     closeAllTabs = mocks.closeAllTabsMock
     getActiveTab = mocks.getActiveTabMock
+    setBrowserShortcutActions = mocks.setBrowserShortcutActionsTabManagerMock
   },
 }))
 
@@ -188,12 +196,14 @@ describe('BrowserModeRuntime', () => {
       createTab: mocks.createTabMock,
       closeAllTabs: mocks.closeAllTabsMock,
       getActiveTab: mocks.getActiveTabMock,
+      setBrowserShortcutActions: mocks.setBrowserShortcutActionsTabManagerMock,
     } as never
     state.shellViewManager = {
       initialize: mocks.initializeShellViewManagerMock,
       broadcast: mocks.broadcastShellViewManagerMock,
       sendToOverlay: mocks.sendToOverlayMock,
       destroy: mocks.destroyShellViewManagerMock,
+      setBrowserShortcutActions: mocks.setBrowserShortcutActionsShellViewManagerMock,
     } as never
 
     const runtime = new BrowserModeRuntime({

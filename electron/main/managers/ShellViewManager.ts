@@ -1,6 +1,7 @@
 import { BrowserWindow, Rectangle, WebContentsView } from 'electron'
 import { ViewLayoutManager } from './ViewLayoutManager'
 import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
+import { bindBrowserShortcuts, type BrowserShortcutActionContext } from '../shortcuts/browserShortcuts'
 
 type ShellViewKind = 'top' | 'side' | 'overlay'
 
@@ -19,6 +20,7 @@ export class ShellViewManager {
   private sideView: WebContentsView | null = null
   private overlayView: WebContentsView | null = null
   private overlayBounds: Rectangle | null = null
+  private browserShortcutActions: BrowserShortcutActionContext | null = null
 
   constructor(
     window: BrowserWindow,
@@ -30,6 +32,10 @@ export class ShellViewManager {
     this.layoutManager = layoutManager
     this.preload = preload
     this.resolveUrl = resolveUrl
+  }
+
+  setBrowserShortcutActions(actions: BrowserShortcutActionContext) {
+    this.browserShortcutActions = actions
   }
 
   async initialize(): Promise<void> {
@@ -84,6 +90,9 @@ export class ShellViewManager {
 
     view.webContents.loadURL(this.resolveUrl(kind))
     bindStandardEditShortcuts(view.webContents)
+    if (this.browserShortcutActions) {
+      bindBrowserShortcuts(view.webContents, this.browserShortcutActions)
+    }
 
     return view
   }
@@ -131,6 +140,11 @@ export class ShellViewManager {
 
   focusTopView() {
     this.topView?.webContents.focus()
+  }
+
+  focusOmnibox() {
+    this.focusTopView()
+    this.topView?.webContents.send('omnibox:focus')
   }
 
   broadcast(channel: string, payload?: any) {

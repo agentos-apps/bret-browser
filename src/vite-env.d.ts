@@ -68,6 +68,7 @@ interface Window {
     requestSettingsSync: () => void
     onOmniboxRequestClose: (listener: () => void) => () => void
     onOmniboxSelect: (listener: (payload: { url?: string }) => void) => () => void
+    onOmniboxFocus: (listener: () => void) => () => void
   }
   browserAPI: {
     updateLayout: (metrics: { sidebarWidth?: number, sidebarOpen?: boolean, headerHeight?: number }) => void
@@ -84,6 +85,7 @@ interface Window {
     setOverlayBounds: (bounds: OverlayRect | null) => void
     requestOmniboxClose: () => void
     selectOmniboxSuggestion: (url: string) => void
+    focusOmnibox: () => void
     showUserMenu: (payload: UserMenuPayload) => void
     hideUserMenu: () => void
     stopScriptRun: (runId?: string) => Promise<{ ok: boolean; stopped: boolean; runId: string | null }>

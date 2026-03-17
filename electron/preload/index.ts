@@ -75,6 +75,7 @@ const browserBridge = {
   setOverlayBounds: (bounds: OverlayRect | null) => ipcRenderer.send('shell:overlay:bounds', bounds),
   requestOmniboxClose: () => ipcRenderer.send('shell:omnibox:request-close'),
   selectOmniboxSuggestion: (url: string) => ipcRenderer.send('shell:omnibox:select', { url }),
+  focusOmnibox: () => ipcRenderer.send('shell:omnibox:focus'),
   showUserMenu: (payload: UserMenuPayload) => ipcRenderer.send('shell:overlay:usermenu:show', payload),
   hideUserMenu: () => ipcRenderer.send('shell:overlay:usermenu:hide'),
   stopScriptRun: (runId?: string) => ipcRenderer.invoke('shell:script-run:stop', { runId }),
@@ -114,6 +115,7 @@ const shellEventBridge = {
   requestSettingsSync: () => ipcRenderer.send('shell:settings:sync:request'),
   onOmniboxRequestClose: (listener: () => void) => onIpcSignal('omnibox:request-close', listener),
   onOmniboxSelect: (listener: (payload: OmniboxSelectPayload) => void) => onIpcEvent('omnibox:select', listener),
+  onOmniboxFocus: (listener: () => void) => onIpcSignal('omnibox:focus', listener),
 }
 
 const recordingBridge = {
