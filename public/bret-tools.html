@@ -321,6 +321,10 @@
         padding: 18px;
       }
 
+      .panel-body .list {
+        padding-top: 2px;
+      }
+
       .list {
         display: flex;
         flex-direction: column;
@@ -821,7 +825,6 @@
             <h2 class="panel-title">脚本列表</h2>
           </div>
           <div class="panel-body">
-            <div id="listOverview" class="overview-grid" style="margin-bottom:14px;"></div>
             <div id="listBox" class="list"></div>
           </div>
         </section>
@@ -1065,7 +1068,6 @@
         importErrorBox: document.getElementById('importErrorBox'),
         fileInput: document.getElementById('fileInput'),
         listBox: document.getElementById('listBox'),
-        listOverview: document.getElementById('listOverview'),
         formTitle: document.getElementById('formTitle'),
         visualModeBtn: document.getElementById('visualModeBtn'),
         jsonModeBtn: document.getElementById('jsonModeBtn'),
@@ -1430,16 +1432,6 @@
         return state.validationByScriptId[scriptId] || null
       }
 
-      function getValidationHealthText(scriptId) {
-        const record = getValidationRecord(scriptId)
-        if (!record) return '<span class="health-pill">未验证</span>'
-        const timeText = formatTime(record.timestamp)
-        if (record.success) {
-          return `<span class="health-pill ok">验证通过${timeText ? ` · ${escapeHtml(timeText)}` : ''}</span>`
-        }
-        return `<span class="health-pill fail">验证失败${timeText ? ` · ${escapeHtml(timeText)}` : ''}</span>`
-      }
-
       function normalizeScriptRunResult(script, result, executedAt) {
         const metadata = result && typeof result === 'object' ? result.metadata || {} : {}
         const extractedData =
@@ -1647,23 +1639,10 @@
         return []
       }
 
-      function renderListOverview() {
-        if (!els.listOverview) return
-        const scripts = getFilteredScripts()
-        const mcpCount = scripts.filter((item) => item && item.is_mcp_command).length
-        const validatedCount = scripts.filter((item) => state.validationByScriptId[item.id]).length
-        els.listOverview.innerHTML = [
-          createOverviewCard('当前结果', `${scripts.length} 条脚本`, '已应用搜索过滤'),
-          createOverviewCard('MCP 已启用', `${mcpCount} 条`, '可被 LLM 调用'),
-          createOverviewCard('已验证', `${validatedCount} 条`, '当前页面内缓存'),
-        ].join('')
-      }
-
       function renderList() {
         if (!els.listBox) return
         const filtered = getFilteredScripts()
         if (els.countText) els.countText.textContent = `共 ${filtered.length} 条`
-        renderListOverview()
 
         if (!filtered.length) {
           els.listBox.innerHTML = '<div class="list-empty">暂无脚本，请先创建或从后端导入。</div>'
@@ -1680,14 +1659,11 @@
           return `
             <article class="${activeClass}" data-script-id="${escapeHtml(script.id)}">
               <div class="item-title">${escapeHtml(script.name || '未命名脚本')}</div>
-              <div class="item-desc">${escapeHtml(script.description || '暂无描述')}</div>
-              <div class="item-meta">${escapeHtml(script.url ? `起始 URL: ${script.url}` : '未设置 URL')}</div>
               <div class="item-meta">${escapeHtml(`步骤: ${(script.actions || []).length}`)}${script.updated_at ? escapeHtml(` · 更新: ${formatTime(script.updated_at)}`) : ''}</div>
               ${tags ? `<div class="item-tags">${tags}</div>` : ''}
               <div class="item-row" style="margin-top:10px;">
                 <div>
-                  ${script.is_mcp_command ? '<span class="badge">MCP 已启用</span>' : ''}
-                  ${getValidationHealthText(script.id)}
+                  ${script.is_mcp_command ? '<span class="badge">已启用</span>' : ''}
                 </div>
                 <div class="item-actions">
                   <button type="button" data-action="item-validate" data-id="${escapeHtml(script.id)}" ${validating ? 'disabled' : ''}>${validating ? '验证中...' : '回放验证'}</button>
