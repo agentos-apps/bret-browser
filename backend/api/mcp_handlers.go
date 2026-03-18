@@ -76,19 +76,13 @@ func (h *Handler) ToggleScriptMCPCommand(c *gin.Context) {
 	}
 
 	if req.IsMCPCommand {
-		if req.MCPCommandName == "" {
-			c.JSON(400, gin.H{"error": "error.mcpCommandNameEmpty"})
-			return
-		}
-
-		scripts, err := h.db.ListScriptsForUser(userID)
-		if err == nil {
-			for _, s := range scripts {
-				if s.ID != scriptID && s.IsMCPCommand && s.MCPCommandName == req.MCPCommandName {
-					c.JSON(400, gin.H{"error": "error.mcpCommandNameUsed"})
-					return
-				}
+		if err := h.validateMCPCommandName(userID, scriptID, req.IsMCPCommand, req.MCPCommandName); err != nil {
+			status := http.StatusInternalServerError
+			if err.Error() == "error.mcpCommandNameEmpty" || err.Error() == "error.mcpCommandNameUsed" {
+				status = http.StatusBadRequest
 			}
+			c.JSON(status, gin.H{"error": err.Error()})
+			return
 		}
 	}
 

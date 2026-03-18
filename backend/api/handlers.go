@@ -201,6 +201,31 @@ func replacePlaceholders(text string, params map[string]string) string {
 	return result
 }
 
+func (h *Handler) validateMCPCommandName(userID string, scriptID string, enabled bool, commandName string) error {
+	if !enabled {
+		return nil
+	}
+	if strings.TrimSpace(commandName) == "" {
+		return fmt.Errorf("error.mcpCommandNameEmpty")
+	}
+
+	scripts, err := h.db.ListScriptsForUser(userID)
+	if err != nil {
+		return err
+	}
+
+	for _, script := range scripts {
+		if script.ID == scriptID || !script.IsMCPCommand {
+			continue
+		}
+		if script.MCPCommandName == commandName {
+			return fmt.Errorf("error.mcpCommandNameUsed")
+		}
+	}
+
+	return nil
+}
+
 // syncMCPRegistration 同步 MCP 命令注册状态
 // 如果脚本是 MCP 命令则注册，否则取消注册
 func (h *Handler) syncMCPRegistration(ctx context.Context, script *models.Script) {

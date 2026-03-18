@@ -73,6 +73,15 @@ func (h *Handler) SaveScript(c *gin.Context) {
 		script.MCPInputSchema = req.MCPInputSchema
 	}
 
+	if err := h.validateMCPCommandName(userID, script.ID, script.IsMCPCommand, script.MCPCommandName); err != nil {
+		status := http.StatusInternalServerError
+		if err.Error() == "error.mcpCommandNameEmpty" || err.Error() == "error.mcpCommandNameUsed" {
+			status = http.StatusBadRequest
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+
 	if err := h.db.SaveScriptForUser(userID, script); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "error.saveScriptFailed"})
 		return
@@ -225,6 +234,15 @@ func (h *Handler) UpdateScript(c *gin.Context) {
 	}
 	if req.MCPInputSchema != nil {
 		script.MCPInputSchema = req.MCPInputSchema
+	}
+
+	if err := h.validateMCPCommandName(userID, script.ID, script.IsMCPCommand, script.MCPCommandName); err != nil {
+		status := http.StatusInternalServerError
+		if err.Error() == "error.mcpCommandNameEmpty" || err.Error() == "error.mcpCommandNameUsed" {
+			status = http.StatusBadRequest
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
+		return
 	}
 
 	if err := h.db.SaveScriptForUser(userID, script); err != nil {
