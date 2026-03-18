@@ -42,6 +42,19 @@ type ScriptRecordingOverlayProps = {
 
 type RecordingOverlayPanelKind = 'none' | 'float' | 'control' | 'save-dialog' | 'preview-dialog';
 
+type ScriptConflictCheckItem = {
+  id?: string;
+  is_mcp_command?: boolean;
+  mcp_command_name?: string;
+};
+
+type ScriptListResponse = {
+  scripts?: ScriptConflictCheckItem[];
+  total?: number;
+  page?: number;
+  page_size?: number;
+};
+
 const NEW_TAB_PAGE_REGEX = /\/new-tab\.html(?:$|[?#])/i;
 const BRET_NEW_TAB_REGEX = /^bret:\/\/newtab(?:$|[/?#])/i;
 
@@ -80,6 +93,122 @@ function buildDefaultScriptName(): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
   return `网页录制-${stamp}`;
+}
+
+function hasTemplateToken(value: string): boolean {
+  return /\$\{[^}]+\}/.test(value) || /\{\{[^}]+\}\}/.test(value);
+}
+
+function slugifyParameterName(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[\u4e00-\u9fa5]+/g, '_')
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function buildDefaultMcpCommandName(scriptName: string): string {
+  const normalized = slugifyParameterName(scriptName);
+  return normalized || `script_${Date.now()}`;
+}
+
+function inferParameterNameFromAction(action: Record<string, unknown>, index: number): string {
+  const selector = String(action.selector || '');
+  const description = String(action.description || '');
+  const text = String(action.text || '');
+  const candidates = [
+    selector.match(/\[name=["']?([^"'\\\]]+)/i)?.[1],
+    selector.match(/\[id=["']?([^"'\\\]]+)/i)?.[1],
+    selector.match(/#([a-zA-Z][\w-]*)/)?.[1],
+    selector.match(/\[placeholder=["']?([^"'\\\]]+)/i)?.[1],
+    description,
+    text,
+  ];
+
+  for (const candidate of candidates) {
+    const normalized = slugifyParameterName(String(candidate || ''));
+    if (normalized && !['input', 'select', 'button'].includes(normalized)) {
+      return normalized;
+    }
+  }
+
+  return `${String(action.type || 'input')}_${index + 1}`;
+}
+
+function buildSuggestedSchemaFromVariables(variables: Record<string, string>) {
+  const properties: Record<string, { type: string; description: string }> = {};
+
+  Object.entries(variables).forEach(([name, defaultValue]) => {
+    if (!name) return;
+    properties[name] = {
+      type: 'string',
+      description: defaultValue
+        ? `脚本变量 ${name}，默认值：${defaultValue}`
+        : `脚本变量 ${name}`,
+    };
+  });
+
+  return {
+    type: 'object',
+    properties,
+  };
+}
+
+function getDuplicateMcpCommandNameMessage(commandName: string): string {
+  return `检测到同名 MCP 工具命令「${commandName}」，本次仅保存脚本，不自动启用 MCP。你可以稍后在工具管理页修改命令名后再启用。`;
+}
+
+function prepareRecordingScriptPayload(input: {
+  name: string;
+  description: string;
+  url: string;
+  actions: Array<Record<string, unknown>>;
+  downloadedFiles: Array<Record<string, unknown>>;
+  tags: string[];
+  enableMcp: boolean;
+}) {
+  const actions = input.actions.map((action) => ({ ...action }));
+  const variables: Record<string, string> = {};
+  const usedNames = new Set<string>();
+  let autoCreatedCount = 0;
+
+  actions.forEach((action, index) => {
+    const type = String(action.type || '');
+    const value = String(action.value || '').trim();
+    if (!['input', 'select'].includes(type) || !value || hasTemplateToken(value)) {
+      return;
+    }
+
+    const baseName = inferParameterNameFromAction(action, index);
+    let candidate = slugifyParameterName(baseName) || `${type}_${index + 1}`;
+    let counter = 2;
+    while (usedNames.has(candidate)) {
+      candidate = `${slugifyParameterName(baseName) || type}_${counter}`;
+      counter += 1;
+    }
+    usedNames.add(candidate);
+    variables[candidate] = value;
+    action.value = `\${${candidate}}`;
+    autoCreatedCount += 1;
+  });
+
+  return {
+    name: input.name,
+    description: input.description,
+    url: input.url,
+    actions,
+    downloaded_files: input.downloadedFiles,
+    tags: input.tags,
+    variables,
+    is_mcp_command: input.enableMcp,
+    mcp_command_name: input.enableMcp ? buildDefaultMcpCommandName(input.name) : '',
+    mcp_command_description: input.enableMcp ? input.description || `执行脚本：${input.name}` : '',
+    mcp_input_schema: input.enableMcp ? buildSuggestedSchemaFromVariables(variables) : {},
+    autoCreatedCount,
+    parameterCount: Object.keys(variables).length,
+  };
 }
 
 export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
@@ -177,6 +306,28 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
     },
     [backendBase],
   );
+
+  const listAllScripts = useCallback(async (): Promise<ScriptConflictCheckItem[]> => {
+    const pageSize = 100;
+    const firstPage = await requestApi<ScriptListResponse>(`/scripts?page=1&page_size=${pageSize}`);
+    const initialScripts = Array.isArray(firstPage?.scripts) ? firstPage.scripts : [];
+    const total = typeof firstPage?.total === 'number' && firstPage.total > 0 ? firstPage.total : initialScripts.length;
+
+    if (initialScripts.length >= total) {
+      return initialScripts;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const remainingPages = Array.from({ length: totalPages - 1 }, (_, index) => index + 2);
+    const remainingResults = await Promise.all(
+      remainingPages.map(async (page) => {
+        const response = await requestApi<ScriptListResponse>(`/scripts?page=${page}&page_size=${pageSize}`);
+        return Array.isArray(response?.scripts) ? response.scripts : [];
+      }),
+    );
+
+    return initialScripts.concat(...remainingResults);
+  }, [requestApi]);
 
   const getPanelSize = useCallback((kind: 'float' | 'control') => {
     if (kind === 'float') {
@@ -638,17 +789,24 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
         setSaveError('录制起始地址无效，无法保存脚本。');
         return;
       }
+      const mcpCommandName = buildDefaultMcpCommandName(name);
+      const existingScripts = await listAllScripts();
+      const hasNameConflict = existingScripts.some((script) => {
+        return Boolean(script?.is_mcp_command) && String(script?.mcp_command_name || '') === mcpCommandName;
+      });
+      const preparedPayload = prepareRecordingScriptPayload({
+        name,
+        description: scriptDescription.trim(),
+        url: saveUrl,
+        actions: recordingDraft.actions,
+        tags,
+        downloadedFiles: recordingDraft.downloadedFiles,
+        enableMcp: !hasNameConflict,
+      });
 
       await requestApi<{ script?: { id?: string } }>('/scripts', {
         method: 'POST',
-        body: JSON.stringify({
-          name,
-          description: scriptDescription.trim(),
-          url: saveUrl,
-          actions: recordingDraft.actions,
-          downloaded_files: recordingDraft.downloadedFiles,
-          tags,
-        }),
+        body: JSON.stringify(preparedPayload),
       });
 
       await clearRecordingState();
@@ -660,7 +818,10 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
       } else {
         window.browserAPI?.createTab('bret://tools');
       }
-      window.alert('脚本保存成功，已跳转到工具管理页。');
+      const successMessage = hasNameConflict
+        ? `脚本保存成功，${getDuplicateMcpCommandNameMessage(mcpCommandName)}已跳转到工具管理页。`
+        : `脚本保存成功，已自动启用 MCP${preparedPayload.parameterCount > 0 ? `，并生成 ${preparedPayload.parameterCount} 个可调用参数` : ''}，已跳转到工具管理页。`;
+      window.alert(successMessage);
       window.browserAPI?.refreshRecordingState?.();
       await requestRecordingSnapshot();
     } catch (error: any) {
@@ -672,6 +833,7 @@ export const ScriptRecordingOverlay: React.FC<ScriptRecordingOverlayProps> = ({
     clearRecordingState,
     closeRecordingDialog,
     getToolsTabId,
+    listAllScripts,
     recordingDraft,
     requestApi,
     requestRecordingSnapshot,

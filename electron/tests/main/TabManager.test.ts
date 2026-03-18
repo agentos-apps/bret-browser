@@ -250,6 +250,21 @@ describe('TabManager', () => {
   })
 
   it('关闭活动标签页时切换到剩余标签页，关闭最后一个标签页时关闭窗口', () => {
+  it('切换到工具页标签时同步配置以刷新列表', () => {
+    const { manager } = createManager()
+
+    manager.createTab('https://one.example')
+    const toolsTab = manager.createTab('bret://tools')
+    vi.clearAllMocks()
+
+    manager.setActiveTab(toolsTab.id)
+
+    expect(toolsTab.view.webContents.executeJavaScript).toHaveBeenCalledWith(
+      expect.stringContaining("window.dispatchEvent(new CustomEvent('bret:tools:config'"),
+      true,
+    )
+  })
+
     const { manager, window, broadcastToUI } = createManager()
 
     const first = manager.createTab('https://one.example')

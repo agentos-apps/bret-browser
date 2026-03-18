@@ -41,7 +41,7 @@ export const ScriptRecordingSaveDialog: React.FC<ScriptRecordingSaveDialogProps>
       >
         <div className="text-[18px] font-semibold text-slate-900">保存录制脚本</div>
         <div className="mt-1 text-[13px] text-slate-500">
-          录制已结束，请补充脚本信息并保存。
+          录制已结束，请补充脚本信息并保存。保存时会自动整理输入参数、默认值和 MCP 配置，保存后可立即调用。
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3">

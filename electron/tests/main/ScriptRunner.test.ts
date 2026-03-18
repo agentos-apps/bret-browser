@@ -52,6 +52,17 @@ describe('ScriptRunner', () => {
           },
         }
       }
+      if (toolName === 'browser_snapshot') {
+        return {
+          success: true,
+          metadata: {
+            pageRevision: 1,
+            page: {
+              elements: [],
+            },
+          },
+        }
+      }
       if (toolName === 'browser_evaluate') {
         return {
           success: true,
@@ -113,6 +124,264 @@ describe('ScriptRunner', () => {
           success: 2,
           failed: 0,
         },
+      },
+    })
+  })
+
+  it('会执行 contains 条件并跳过不满足的步骤', async () => {
+    runTool.mockImplementation(async (toolName, args) => {
+      if (toolName === 'browser_tabs') {
+        return {
+          success: true,
+          metadata: {
+            activeTabId: 7,
+            tabs: [{ id: 7 }],
+          },
+        }
+      }
+      if (toolName === 'browser_navigate') {
+        return {
+          success: true,
+          metadata: {
+            echoedUrl: args.url,
+          },
+        }
+      }
+      throw new Error(`unexpected tool ${toolName}`)
+    })
+
+    const runner = new ScriptRunner(runTool as never, emitOverlayState)
+    const result = await runner.run({
+      scriptId: 'script-condition',
+      variables: {
+        role: 'super_admin',
+      },
+      actions: [
+        {
+          type: 'navigate',
+          url: 'https://example.com/admin',
+          condition: {
+            variable: 'role',
+            operator: 'contains',
+            value: 'admin',
+            enabled: true,
+          },
+        },
+        {
+          type: 'navigate',
+          url: 'https://example.com/skip',
+          condition: {
+            variable: 'role',
+            operator: 'not_contains',
+            value: 'admin',
+            enabled: true,
+          },
+        },
+      ],
+      options: {
+        waitForPageReady: false,
+        stepDelayMs: 0,
+      },
+    })
+
+    expect(runTool).toHaveBeenNthCalledWith(1, 'browser_tabs', { action: 'list' })
+    expect(runTool).toHaveBeenNthCalledWith(2, 'browser_navigate', {
+      action: 'to',
+      url: 'https://example.com/admin',
+      newTab: false,
+    })
+    expect(runTool).toHaveBeenCalledTimes(2)
+    expect(result).toMatchObject({
+      success: true,
+      metadata: {
+        stats: {
+          total: 2,
+          success: 1,
+          failed: 0,
+        },
+        extracted_data: {
+          __action_logs: [
+            {
+              type: 'navigate',
+              success: true,
+            },
+            {
+              type: 'navigate',
+              success: true,
+              skipped: true,
+              match_strategy: 'condition_skip',
+            },
+          ],
+        },
+      },
+    })
+  })
+
+  it('keyboard 步骤在提供选择器时会先聚焦目标元素', async () => {
+    runTool.mockImplementation(async (toolName, args) => {
+      if (toolName === 'browser_tabs') {
+        return {
+          success: true,
+          metadata: {
+            activeTabId: 7,
+            tabs: [{ id: 7 }],
+          },
+        }
+      }
+      if (toolName === 'browser_snapshot') {
+        return {
+          success: true,
+          metadata: {
+            pageRevision: 1,
+            page: {
+              elements: [],
+            },
+          },
+        }
+      }
+      if (toolName === 'browser_evaluate') {
+        return {
+          success: true,
+          metadata: {
+            result: {
+              found: true,
+              id: 88,
+            },
+          },
+        }
+      }
+      if (toolName === 'browser_element_action') {
+        return {
+          success: true,
+          metadata: {
+            action: args.action,
+            id: args.id,
+          },
+        }
+      }
+      if (toolName === 'browser_keyboard') {
+        return {
+          success: true,
+          metadata: {
+            action: args.action,
+            key: args.key,
+          },
+        }
+      }
+      throw new Error(`unexpected tool ${toolName}`)
+    })
+
+    const runner = new ScriptRunner(runTool as never, emitOverlayState)
+    const result = await runner.run({
+      scriptId: 'script-keyboard',
+      actions: [
+        {
+          type: 'keyboard',
+          key: 'ctrl+c',
+          selector: 'input[name="keyword"]',
+        },
+      ],
+      options: {
+        waitForPageReady: false,
+        stepDelayMs: 0,
+      },
+    })
+
+    expect(runTool).toHaveBeenNthCalledWith(1, 'browser_tabs', { action: 'list' })
+    expect(runTool).toHaveBeenNthCalledWith(2, 'browser_snapshot', {})
+    expect(runTool).toHaveBeenNthCalledWith(3, 'browser_evaluate', expect.objectContaining({
+      script: expect.stringContaining('keyword'),
+    }))
+    expect(runTool).toHaveBeenNthCalledWith(4, 'browser_element_action', {
+      action: 'focus',
+      id: 88,
+    })
+    expect(runTool).toHaveBeenNthCalledWith(5, 'browser_keyboard', {
+      action: 'shortcut',
+      key: 'C',
+      modifiers: ['Control'],
+    })
+    expect(result).toMatchObject({
+      success: true,
+      metadata: {
+        stats: {
+          total: 1,
+          success: 1,
+          failed: 0,
+        },
+      },
+    })
+  })
+
+  it('keyboard 步骤声明了目标但无法定位时会失败，不会向当前焦点盲发按键', async () => {
+    runTool.mockImplementation(async (toolName) => {
+      if (toolName === 'browser_tabs') {
+        return {
+          success: true,
+          metadata: {
+            activeTabId: 7,
+            tabs: [{ id: 7 }],
+          },
+        }
+      }
+      if (toolName === 'browser_snapshot') {
+        return {
+          success: true,
+          metadata: {
+            pageRevision: 1,
+            page: {
+              elements: [],
+            },
+          },
+        }
+      }
+      if (toolName === 'browser_evaluate') {
+        return {
+          success: true,
+          metadata: {
+            result: {
+              found: false,
+            },
+          },
+        }
+      }
+      if (toolName === 'browser_keyboard' || toolName === 'browser_element_action') {
+        throw new Error(`unexpected tool ${toolName}`)
+      }
+      throw new Error(`unexpected tool ${toolName}`)
+    })
+
+    const runner = new ScriptRunner(runTool as never, emitOverlayState)
+    const result = await runner.run({
+      scriptId: 'script-keyboard-miss',
+      actions: [
+        {
+          type: 'keyboard',
+          key: 'enter',
+          selector: '.missing-target',
+        },
+      ],
+      options: {
+        waitForPageReady: false,
+        stepDelayMs: 0,
+      },
+    })
+
+    expect(runTool).toHaveBeenNthCalledWith(1, 'browser_tabs', { action: 'list' })
+    expect(runTool).toHaveBeenNthCalledWith(2, 'browser_snapshot', {})
+    expect(runTool).toHaveBeenNthCalledWith(3, 'browser_evaluate', expect.objectContaining({
+      script: expect.stringContaining('.missing-target'),
+    }))
+    expect(runTool).not.toHaveBeenCalledWith('browser_element_action', expect.anything())
+    expect(runTool).not.toHaveBeenCalledWith('browser_keyboard', expect.anything())
+    expect(result).toMatchObject({
+      success: false,
+      error: {
+        type: 'execution',
+        message: '所有步骤均失败',
+      },
+      metadata: {
+        errors: [expect.stringContaining('keyboard 无法定位目标元素')],
       },
     })
   })

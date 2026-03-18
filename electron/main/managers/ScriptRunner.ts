@@ -544,7 +544,7 @@ export class ScriptRunner {
     }
 
     if (type === 'keyboard') {
-      const keyboardResult = await this.executeKeyboard(action)
+      const keyboardResult = await this.executeKeyboard(action, runState)
       if (!keyboardResult.success) {
         return fail(keyboardResult.error || 'keyboard 执行失败')
       }
@@ -657,9 +657,30 @@ export class ScriptRunner {
     }
   }
 
-  private async executeKeyboard(action: BrowserScriptRunAction): Promise<{ success: boolean; error?: string }> {
+  private async executeKeyboard(action: BrowserScriptRunAction, runState: ActiveRunState): Promise<{ success: boolean; error?: string }> {
     const rawKey = this.asString(this.readValue(action, 'key')).trim().toLowerCase()
     if (!rawKey) return { success: false, error: 'keyboard 动作缺少 key' }
+
+    const hasTarget =
+      this.parseElementRef(action) > 0 ||
+      Boolean(this.asString(this.readValue(action, 'selector'))) ||
+      Boolean(this.asString(this.readValue(action, 'xpath')))
+    if (hasTarget) {
+      const resolved = await this.resolveElement(action)
+      this.throwIfAborted(runState)
+      if (!resolved) {
+        return { success: false, error: 'keyboard 无法定位目标元素' }
+      }
+      const focusArgs: Record<string, unknown> = {
+        action: 'focus',
+        id: resolved.id,
+      }
+      if (resolved.frameId) focusArgs.frameId = resolved.frameId
+      const focusResult = await this.runTool('browser_element_action', focusArgs)
+      if (!focusResult.success) {
+        return { success: false, error: this.toolError(focusResult, 'keyboard 聚焦目标元素失败') }
+      }
+    }
 
     if (rawKey.includes('+')) {
       const parts = rawKey.split('+').map((item) => item.trim()).filter(Boolean)
@@ -1629,6 +1650,12 @@ export class ScriptRunner {
         .map((item) => item.trim())
         .filter(Boolean)
         .includes(actual || '')
+    }
+    if (operator === 'contains') {
+      return String(actual || '').includes(expected)
+    }
+    if (operator === 'not_contains') {
+      return !String(actual || '').includes(expected)
     }
     return true
   }

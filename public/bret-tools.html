@@ -433,6 +433,10 @@
         flex-wrap: wrap;
       }
 
+      .form-actions button,.import-actions button {
+        padding: 3px 7px;
+      }
+
       .item-actions,
       .compact-actions {
         display: flex;
@@ -524,13 +528,45 @@
         border-radius: 18px;
         padding: 14px;
         background: linear-gradient(180deg, #fff, #fbfcfe);
+        transition: border-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+      }
+
+      .step-card.dragging {
+        opacity: 0.62;
+        border-color: #8cb0f7;
+        box-shadow: 0 16px 36px rgba(31, 111, 235, 0.14);
+      }
+
+      .step-card.drop-target {
+        border-color: #1f6feb;
+        box-shadow: inset 0 0 0 2px rgba(31, 111, 235, 0.16);
       }
 
       .step-head {
         display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
         gap: 12px;
         align-items: start;
+      }
+
+      .drag-handle {
+        width: 34px;
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 10px;
+        border: 1px dashed var(--line-strong);
+        background: var(--surface-alt);
+        color: var(--text-soft);
+        cursor: grab;
+        user-select: none;
+        font-size: 16px;
+        line-height: 1;
+      }
+
+      .drag-handle:active {
+        cursor: grabbing;
       }
 
       .step-index {
@@ -572,6 +608,24 @@
         font-size: 12px;
         line-height: 1.6;
         color: var(--text-soft);
+      }
+
+      .step-meta-row {
+        margin-top: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .field-assist {
+        margin-top: 8px;
+        padding: 9px 10px;
+        border-radius: 12px;
+        border: 1px solid #d8e4fb;
+        background: #f6f9ff;
+        font-size: 12px;
+        color: var(--text-soft);
+        line-height: 1.55;
       }
 
       .step-body {
@@ -813,7 +867,7 @@
           placeholder="支持 scripts 数组或脚本数组 JSON"
         ></textarea>
         <div id="importErrorBox" class="alert error hidden"></div>
-        <div class="import-actions" style="margin-top:12px;">
+        <div class="import-actions" style="margin-top:12px; justify-content: end;">
           <button type="button" data-action="import-cancel">取消</button>
           <button type="button" class="primary" data-action="import-confirm">确认导入</button>
         </div>
@@ -867,10 +921,7 @@
                     <label for="descriptionInput">脚本描述</label>
                     <textarea id="descriptionInput" rows="3" placeholder="描述脚本的业务场景、前置条件、输出结果"></textarea>
                   </div>
-                  <div class="field">
-                    <label for="tagsInput">标签（逗号分隔）</label>
-                    <input id="tagsInput" type="text" placeholder="登录, 报表, 导出" />
-                  </div>
+          
                 </div>
               </section>
 
@@ -878,7 +929,7 @@
                 <div class="section-toolbar">
                   <div>
                     <h3 class="section-title">脚本变量</h3>
-                    <div class="section-subtitle">变量可在 URL、选择器、输入值、JS 代码、文件路径中通过 <span class="inline-code">${变量名}</span> 引用。</div>
+                    <div class="section-subtitle">变量可在 URL、选择器、输入值、JS 代码、文件路径中通过 <span class="inline-code">${变量名}</span> 或 <span class="inline-code">{{变量名}}</span> 引用。录入后会自动补齐缺失变量。</div>
                   </div>
                   <div class="compact-actions">
                     <button type="button" data-action="variable-add">新增变量</button>
@@ -999,7 +1050,7 @@
                 <div id="validationBox" class="validation-result"></div>
               </section>
 
-              <div class="form-actions">
+              <div class="form-actions" style="justify-content: end;">
                 <button type="button" data-action="form-reset">取消</button>
                 <button id="saveBtn" type="button" class="primary" data-action="form-save">保存脚本</button>
               </div>
@@ -1042,6 +1093,8 @@
         saving: false,
         importing: false,
         validatingScriptId: null,
+        draggedStepIndex: null,
+        dragHandleArmed: false,
         search: '',
         activeScriptId: null,
         validationPanelScriptId: null,
@@ -1076,7 +1129,6 @@
         nameInput: document.getElementById('nameInput'),
         descriptionInput: document.getElementById('descriptionInput'),
         urlInput: document.getElementById('urlInput'),
-        tagsInput: document.getElementById('tagsInput'),
         actionsInput: document.getElementById('actionsInput'),
         actionOverview: document.getElementById('actionOverview'),
         addActionSelect: document.getElementById('addActionSelect'),
@@ -1290,11 +1342,14 @@
 
       function replacePlaceholders(text, params) {
         if (typeof text !== 'string' || !text) return text
-        return text.replace(/\$\{([^}]+)\}/g, (_, key) => {
+        const replaceToken = (_, key) => {
           if (!params || typeof params !== 'object') return ''
           const value = params[key]
           return value === undefined || value === null ? '' : String(value)
-        })
+        }
+        return text
+          .replace(/\$\{([^}]+)\}/g, replaceToken)
+          .replace(/\{\{([^}]+)\}\}/g, replaceToken)
       }
 
       function applyVariableReplacements(value, params) {
@@ -1342,6 +1397,51 @@
         collectTemplateVariables(state.form.url, names)
         collectTemplateVariables(state.form.actions || [], names)
         return Array.from(names).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+      }
+
+      function buildDefaultMcpCommandName() {
+        const fallbackName = String(state.form.name || 'script')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9\u4e00-\u9fa5]+/gi, '_')
+          .replace(/^_+|_+$/g, '')
+        return fallbackName || `script_${Date.now()}`
+      }
+
+      function syncDetectedVariables(options) {
+        const settings = options && typeof options === 'object' ? options : {}
+        const silent = Boolean(settings.silent)
+        const render = settings.render !== false
+        const detectedNames = getDetectedTemplateVariables()
+        if (!detectedNames.length) {
+          if (!silent) showMessage('当前未扫描到脚本变量。', 'info')
+          if (render) renderVariableScan()
+          return 0
+        }
+
+        const next = { ...(state.form.variables || {}) }
+        let addedCount = 0
+        detectedNames.forEach((name) => {
+          if (!Object.prototype.hasOwnProperty.call(next, name)) {
+            next[name] = ''
+            addedCount += 1
+          }
+        })
+
+        if (addedCount > 0) {
+          state.form.variables = normalizeVariables(next)
+          syncJsonPreviewFields()
+          if (render) {
+            renderVariablesEditor()
+            renderVariableScan()
+          }
+          if (!silent) showMessage(`已补齐 ${addedCount} 个缺失变量。`, 'success')
+          return addedCount
+        }
+
+        if (!silent) showMessage('脚本变量已全部存在。', 'info')
+        if (render) renderVariableScan()
+        return 0
       }
 
       function buildSuggestedMcpSchema() {
@@ -1655,7 +1755,6 @@
           const tags = Array.isArray(script.tags)
             ? script.tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join('')
             : ''
-      
           return `
             <article class="${activeClass}" data-script-id="${escapeHtml(script.id)}">
               <div class="item-title">${escapeHtml(script.name || '未命名脚本')}</div>
@@ -1804,7 +1903,7 @@
               <div class="field" style="margin-top:10px;">
                 <label>比较值</label>
                 <input type="text" data-step-condition-field="value" data-step-index="${index}" value="${escapeHtml(condition.value || '')}" ${condition.operator === 'exists' || condition.operator === 'not_exists' ? 'disabled' : ''} placeholder="例如：admin" />
-                <div class="hint">示例：当变量 username = admin 时执行此步骤。</div>
+                <div class="hint">示例：当变量 username = admin 时执行此步骤。该条件在工具页回放和 agent 调用 browser_script_run 时都会生效。</div>
               </div>
             ` : '<div class="hint" style="margin-top:8px;">未启用时，该步骤会始终执行。</div>'}
           </div>
@@ -1891,6 +1990,7 @@
             { value: 'ctrl+v', label: 'Ctrl+V（粘贴）' },
           ])}${buildInputField(index, 'selector', '目标选择器（可选）', action.selector, '例如：input[name="keyword"]')}</div>`
           html += `<div class="fields-grid">${buildInputField(index, 'description', '按键说明', action.description, '例如：提交登录表单')}</div>`
+          html += '<div class="field-assist">键盘步骤会发送真实按键；填写目标选择器时会先尝试聚焦该元素。`Ctrl+C / Ctrl+V` 仍受页面焦点与站点行为影响，稳定取值优先使用“提取文本 / 提取属性”。</div>'
         }
 
         if (action.type === 'switch_active_tab') {
@@ -1901,7 +2001,7 @@
           html = '<div class="hint">当前步骤暂无额外字段，请根据需要补充备注或条件执行。</div>'
         }
 
-        const extraRemark = buildInputField(index, 'remark', '步骤备注', action.remark, '例如：点击后页面会跳转到报表中心')
+        const extraRemark = buildInputField(index, 'remark', '步骤说明（不影响执行）', action.remark, '例如：点击后页面会跳转到报表中心', '用于帮助人和 agent 理解脚本意图，不参与定位、条件判断或回放。')
         return `
           <div class="step-body">
             ${html}
@@ -1934,9 +2034,12 @@
 
         els.stepsList.innerHTML = actions.map((action, index) => {
           const meta = getActionTypeMeta(action.type)
+          const hasCondition = Boolean(action.condition && action.condition.enabled)
+          const hasRemark = Boolean(String(action.remark || '').trim())
           return `
-            <article class="step-card">
+            <article class="step-card" draggable="true" data-step-draggable="true" data-step-index="${index}">
               <div class="step-head">
+                <button type="button" class="drag-handle" title="拖拽调整顺序" aria-label="拖拽调整顺序">⋮⋮</button>
                 <div class="step-index">${index + 1}</div>
                 <div>
                   <div class="step-title">
@@ -1945,11 +2048,17 @@
                     <span class="step-type">${escapeHtml(action.type)}</span>
                     ${action.variable_name ? `<span class="step-type">变量：${escapeHtml(action.variable_name)}</span>` : ''}
                   </div>
-                  <div class="step-summary">${escapeHtml(getActionSummary(action))}</div>
+                  <div class="step-summary">
+                    ${escapeHtml(getActionSummary(action))}
+                    ${(hasCondition || hasRemark) ? `
+                      <div class="step-meta-row">
+                        ${hasCondition ? '<span class="step-type success">条件执行</span>' : ''}
+                        ${hasRemark ? '<span class="step-type">含步骤说明</span>' : ''}
+                      </div>
+                    ` : ''}
+                  </div>
                 </div>
                 <div class="step-toolbar">
-                  <button type="button" data-action="step-move-up" data-step-index="${index}" ${index === 0 ? 'disabled' : ''}>上移</button>
-                  <button type="button" data-action="step-move-down" data-step-index="${index}" ${index === actions.length - 1 ? 'disabled' : ''}>下移</button>
                   <button type="button" data-action="step-duplicate" data-step-index="${index}">复制</button>
                   <button type="button" class="danger" data-action="step-delete" data-step-index="${index}">删除</button>
                 </div>
@@ -1988,7 +2097,6 @@
         if (els.nameInput) els.nameInput.value = state.form.name
         if (els.descriptionInput) els.descriptionInput.value = state.form.description
         if (els.urlInput) els.urlInput.value = state.form.url
-        if (els.tagsInput) els.tagsInput.value = state.form.tagsText
         if (els.actionsInput) els.actionsInput.value = state.form.actionsText
         if (els.variablesInput) els.variablesInput.value = state.form.variablesText
         if (els.mcpNameInput) els.mcpNameInput.value = state.form.mcpCommandName
@@ -2148,7 +2256,7 @@
         }
         state.form.actions = normalizeActions(actions)
         syncJsonPreviewFields()
-        renderVariableScan()
+        syncDetectedVariables({ silent: true })
       }
 
       function updateConditionField(index, field, value) {
@@ -2269,9 +2377,20 @@
       function duplicateAction(index) {
         const next = clone(state.form.actions)
         if (!next[index]) return
-        next.splice(index + 1, 0, normalizeAction(next[index], index + 1))
+        const duplicated = normalizeAction(next[index], index + 1)
+        if (duplicated.variable_name) {
+          const usedNames = new Set(next.map((item) => String(item && item.variable_name || '').trim()).filter(Boolean))
+          let seed = duplicated.variable_name
+          let counter = 2
+          while (usedNames.has(seed)) {
+            seed = `${duplicated.variable_name}_${counter}`
+            counter += 1
+          }
+          duplicated.variable_name = seed
+        }
+        next.splice(index + 1, 0, duplicated)
         setForm({ actions: next })
-        showMessage(`已复制第 ${index + 1} 步。`, 'success')
+        showMessage(`已复制第 ${index + 1} 步，并插入到下一步。`, 'success')
       }
 
       function deleteAction(index) {
@@ -2294,6 +2413,15 @@
         showMessage(`第 ${index + 1} 步已${direction === 'up' ? '上移' : '下移'}。`, 'info')
       }
 
+      function moveActionToIndex(fromIndex, toIndex) {
+        const next = clone(state.form.actions)
+        if (!next[fromIndex] || fromIndex === toIndex || toIndex < 0 || toIndex >= next.length) return
+        const [item] = next.splice(fromIndex, 1)
+        next.splice(toIndex, 0, item)
+        setForm({ actions: next })
+        showMessage(`步骤顺序已更新：第 ${fromIndex + 1} 步移动到第 ${toIndex + 1} 位。`, 'info')
+      }
+
       function applyActionsJson() {
         const parsed = parseJson(els.actionsInput ? els.actionsInput.value : '')
         if (!parsed.ok) {
@@ -2307,6 +2435,7 @@
           return false
         }
         setForm({ actions: normalizeActions(parsed.value), actionsText: prettyJson(parsed.value, '[]') })
+        syncDetectedVariables({ silent: true, render: false })
         setNotice('已将 JSON 应用到结构化编辑器。')
         showMessage('脚本步骤 JSON 已应用到结构化编辑器。', 'success')
         return true
@@ -2325,26 +2454,9 @@
           return false
         }
         setForm({ variables: normalizeVariables(parsed.value || {}) })
+        renderVariableScan()
         showMessage('变量 JSON 已同步。', 'success')
         return true
-      }
-
-      function syncDetectedVariables() {
-        const detectedNames = getDetectedTemplateVariables()
-        if (!detectedNames.length) {
-          showMessage('当前未扫描到脚本变量。', 'info')
-          return
-        }
-        const next = { ...(state.form.variables || {}) }
-        let addedCount = 0
-        detectedNames.forEach((name) => {
-          if (!Object.prototype.hasOwnProperty.call(next, name)) {
-            next[name] = ''
-            addedCount += 1
-          }
-        })
-        setForm({ variables: next })
-        showMessage(addedCount > 0 ? `已补齐 ${addedCount} 个缺失变量。` : '脚本变量已全部存在。', addedCount > 0 ? 'success' : 'info')
       }
 
       function applySuggestedSchemaToMcp() {
@@ -2357,12 +2469,7 @@
         const schema = buildSuggestedMcpSchema()
         state.form.mcpEnabled = true
         if (!String(state.form.mcpCommandName || '').trim()) {
-          const fallbackName = String(state.form.name || 'script')
-            .trim()
-            .toLowerCase()
-            .replace(/[^a-z0-9\u4e00-\u9fa5]+/gi, '_')
-            .replace(/^_+|_+$/g, '')
-          state.form.mcpCommandName = fallbackName || `script_${Date.now()}`
+          state.form.mcpCommandName = buildDefaultMcpCommandName()
         }
         if (!String(state.form.mcpCommandDescription || '').trim()) {
           state.form.mcpCommandDescription = state.form.description || `执行脚本：${state.form.name || state.form.mcpCommandName}`
@@ -2763,13 +2870,7 @@
             const target = event.target
             if (!(target instanceof HTMLInputElement)) return
             state.form.url = target.value
-          })
-        }
-        if (els.tagsInput) {
-          els.tagsInput.addEventListener('input', (event) => {
-            const target = event.target
-            if (!(target instanceof HTMLInputElement)) return
-            state.form.tagsText = target.value
+            syncDetectedVariables({ silent: true })
           })
         }
         if (els.variablesInput) {
@@ -2886,6 +2987,71 @@
           if (target instanceof HTMLInputElement && target.dataset.action === 'step-condition-toggle') {
             toggleCondition(Number(target.dataset.stepIndex), target.checked)
           }
+        })
+
+        document.addEventListener('pointerdown', (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLElement)) {
+            state.dragHandleArmed = false
+            return
+          }
+          state.dragHandleArmed = Boolean(target.closest('.drag-handle'))
+        })
+
+        document.addEventListener('dragstart', (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLElement)) return
+          if (!state.dragHandleArmed) {
+            event.preventDefault()
+            return
+          }
+          const card = target.closest('[data-step-draggable="true"]')
+          if (!(card instanceof HTMLElement)) return
+          const index = Number(card.getAttribute('data-step-index'))
+          if (!Number.isFinite(index)) return
+          state.draggedStepIndex = index
+          card.classList.add('dragging')
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', String(index))
+          }
+        })
+
+        document.addEventListener('dragover', (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLElement)) return
+          const card = target.closest('[data-step-draggable="true"]')
+          if (!(card instanceof HTMLElement)) return
+          event.preventDefault()
+          const currentIndex = Number(card.getAttribute('data-step-index'))
+          if (!Number.isFinite(currentIndex) || currentIndex === state.draggedStepIndex) return
+          document.querySelectorAll('.step-card.drop-target').forEach((item) => item.classList.remove('drop-target'))
+          card.classList.add('drop-target')
+          if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+        })
+
+        document.addEventListener('drop', (event) => {
+          const target = event.target
+          if (!(target instanceof HTMLElement)) return
+          const card = target.closest('[data-step-draggable="true"]')
+          if (!(card instanceof HTMLElement)) return
+          event.preventDefault()
+          const toIndex = Number(card.getAttribute('data-step-index'))
+          const fromIndex = Number(state.draggedStepIndex)
+          document.querySelectorAll('.step-card.drop-target').forEach((item) => item.classList.remove('drop-target'))
+          if (!Number.isFinite(fromIndex) || !Number.isFinite(toIndex)) return
+          moveActionToIndex(fromIndex, toIndex)
+          state.draggedStepIndex = null
+          state.dragHandleArmed = false
+        })
+
+        document.addEventListener('dragend', () => {
+          state.draggedStepIndex = null
+          state.dragHandleArmed = false
+          document.querySelectorAll('.step-card.dragging, .step-card.drop-target').forEach((item) => {
+            item.classList.remove('dragging')
+            item.classList.remove('drop-target')
+          })
         })
 
         document.addEventListener('click', (event) => {

@@ -295,6 +295,7 @@ export class TabManager {
     return this.activeTabId
   }
 
+    this.syncToolsConfigToTab(newTab)
   getTab(id: number): Tab | undefined {
     return this.tabs.get(id)
   }
