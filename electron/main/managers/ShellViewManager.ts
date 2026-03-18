@@ -38,14 +38,20 @@ export class ShellViewManager {
     this.browserShortcutActions = actions
   }
 
+  private canMutateWindowContentView() {
+    return !(typeof this.window.isDestroyed === 'function' && this.window.isDestroyed()) && !!this.window.contentView
+  }
+
   async initialize(): Promise<void> {
     this.sideView = this.createView('side')
     this.topView = this.createView('top')
     this.overlayView = this.createView('overlay', { transparent: true })
 
-    this.window.contentView.addChildView(this.sideView)
-    this.window.contentView.addChildView(this.topView)
-    this.window.contentView.addChildView(this.overlayView)
+    if (this.canMutateWindowContentView()) {
+      this.window.contentView.addChildView(this.sideView)
+      this.window.contentView.addChildView(this.topView)
+      this.window.contentView.addChildView(this.overlayView)
+    }
 
     this.layoutManager.applyToSideView(this.sideView)
     this.layoutManager.applyToTopView(this.topView)
@@ -160,17 +166,23 @@ export class ShellViewManager {
   destroy() {
     // 从窗口中移除所有视图
     if (this.topView) {
-      this.window.contentView.removeChildView(this.topView)
+      if (this.canMutateWindowContentView()) {
+        this.window.contentView.removeChildView(this.topView)
+      }
       this.topView = null
     }
     
     if (this.sideView) {
-      this.window.contentView.removeChildView(this.sideView)
+      if (this.canMutateWindowContentView()) {
+        this.window.contentView.removeChildView(this.sideView)
+      }
       this.sideView = null
     }
     
     if (this.overlayView) {
-      this.window.contentView.removeChildView(this.overlayView)
+      if (this.canMutateWindowContentView()) {
+        this.window.contentView.removeChildView(this.overlayView)
+      }
       this.overlayView = null
     }
     

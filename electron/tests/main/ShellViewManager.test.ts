@@ -67,6 +67,7 @@ describe('ShellViewManager', () => {
 
   function createManager() {
     const window = {
+      isDestroyed: vi.fn(() => false),
       contentView: {
         addChildView: vi.fn(),
         removeChildView: vi.fn(),
@@ -173,5 +174,20 @@ describe('ShellViewManager', () => {
     expect(window.contentView.removeChildView).toHaveBeenCalledWith(mocks.viewInstances[1])
     expect(window.contentView.removeChildView).toHaveBeenCalledWith(mocks.viewInstances[0])
     expect(window.contentView.removeChildView).toHaveBeenCalledWith(mocks.viewInstances[2])
+  })
+
+  it('窗口已销毁时 destroy 不再访问 contentView', async () => {
+    const { manager, window } = createManager()
+    const initPromise = manager.initialize()
+    mocks.viewInstances[1].webContents.__emitOnce('did-finish-load')
+    mocks.viewInstances[0].webContents.__emitOnce('did-finish-load')
+    await initPromise
+
+    window.isDestroyed.mockReturnValue(true)
+    vi.clearAllMocks()
+
+    manager.destroy()
+
+    expect(window.contentView.removeChildView).not.toHaveBeenCalled()
   })
 })

@@ -168,6 +168,7 @@ describe('TabManager', () => {
 
   function createManager() {
     const window = {
+      isDestroyed: vi.fn(() => false),
       contentView: {
         addChildView: vi.fn(),
         removeChildView: vi.fn(),
@@ -249,7 +250,6 @@ describe('TabManager', () => {
     expect(broadcastToUI).toHaveBeenCalledWith('tab:active', { id: first.id })
   })
 
-  it('关闭活动标签页时切换到剩余标签页，关闭最后一个标签页时关闭窗口', () => {
   it('切换到工具页标签时同步配置以刷新列表', () => {
     const { manager } = createManager()
 
@@ -265,6 +265,7 @@ describe('TabManager', () => {
     )
   })
 
+  it('关闭活动标签页时切换到剩余标签页，关闭最后一个标签页时关闭窗口', () => {
     const { manager, window, broadcastToUI } = createManager()
 
     const first = manager.createTab('https://one.example')
@@ -299,6 +300,21 @@ describe('TabManager', () => {
     expect(window.contentView.removeChildView).toHaveBeenCalledWith(second.view)
     expect(manager.listTabs()).toEqual([])
     expect(manager.getActiveTab()).toBeUndefined()
+    expect(manager.getActiveTabId()).toBeNull()
+  })
+
+  it('窗口已销毁时关闭全部标签页不会再访问 contentView', () => {
+    const { manager, window } = createManager()
+
+    manager.createTab('https://one.example')
+    manager.createTab('https://two.example')
+    window.isDestroyed.mockReturnValue(true)
+    vi.clearAllMocks()
+
+    manager.closeAllTabs()
+
+    expect(window.contentView.removeChildView).not.toHaveBeenCalled()
+    expect(manager.listTabs()).toEqual([])
     expect(manager.getActiveTabId()).toBeNull()
   })
 })

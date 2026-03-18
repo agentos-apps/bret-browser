@@ -34,10 +34,16 @@ export function registerAppLifecycleHandlers(handlers: LifecycleHandlers): void 
   })
 
   app.on('window-all-closed', () => {
-    handlers.clearWindowReference()
-    if (process.platform !== 'darwin') {
-      app.quit()
-    }
+    void handlers.cleanup()
+      .catch((error) => {
+        logMainError('Lifecycle', '窗口关闭时清理失败', error)
+      })
+      .finally(() => {
+        handlers.clearWindowReference()
+        if (process.platform !== 'darwin') {
+          app.quit()
+        }
+      })
   })
 
   app.on('second-instance', () => {

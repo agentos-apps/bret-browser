@@ -101,10 +101,19 @@ export class TabManager {
     return ids.length ? Math.max(...ids) + 1 : 1
   }
 
+  private isWindowDestroyed() {
+    return typeof this.window.isDestroyed === 'function' && this.window.isDestroyed()
+  }
+
+  private canMutateWindowContentView() {
+    return !this.isWindowDestroyed() && !!this.window.contentView
+  }
+
   private sendToUI(channel: string, payload?: any) {
     if (this.broadcastToUI) {
       this.broadcastToUI(channel, payload)
     } else {
+      if (this.isWindowDestroyed()) return
       this.window.webContents.send(channel, payload)
     }
   }
@@ -271,19 +280,22 @@ export class TabManager {
     // Note: In Electron's WebContentsView API, we manage visibility or add/remove from contentView
     if (previousTabId !== null && previousTabId !== id) {
       const prevTab = this.tabs.get(previousTabId)
-      if (prevTab) {
+      if (prevTab && this.canMutateWindowContentView()) {
         this.window.contentView.removeChildView(prevTab.view)
       }
     }
 
     // 2. Add new view below the main renderer layer
-    this.window.contentView.addChildView(newTab.view, 0)
+    if (this.canMutateWindowContentView()) {
+      this.window.contentView.addChildView(newTab.view, 0)
+    }
     
     // 3. Update bounds
     this.layoutManager.applyToPageView(newTab.view)
 
     this.activeTabId = id
     this.sendToUI('tab:active', { id })
+    this.syncToolsConfigToTab(newTab)
   }
 
   getActiveTab(): Tab | undefined {
@@ -295,7 +307,6 @@ export class TabManager {
     return this.activeTabId
   }
 
-    this.syncToolsConfigToTab(newTab)
   getTab(id: number): Tab | undefined {
     return this.tabs.get(id)
   }
@@ -329,7 +340,9 @@ export class TabManager {
     // 1. Remove view from window if it's currently showing
     // (Actually, we might just want to remove it regardless, but specifically if it's active)
     if (this.activeTabId === id) {
-      this.window.contentView.removeChildView(tabToClose.view)
+      if (this.canMutateWindowContentView()) {
+        this.window.contentView.removeChildView(tabToClose.view)
+      }
       this.activeTabId = null
     }
 
@@ -377,7 +390,7 @@ export class TabManager {
     // 从窗口中移除所有标签页视图
     for (const id of tabIds) {
       const tab = this.tabs.get(id)
-      if (tab && this.window.contentView) {
+      if (tab && this.canMutateWindowContentView()) {
         this.window.contentView.removeChildView(tab.view)
       }
     }
