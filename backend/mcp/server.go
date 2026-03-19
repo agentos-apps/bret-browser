@@ -225,17 +225,27 @@ func readRequiredSchemaFields(inputSchema map[string]interface{}) map[string]boo
 	if inputSchema == nil {
 		return requiredSet
 	}
-	requiredList, _ := inputSchema["required"].([]interface{})
-	for _, item := range requiredList {
-		name, ok := item.(string)
-		if !ok {
-			continue
+	switch requiredList := inputSchema["required"].(type) {
+	case []interface{}:
+		for _, item := range requiredList {
+			name, ok := item.(string)
+			if !ok {
+				continue
+			}
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			requiredSet[name] = true
 		}
-		name = strings.TrimSpace(name)
-		if name == "" {
-			continue
+	case []string:
+		for _, name := range requiredList {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			requiredSet[name] = true
 		}
-		requiredSet[name] = true
 	}
 	return requiredSet
 }

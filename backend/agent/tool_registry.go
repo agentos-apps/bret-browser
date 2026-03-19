@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	localtools "litevar/bret-browser/backend/agent/tools"
@@ -97,6 +99,7 @@ func (am *AgentManager) refreshMCPTools() error {
 	am.mu.Lock()
 	defer am.mu.Unlock()
 
+	previousFingerprint := toolRegistryFingerprint(am.toolReg)
 	am.toolReg = tools.NewRegistry()
 	if err := am.initPresetTools(); err != nil {
 		logger.Warn(am.ctx, "Failed to reinitialize preset tools: %v", err)
@@ -107,6 +110,9 @@ func (am *AgentManager) refreshMCPTools() error {
 	if err := am.initBretBrowserTools(); err != nil {
 		logger.Warn(am.ctx, "Failed to reinitialize Bret Browser tools: %v", err)
 	}
+	if toolRegistryFingerprint(am.toolReg) != previousFingerprint {
+		am.invalidateAgentInstancesLocked()
+	}
 
 	return nil
 }
@@ -115,6 +121,7 @@ func (am *AgentManager) ReloadMCPServices() error {
 	am.mu.Lock()
 	defer am.mu.Unlock()
 
+	previousFingerprint := toolRegistryFingerprint(am.toolReg)
 	am.toolReg = tools.NewRegistry()
 	if err := am.initPresetTools(); err != nil {
 		logger.Warn(am.ctx, "Failed to reinitialize preset tools: %v", err)
@@ -125,9 +132,51 @@ func (am *AgentManager) ReloadMCPServices() error {
 	if err := am.initBretBrowserTools(); err != nil {
 		logger.Warn(am.ctx, "Failed to reinitialize Bret Browser tools: %v", err)
 	}
+	if toolRegistryFingerprint(am.toolReg) != previousFingerprint {
+		am.invalidateAgentInstancesLocked()
+	}
 
 	logger.Info(am.ctx, "✓ MCP services reloaded successfully")
 	return nil
+}
+
+func (am *AgentManager) invalidateAgentInstancesLocked() {
+	if len(am.agents) == 0 {
+		return
+	}
+	am.agents = make(map[string]*AgentInstances)
+	logger.Info(am.ctx, "Tool registry changed; invalidated cached agent instances")
+}
+
+func toolRegistryFingerprint(reg *tools.Registry) string {
+	if reg == nil {
+		return ""
+	}
+
+	toolList := reg.List()
+	if len(toolList) == 0 {
+		return ""
+	}
+
+	parts := make([]string, 0, len(toolList))
+	for _, tool := range toolList {
+		payload := map[string]interface{}{
+			"name":        tool.Name(),
+			"description": tool.Description(),
+			"parameters":  tool.Parameters(),
+		}
+		if toolWithSchema, ok := tool.(interface{ InputSchema() map[string]interface{} }); ok {
+			payload["input_schema"] = toolWithSchema.InputSchema()
+		}
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			parts = append(parts, tool.Name()+"|"+tool.Description())
+			continue
+		}
+		parts = append(parts, string(encoded))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, "\n")
 }
 
 func (am *AgentManager) GetMCPStatus() map[string]interface{} {

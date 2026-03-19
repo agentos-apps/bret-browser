@@ -115,3 +115,13 @@ func TestMCPToolExecutePrefersMessageAndSemanticTree(t *testing.T) {
 		t.Fatalf("required 字段应被识别为必填: %+v", params["id"])
 	}
 }
+
+func TestReadRequiredSchemaFieldsSupportsStringSlices(t *testing.T) {
+	requiredSet := readRequiredSchemaFields(map[string]interface{}{
+		"required": []string{"action", "id"},
+	})
+
+	if !requiredSet["action"] || !requiredSet["id"] {
+		t.Fatalf("required 字段应兼容 []string: %+v", requiredSet)
+	}
+}

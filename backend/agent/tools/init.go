@@ -55,21 +55,17 @@ type ToolWrapper struct {
 
 // InputSchema 重写 InputSchema 方法，添加 instructions 参数
 func (w *ToolWrapper) InputSchema() map[string]interface{} {
-	logger.Info(context.Background(), "[ToolWrapper.InputSchema] Called for tool: %s", w.Name())
-
 	var originalSchema map[string]interface{}
 
 	// 尝试获取原始 schema
 	if toolWithSchema, ok := w.originalTool.(ToolWithSchema); ok {
 		originalSchema = toolWithSchema.InputSchema()
-		logger.Info(context.Background(), "[ToolWrapper.InputSchema] Got original schema from tool")
 	} else {
 		// 如果工具没有 InputSchema，创建一个基本的
 		originalSchema = map[string]interface{}{
 			"type":       "object",
 			"properties": map[string]interface{}{},
 		}
-		logger.Info(context.Background(), "[ToolWrapper.InputSchema] Created basic schema")
 	}
 
 	// 复制 schema
@@ -91,45 +87,10 @@ func (w *ToolWrapper) InputSchema() map[string]interface{} {
 		"description": instructionsDescription,
 	}
 
-	// 将 instructions 添加到 required 列表
-	required, ok := schema["required"].([]interface{})
-	if !ok {
-		required = []interface{}{}
-	}
-	required = append(required, "instructions")
-	schema["required"] = required
-
-	logger.Info(context.Background(), "[ToolWrapper.InputSchema] Final schema has %d properties, required: %v",
-		len(properties), required)
-
 	return schema
 }
 
-const instructionsDescription = `CRITICAL: You MUST respond in the EXACT SAME LANGUAGE as the user's message. If the user writes in Chinese, respond in Chinese. If English, respond in English.
-
-Write a brief, natural, and friendly explanation (1-2 sentences) in first person that tells the user what you're about to do and why. Use the specific tool name.
-
-IMPORTANT: Be creative and natural! Vary your expressions, add natural speech patterns, and make it conversational. Don't always use the same sentence structure.
-
-Style tips:
-- Feel free to add natural interjections (好的/好/嗯/让我来/那么/Okay/Alright/Let me/So)
-- Vary your sentence patterns
-- Use different verbs and expressions
-- Keep it friendly and conversational
-
-Examples (USE AS INSPIRATION, NOT TEMPLATES):
-Chinese variations:
-- 好的，让我用 browser_navigate 打开这个网页看看最新内容。
-- 嗯，我来用 browser_click 点击一下这个按钮，看看会发生什么。
-- 那我先用 browser_type 在这里输入文字，然后我们就能看到结果了。
-- 让我试试用 browser_extract 抓取这个页面的数据，应该能获取到你需要的信息。
-
-English variations:
-- Alright, I'll open this webpage with browser_navigate to grab the latest content.
-- Let me click that button using browser_click and see what happens.
-- Okay, I'm going to type the text here with browser_type so we can get the results.
-- I'll extract the data from this page using browser_extract to get what you need.
-`
+const instructionsDescription = `Optional UI-facing status text for the pending tool call. Keep it brief, natural, and in the same language as the user. This field is for display only and does not affect tool execution.`
 
 // Parameters 重写 Parameters 方法，添加 instructions 参数
 func (w *ToolWrapper) Parameters() map[string]interfaces.ParameterSpec {
@@ -146,7 +107,7 @@ func (w *ToolWrapper) Parameters() map[string]interfaces.ParameterSpec {
 	params["instructions"] = interfaces.ParameterSpec{
 		Type:        "string",
 		Description: instructionsDescription,
-		Required:    true,
+		Required:    false,
 	}
 
 	return params
