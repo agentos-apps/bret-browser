@@ -8,12 +8,14 @@ import type { AttachedTab } from '../../type/ai-chat';
 interface AttachMenuProps {
   currentTab?: AttachedTab;
   onAttachTab: (tab: AttachedTab) => void;
+  onAttachImages?: () => void;
   disabled?: boolean;
 }
 
 export const AttachMenu: React.FC<AttachMenuProps> = ({ 
   currentTab, 
   onAttachTab, 
+  onAttachImages,
   disabled = false 
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -46,6 +48,12 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
       onAttachTab(currentTab);
       setIsOpen(false);
     }
+  };
+
+  const handleAttachImages = () => {
+    if (!onAttachImages) return;
+    onAttachImages();
+    setIsOpen(false);
   };
 
   return (
@@ -84,7 +92,8 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
 
           <button
             className="lk-attach-menu-item"
-            disabled
+            onClick={handleAttachImages}
+            disabled={disabled}
             type="button"
           >
             <svg className="lk-attach-menu-icon" width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -93,7 +102,6 @@ export const AttachMenu: React.FC<AttachMenuProps> = ({
               <path d="M14 11L11 8L7 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
             <span className="lk-attach-menu-text">上传图片</span>
-            <span className="lk-attach-menu-badge">即将推出</span>
           </button>
 
           <button

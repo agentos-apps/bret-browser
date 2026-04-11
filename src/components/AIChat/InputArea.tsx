@@ -9,6 +9,28 @@ import { TabChip } from './TabChip';
 import { AttachMenu } from './AttachMenu';
 import { filterAttachableTabs, isAttachableTab } from '../../utils/attachedTabs';
 
+type ComposerAttachment = {
+  id: string;
+  name?: string;
+  mimeType?: string;
+  dataUrl: string;
+};
+
+const readFileAsDataUrl = (file: File): Promise<string> => (
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+        return;
+      }
+      reject(new Error('读取图片失败'));
+    };
+    reader.onerror = () => reject(reader.error || new Error('读取图片失败'));
+    reader.readAsDataURL(file);
+  })
+);
+
 interface InputAreaProps {
   eventBus: EventBus;
   disabled?: boolean;
@@ -30,13 +52,15 @@ export const InputArea: React.FC<InputAreaProps> = ({
 }) => {
   const [value, setValue] = useState('');
   const [attachedTabs, setAttachedTabs] = useState<AttachedTab[]>([]);
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [suppressedAutoTabId, setSuppressedAutoTabId] = useState<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const prevCurrentTabIdRef = useRef<number | undefined>(currentTab?.id);
   const prevSessionIdRef = useRef<string | null | undefined>(sessionId);
   const sanitizedAttachedTabs = filterAttachableTabs(attachedTabs);
 
-  const hasContent = value.trim().length > 0;
+  const hasContent = value.trim().length > 0 || attachments.length > 0;
   const inputDisabled = disabled || isRunning;
 
   // 自动调整高度
@@ -51,6 +75,11 @@ export const InputArea: React.FC<InputAreaProps> = ({
   useEffect(() => {
     adjustHeight();
   }, [value, adjustHeight]);
+
+  useEffect(() => {
+    if (!isRunning) return;
+    textareaRef.current?.blur();
+  }, [isRunning]);
 
   useEffect(() => {
     const handleEditRequest = (payload?: unknown) => {
@@ -104,6 +133,7 @@ export const InputArea: React.FC<InputAreaProps> = ({
     if (sessionChanged && prevSession !== undefined) {
       // 会话变化时，清空列表（下一个 useEffect 会自动添加 currentTab）
       setAttachedTabs([]);
+      setAttachments([]);
       setSuppressedAutoTabId(null);
     }
   }, [sessionId]);
@@ -183,23 +213,57 @@ export const InputArea: React.FC<InputAreaProps> = ({
   // 发送消息
   const sendMessage = useCallback(() => {
     const content = value.trim();
-    if (!content || inputDisabled) return;
+    if ((!content && attachments.length === 0) || inputDisabled) return;
+
+    textareaRef.current?.blur();
 
     const payload: MessageSendPayload = {
       content,
       attachedTabs: sanitizedAttachedTabs.length > 0 ? sanitizedAttachedTabs : undefined,
+      attachments: attachments.length > 0 ? attachments : undefined,
     };
 
     eventBus.emit(EventType.MESSAGE_SEND, payload);
     setValue('');
     setAttachedTabs([]); // 清空附加的标签页
+    setAttachments([]);
     setSuppressedAutoTabId(null);
+    if (imageInputRef.current) {
+      imageInputRef.current.value = '';
+    }
 
     // 重置高度
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
-  }, [value, inputDisabled, eventBus, sanitizedAttachedTabs]);
+  }, [value, attachments, inputDisabled, eventBus, sanitizedAttachedTabs]);
+
+  const handleOpenImagePicker = useCallback(() => {
+    if (inputDisabled) return;
+    imageInputRef.current?.click();
+  }, [inputDisabled]);
+
+  const handleImageInputChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []).filter((file) => file.type.startsWith('image/'));
+    if (!files.length) return;
+
+    const nextAttachments = await Promise.all(files.map(async (file, index) => ({
+      id: `${Date.now()}_${index}_${Math.random().toString(36).slice(2, 8)}`,
+      name: file.name,
+      mimeType: file.type,
+      dataUrl: await readFileAsDataUrl(file),
+    })));
+
+    setAttachments((prev) => [...prev, ...nextAttachments]);
+    event.target.value = '';
+  }, []);
+
+  const handleRemoveAttachment = useCallback((attachmentId: string) => {
+    setAttachments((prev) => prev.filter((item) => item.id !== attachmentId));
+    if (imageInputRef.current) {
+      imageInputRef.current.value = '';
+    }
+  }, []);
 
   // 处理键盘事件
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -216,6 +280,14 @@ export const InputArea: React.FC<InputAreaProps> = ({
 
   return (
     <div className="lk-input-area">
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={handleImageInputChange}
+      />
       {/* 附加的标签页列表 */}
       {sanitizedAttachedTabs.length > 0 && (
         <div className="lk-attached-tabs">
@@ -229,12 +301,35 @@ export const InputArea: React.FC<InputAreaProps> = ({
         </div>
       )}
 
+      {attachments.length > 0 && (
+        <div className="lk-composer-attachments">
+          {attachments.map((attachment) => (
+            <div key={attachment.id} className="lk-composer-attachment">
+              <img
+                src={attachment.dataUrl}
+                alt={attachment.name || 'image attachment'}
+                className="lk-composer-attachment-image"
+              />
+              <button
+                type="button"
+                className="lk-composer-attachment-remove"
+                onClick={() => handleRemoveAttachment(attachment.id)}
+                aria-label="移除图片"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="lk-input-wrapper">
         <div className="lk-input-row">
           {/* 附件菜单 */}
           <AttachMenu
             currentTab={currentTab}
             onAttachTab={addTab}
+            onAttachImages={handleOpenImagePicker}
             disabled={inputDisabled}
           />
           

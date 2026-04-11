@@ -84,6 +84,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, eventBus 
   const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
   const [messageCopied, setMessageCopied] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [previewImage, setPreviewImage] = useState<{ url: string; alt: string } | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
   const displayType = message.displayType || (message.role === 'assistant' ? 'assistant' : message.role === 'system' ? 'system_hidden' : 'user');
@@ -93,7 +94,34 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, eventBus 
   const isAssistantText = displayType === 'assistant';
   const isSending = message.status === 'sending' && !normalizedContent && displayType === 'assistant';
   const canStopTask = isUser && message.taskState === 'running' && typeof message.runId === 'string' && Boolean(message.runId);
-  const imageAttachments = (message.attachments || []).filter((attachment) => attachment.kind === 'image' && attachment.url);
+  const imageAttachments = (() => {
+    const items: NonNullable<Message['attachments']> = [];
+    const seen = new Set<string>();
+
+    const pushImage = (image: NonNullable<Message['attachments']>[number]) => {
+      if (image.kind !== 'image' || !image.url) return;
+      const key = image.id || image.url;
+      if (seen.has(key)) return;
+      seen.add(key);
+      items.push(image);
+    };
+
+    (message.attachments || []).forEach(pushImage);
+    (message.parts || []).forEach((part, index) => {
+      if (part.type !== 'image' || !part.url) return;
+      pushImage({
+        id: part.attachmentId || `${message.id}_image_part_${index + 1}`,
+        kind: 'image',
+        url: part.url,
+        mimeType: part.mimeType,
+        name: part.name,
+        width: part.width,
+        height: part.height,
+      });
+    });
+
+    return items;
+  })();
   const stopTaskLabel = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh')
     ? '停止任务'
     : 'Stop Task';
@@ -168,6 +196,19 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, eventBus 
     };
   }, [contextMenu]);
 
+  useEffect(() => {
+    if (!previewImage) return undefined;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPreviewImage(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewImage]);
+
   const handleCopyMessage = async () => {
     const success = await copyToClipboard(normalizedContent || message.content);
     if (!success) return;
@@ -192,6 +233,14 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, eventBus 
     if (!message.runId) return;
     eventBus.emit(EventType.MESSAGE_STOP_REQUEST, { runId: message.runId });
     setContextMenu(null);
+  };
+
+  const handlePreviewOpen = (url: string, alt: string) => {
+    setPreviewImage({ url, alt });
+  };
+
+  const handlePreviewClose = () => {
+    setPreviewImage(null);
   };
 
   if (displayType === 'system_hidden') {
@@ -238,12 +287,19 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, eventBus 
               <div className="lk-message-images">
                 {imageAttachments.map((attachment, index) => (
                   <div key={attachment.id || `${message.id}_image_${index}`} className="lk-message-image-wrap">
-                    <img
-                      src={attachment.url}
-                      alt={attachment.name || 'attachment'}
-                      className="lk-message-image"
-                      loading="lazy"
-                    />
+                    <button
+                      type="button"
+                      className="lk-message-image-button"
+                      onClick={() => handlePreviewOpen(attachment.url, attachment.name || 'attachment')}
+                      aria-label="预览图片"
+                    >
+                      <img
+                        src={attachment.url}
+                        alt={attachment.name || 'attachment'}
+                        className="lk-message-image"
+                        loading="lazy"
+                      />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -293,6 +349,35 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, eventBus 
           <button className="lk-message-context-menu-item" onClick={handleStopTask}>
             {stopTaskLabel}
           </button>
+        </div>
+      )}
+      {previewImage && (
+        <div
+          className="lk-image-preview-backdrop"
+          onClick={handlePreviewClose}
+          role="presentation"
+        >
+          <div
+            className="lk-image-preview-dialog"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="图片预览"
+          >
+            <button
+              type="button"
+              className="lk-image-preview-close"
+              onClick={handlePreviewClose}
+              aria-label="关闭预览"
+            >
+              ×
+            </button>
+            <img
+              src={previewImage.url}
+              alt={previewImage.alt}
+              className="lk-image-preview-content"
+            />
+          </div>
         </div>
       )}
     </div>

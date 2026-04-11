@@ -823,6 +823,35 @@
         display: block;
       }
 
+      .message-images {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .message-image-wrap {
+        overflow: hidden;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: var(--surface-soft);
+      }
+
+      .message-image-btn {
+        width: 100%;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .message-image {
+        display: block;
+        width: 100%;
+        max-height: 220px;
+        object-fit: cover;
+      }
+
       .attachment-remove-btn {
         position: absolute;
         top: 8px;
@@ -1562,6 +1591,7 @@
         isModelMenuOpen: false,
         composerAttachments: [],
         previewAttachmentId: null,
+        previewImage: null,
         drafts: {
           [NEW_SESSION_KEY]: {
             text: '',
@@ -1575,6 +1605,7 @@
         streamCleanup: null,
       }
       let isSidebarManuallyHidden = false
+      let modelsRequestToken = 0
 
       const SEND_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M6 11l6-6 6 6"></path></svg>'
       const STOP_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"></rect></svg>'
@@ -1818,10 +1849,53 @@
         return role === 'user' ? 'user' : 'assistant'
       }
 
+      function extractMessageAttachments(raw) {
+        const attachments = []
+        const seen = new Set()
+
+        const pushAttachment = (attachment) => {
+          if (!attachment || attachment.kind !== 'image' || typeof attachment.url !== 'string' || !attachment.url) return
+          const key = attachment.id || attachment.url
+          if (seen.has(key)) return
+          seen.add(key)
+          attachments.push({
+            id: typeof attachment.id === 'string' && attachment.id ? attachment.id : key,
+            kind: 'image',
+            url: attachment.url,
+            mimeType: typeof attachment.mimeType === 'string' ? attachment.mimeType : undefined,
+            name: typeof attachment.name === 'string' ? attachment.name : undefined,
+            width: typeof attachment.width === 'number' ? attachment.width : undefined,
+            height: typeof attachment.height === 'number' ? attachment.height : undefined,
+          })
+        }
+
+        if (Array.isArray(raw?.attachments)) {
+          raw.attachments.forEach(pushAttachment)
+        }
+
+        if (Array.isArray(raw?.parts)) {
+          raw.parts.forEach((part, index) => {
+            if (!part || part.type !== 'image' || typeof part.url !== 'string' || !part.url) return
+            pushAttachment({
+              id: typeof part.attachmentId === 'string' && part.attachmentId ? part.attachmentId : 'part-image-' + index,
+              kind: 'image',
+              url: part.url,
+              mimeType: part.mimeType,
+              name: part.name,
+              width: part.width,
+              height: part.height,
+            })
+          })
+        }
+
+        return attachments
+      }
+
       function normalizeMessage(raw, index) {
         const role = raw && raw.role === 'user' ? 'user' : 'assistant'
         const displayType = normalizeDisplayType(raw && (raw.displayType || raw.kind || raw.type), role)
         const content = typeof raw?.content === 'string' ? raw.content : ''
+        const attachments = extractMessageAttachments(raw)
         if (displayType === 'system_hidden') return null
         if (displayType !== 'user' && displayType !== 'tool_call' && isInternalAgentText(content)) {
           return null
@@ -1831,7 +1905,8 @@
           role,
           displayType,
           content,
-          hasImageAttachment: raw?.hasImageAttachment === true,
+          attachments,
+          hasImageAttachment: raw?.hasImageAttachment === true || attachments.length > 0,
           timestamp: parseTimestamp(raw?.timestamp),
         }
       }
@@ -1842,7 +1917,16 @@
           role: message.role,
           displayType: message.displayType || (message.role === 'user' ? 'user' : 'assistant'),
           content: message.content || '',
-          hasImageAttachment: message.hasImageAttachment === true,
+          attachments: Array.isArray(message.attachments) ? message.attachments.map((attachment) => ({
+            id: attachment.id,
+            kind: 'image',
+            url: attachment.url,
+            mimeType: attachment.mimeType,
+            name: attachment.name,
+            width: attachment.width,
+            height: attachment.height,
+          })) : [],
+          hasImageAttachment: message.hasImageAttachment === true || Boolean(message.attachments && message.attachments.length),
           timestamp: parseTimestamp(message.timestamp),
         }
       }
@@ -2033,9 +2117,15 @@
         renderModelMenu()
       }
 
-      function toggleModelMenu() {
-        state.isModelMenuOpen = !state.isModelMenuOpen
+      async function toggleModelMenu() {
+        const shouldOpen = !state.isModelMenuOpen
+        state.isModelMenuOpen = shouldOpen
         renderModelMenu()
+        if (!shouldOpen) return
+        await loadModels()
+        if (state.isModelMenuOpen) {
+          renderModelMenu()
+        }
       }
 
       function renderAttachmentButton() {
@@ -2067,9 +2157,14 @@
       function renderImagePreviewModal() {
         if (!imagePreviewModalEl || !imagePreviewContentEl) return
         const attachment = state.composerAttachments.find((item) => item.id === state.previewAttachmentId) || null
-        imagePreviewModalEl.classList.toggle('is-open', Boolean(attachment))
-        imagePreviewModalEl.setAttribute('aria-hidden', attachment ? 'false' : 'true')
-        imagePreviewContentEl.src = attachment ? attachment.dataUrl : ''
+        const preview = state.previewImage || (attachment ? {
+          url: attachment.dataUrl,
+          name: attachment.name || '图片',
+        } : null)
+        imagePreviewModalEl.classList.toggle('is-open', Boolean(preview))
+        imagePreviewModalEl.setAttribute('aria-hidden', preview ? 'false' : 'true')
+        imagePreviewContentEl.src = preview ? preview.url : ''
+        imagePreviewContentEl.alt = preview ? (preview.name || '图片预览') : '图片预览'
       }
 
       function syncComposerUi() {
@@ -2541,11 +2636,25 @@
           const displayType = message.displayType || (message.role === 'user' ? 'user' : 'assistant')
           if (displayType === 'user') {
             const userText = String(message.content || '').trim() || (message.hasImageAttachment ? t('imageTitle') : '')
+            const imageHtml = Array.isArray(message.attachments) && message.attachments.length
+              ? (
+                '<div class="message-images">' +
+                  message.attachments.map((attachment, index) => (
+                    '<div class="message-image-wrap">' +
+                      '<button class="message-image-btn" type="button" data-message-image-url="' + escapeHtml(attachment.url) + '" data-message-image-name="' + escapeHtml(attachment.name || ('图片 ' + (index + 1))) + '" aria-label="预览图片">' +
+                        '<img src="' + escapeHtml(attachment.url) + '" alt="' + escapeHtml(attachment.name || ('图片 ' + (index + 1))) + '" class="message-image" />' +
+                      '</button>' +
+                    '</div>'
+                  )).join('') +
+                '</div>'
+              )
+              : ''
             return (
               '<section class="message-card user">' +
                 '<div class="message-shell">' +
                   '<div class="message-bubble">' +
-                    '<div class="assistant-prose"><p>' + escapeHtml(userText) + '</p></div>' +
+                    (userText ? '<div class="assistant-prose"><p>' + escapeHtml(userText) + '</p></div>' : '') +
+                    imageHtml +
                   '</div>' +
                   renderBubbleCopyButton({ ...message, content: userText }, 'user') +
                 '</div>' +
@@ -2675,7 +2784,9 @@
       }
 
       async function loadModels() {
+        const requestToken = ++modelsRequestToken
         if (!agentApi || typeof agentApi.listModels !== 'function') {
+          if (requestToken !== modelsRequestToken) return
           state.models = []
           state.selectedModelId = null
           persistSelectedModelId(null)
@@ -2684,6 +2795,7 @@
         }
 
         const models = await agentApi.listModels().catch(() => [])
+        if (requestToken !== modelsRequestToken) return
         state.models = Array.isArray(models)
           ? models.filter((model) => model && model.id)
           : []
@@ -2817,6 +2929,13 @@
           role: 'user',
           displayType: 'user',
           content: content || '',
+          attachments: attachments.map((item) => ({
+            id: item.id,
+            kind: 'image',
+            url: item.dataUrl,
+            mimeType: item.mimeType,
+            name: item.name,
+          })),
           hasImageAttachment: attachments.length > 0,
           timestamp: Date.now(),
         }
@@ -3136,7 +3255,19 @@
 
         const previewButton = event.target.closest('[data-preview-attachment-id]')
         if (!previewButton) return
+        state.previewImage = null
         state.previewAttachmentId = previewButton.getAttribute('data-preview-attachment-id')
+        renderImagePreviewModal()
+      })
+
+      mainBodyEl.addEventListener('click', (event) => {
+        const previewButton = event.target.closest('[data-message-image-url]')
+        if (!previewButton) return
+        state.previewAttachmentId = null
+        state.previewImage = {
+          url: previewButton.getAttribute('data-message-image-url') || '',
+          name: previewButton.getAttribute('data-message-image-name') || '图片预览',
+        }
         renderImagePreviewModal()
       })
 
@@ -3169,7 +3300,7 @@
 
       modeButtonEl.addEventListener('click', (event) => {
         event.stopPropagation()
-        toggleModelMenu()
+        void toggleModelMenu()
       })
 
       modelMenuListEl.addEventListener('click', (event) => {
@@ -3181,12 +3312,14 @@
 
       imagePreviewCloseEl.addEventListener('click', () => {
         state.previewAttachmentId = null
+        state.previewImage = null
         renderImagePreviewModal()
       })
 
       imagePreviewModalEl.addEventListener('click', (event) => {
         if (event.target !== imagePreviewModalEl) return
         state.previewAttachmentId = null
+        state.previewImage = null
         renderImagePreviewModal()
       })
 
@@ -3258,8 +3391,9 @@
             closeSessionDialog()
             return
           }
-          if (state.previewAttachmentId) {
+          if (state.previewAttachmentId || state.previewImage) {
             state.previewAttachmentId = null
+            state.previewImage = null
             renderImagePreviewModal()
             return
           }

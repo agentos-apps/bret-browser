@@ -16,7 +16,7 @@ import {
   type BackendAgentSession,
 } from '@/services/AgentService';
 import { defaultAgentConfig } from '@/config';
-import type { Message, ToolCall, MessageSendPayload, AttachedTab, MessageContext } from '@/type/ai-chat';
+import type { Message, MessageAttachment, ToolCall, MessageSendPayload, AttachedTab, MessageContext } from '@/type/ai-chat';
 import { EventType } from '@/type/ai-chat';
 import { useTabs } from '@/hooks/useTabs';
 import { filterAttachableTabs, isAttachableTab } from '@/utils/attachedTabs';
@@ -64,6 +64,43 @@ const toMessageParts = (message: Message): Message['parts'] => {
   return parts;
 };
 
+const extractImageAttachments = (raw: BackendAgentMessage): NonNullable<Message['attachments']> => {
+  const attachments: NonNullable<Message['attachments']> = [];
+  const seen = new Set<string>();
+
+  const pushAttachment = (attachment: MessageAttachment) => {
+    if (attachment.kind !== 'image' || !attachment.url) return;
+    const key = attachment.id || attachment.url;
+    if (seen.has(key)) return;
+    seen.add(key);
+    attachments.push(attachment);
+  };
+
+  if (Array.isArray(raw.attachments)) {
+    raw.attachments.forEach((attachment) => {
+      if (attachment?.kind !== 'image' || typeof attachment.url !== 'string' || !attachment.url) return;
+      pushAttachment(attachment);
+    });
+  }
+
+  if (Array.isArray(raw.parts)) {
+    raw.parts.forEach((part, index) => {
+      if (part?.type !== 'image' || typeof part.url !== 'string' || !part.url) return;
+      pushAttachment({
+        id: part.attachmentId || `${raw.id || 'msg'}_part_image_${index + 1}`,
+        kind: 'image',
+        url: part.url,
+        mimeType: part.mimeType,
+        name: part.name,
+        width: part.width,
+        height: part.height,
+      });
+    });
+  }
+
+  return attachments;
+};
+
 const mapBackendMessage = (raw: BackendAgentMessage): Message => {
   const toolCalls = Array.isArray(raw.tool_calls)
     ? raw.tool_calls.map((tool, index) => {
@@ -100,12 +137,7 @@ const mapBackendMessage = (raw: BackendAgentMessage): Message => {
     status: raw.status === 'sending' || raw.status === 'streaming' || raw.status === 'executing' || raw.status === 'sent' || raw.status === 'error'
       ? raw.status
       : 'sent',
-    attachments: Array.isArray(raw.attachments)
-      ? raw.attachments
-          .filter((attachment): attachment is NonNullable<Message['attachments']>[number] => (
-            attachment?.kind === 'image' && typeof attachment.url === 'string' && Boolean(attachment.url)
-          ))
-      : [],
+    attachments: extractImageAttachments(raw),
     toolCalls,
     parts: Array.isArray(raw.parts) ? raw.parts : undefined,
   };
