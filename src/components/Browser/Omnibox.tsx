@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Tab } from './types';
+import type { TabSecurityLevel } from './types';
 import type { OmniboxOverlayPayload, OmniboxSuggestion } from './omniboxTypes';
-
-// Local Assets
-import imgPadlock from '../../assets/images/padlock.svg';
-import imgLogo from '../../assets/images/logo.png';
+import { BookmarkStarButton } from './BookmarkStarButton';
+import { useI18n } from '@/settings/browserPreferences';
 
 const MAX_SUGGESTIONS = 6;
 const MAX_HISTORY_ENTRIES = 500;
@@ -24,12 +23,63 @@ const SEARCH_ENGINE_LABELS = {
   baidu: '百度',
 } as const;
 
+const GlobeIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18" />
+    <path d="M12 3a15.5 15.5 0 0 1 0 18" />
+    <path d="M12 3a15.5 15.5 0 0 0 0 18" />
+    <path d="M5.2 7.5h13.6" />
+    <path d="M5.2 16.5h13.6" />
+  </svg>
+);
+
+const LockIcon = () => (
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+    <rect x="4.5" y="8.5" width="11" height="8" rx="2.2" />
+    <path d="M7 8.5V6.8a3 3 0 0 1 6 0v1.7" />
+  </svg>
+);
+
+const NotSecureIcon = () => (
+  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+    <circle cx="10" cy="10" r="7" />
+    <path d="M10 6.4v4.2" />
+    <circle cx="10" cy="13.8" r=".7" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+const OmniboxSecurityIcon: React.FC<{ securityLevel?: TabSecurityLevel }> = ({ securityLevel }) => {
+  if (securityLevel === 'secure') {
+    return (
+      <span className="text-[#137333]">
+        <LockIcon />
+      </span>
+    );
+  }
+
+  if (securityLevel === 'insecure') {
+    return (
+      <span className="text-[var(--text-faint)]">
+        <NotSecureIcon />
+      </span>
+    );
+  }
+
+  return (
+    <span className="text-[var(--text-faint)]">
+      <GlobeIcon />
+    </span>
+  );
+};
+
 type SearchEngineKey = keyof typeof SEARCH_ENGINE_URLS;
 
 type HistoryEntry = {
   id?: string;
   url: string;
   title: string;
+  favicon?: string;
   lastVisited: number;
   visitCount: number;
 };
@@ -74,6 +124,7 @@ const normalizeHistoryEntries = (input: unknown): HistoryEntry[] => {
       id: typeof item.id === 'string' ? item.id : undefined,
       url,
       title,
+      favicon: typeof item.favicon === 'string' ? item.favicon : undefined,
       lastVisited: typeof item.lastVisited === 'number' ? item.lastVisited : 0,
       visitCount: typeof item.visitCount === 'number' ? item.visitCount : 0,
     });
@@ -103,14 +154,26 @@ type OmniboxProps = {
   tabs: Tab[];
   activeTab: Tab | null;
   onNavigate: (url: string) => void;
+  canToggleBookmark?: boolean;
+  isBookmarked?: boolean;
+  onToggleBookmark?: () => void;
 };
 
-export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate }) => {
+export const Omnibox: React.FC<OmniboxProps> = ({
+  tabs,
+  activeTab,
+  onNavigate,
+  canToggleBookmark = false,
+  isBookmarked = false,
+  onToggleBookmark,
+}) => {
+  const { t } = useI18n();
   const [urlInput, setUrlInput] = useState('');
   const [userQuery, setUserQuery] = useState(''); // Store original user input
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [searchEngine, setSearchEngine] = useState<SearchEngineKey>('google');
   const [isFocused, setIsFocused] = useState(false);
+  const [suspendOverlayForEditMenu, setSuspendOverlayForEditMenu] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const blurTimeoutRef = useRef<number | null>(null);
   const focusRetryTimeoutRef = useRef<number | null>(null);
@@ -265,7 +328,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
           url: normalized,
           label,
           displayValue: label,
-          meta: '直接访问',
+          meta: t('omnibox.directAccess'),
           score: 1000,
         });
       }
@@ -275,9 +338,9 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
         id: `search:${input}`,
         kind: 'search',
         url: toSearchUrl(input, searchEngine),
-        label: `搜索“${input}”`,
+        label: t('omnibox.searchLabel', { query: input }),
         displayValue: input, // Show only search query in input
-        meta: `${SEARCH_ENGINE_LABELS[searchEngine]} 搜索`,
+        meta: t('omnibox.searchMeta', { engine: SEARCH_ENGINE_LABELS[searchEngine] }),
         score: 800,
       });
 
@@ -292,7 +355,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
             url: normalizedHost,
             label: showScheme ? normalizedHost : host,
             displayValue: showScheme ? normalizedHost : host,
-            meta: '补全域名',
+            meta: t('omnibox.domainCompletion'),
             score: 50 - index,
           });
         });
@@ -311,6 +374,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
           label: tab.title || displayUrl,
           displayValue: displayUrl,
           meta: tab.title ? displayUrl : undefined,
+          favicon: tab.favicon,
           score: score + 1,
         });
       });
@@ -327,6 +391,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
           label: entry.title || displayUrl,
           displayValue: displayUrl,
           meta: entry.title ? displayUrl : undefined,
+          favicon: entry.favicon,
           score,
           lastVisited: entry.lastVisited,
         });
@@ -349,7 +414,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
     }
 
     return results;
-  }, [userQuery, tabs, historyEntries, isFocused, searchEngine]);
+  }, [historyEntries, isFocused, searchEngine, t, tabs, userQuery]);
 
   // Auto-fill effect using displayValue
   useEffect(() => {
@@ -387,7 +452,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
     };
   }, [suggestions, userQuery, isFocused, selectedIndex]);
 
-  const isPanelVisible = isFocused && suggestions.length > 0;
+  const isPanelVisible = isFocused && suggestions.length > 0 && !suspendOverlayForEditMenu;
 
   const buildOverlayPayload = useCallback(
     (rect: { x: number; y: number; width: number; height: number }): OmniboxOverlayPayload => {
@@ -448,6 +513,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
 
   const closePanel = useCallback((blurInput: boolean) => {
     setIsFocused(false);
+    setSuspendOverlayForEditMenu(false);
     setSelectedIndex(-1);
     if (blurInput) {
       inputRef.current?.blur();
@@ -530,6 +596,35 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
     }
   };
 
+  const handleCopySelection = useCallback(async () => {
+    const input = inputRef.current;
+    if (!input) return;
+    const start = input.selectionStart ?? 0;
+    const end = input.selectionEnd ?? 0;
+    if (end <= start) return;
+    const selectedText = input.value.slice(start, end);
+    if (!selectedText) return;
+    await navigator.clipboard.writeText(selectedText);
+    window.browserAPI?.hideOmniboxEditMenu();
+  }, []);
+
+  const handlePasteClipboard = useCallback(async () => {
+    const input = inputRef.current;
+    if (!input) return;
+    const clipboardText = await navigator.clipboard.readText();
+    const selectionStart = input.selectionStart ?? input.value.length;
+    const selectionEnd = input.selectionEnd ?? selectionStart;
+    const nextValue = `${input.value.slice(0, selectionStart)}${clipboardText}${input.value.slice(selectionEnd)}`;
+    setUrlInput(nextValue);
+    setUserQuery(nextValue);
+    window.requestAnimationFrame(() => {
+      const caret = selectionStart + clipboardText.length;
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(caret, caret);
+    });
+    window.browserAPI?.hideOmniboxEditMenu();
+  }, []);
+
   useEffect(() => {
     const removeClose = window.shellEventAPI.onOmniboxRequestClose(() => {
       closePanel(true);
@@ -542,27 +637,47 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
         closePanel(true);
       }
     });
+    const removeEditAction = window.shellEventAPI.onOmniboxEditAction((payload) => {
+      if (payload?.action === 'copy') {
+        void handleCopySelection();
+        return;
+      }
+      if (payload?.action === 'paste') {
+        void handlePasteClipboard();
+      }
+    });
+    const removeEditMenuShow = window.shellEventAPI.onOmniboxEditMenuShow(() => {
+      setSuspendOverlayForEditMenu(true);
+    });
+    const removeEditMenuHide = window.shellEventAPI.onOmniboxEditMenuHide(() => {
+      setSuspendOverlayForEditMenu(false);
+    });
     const removeFocus = window.shellEventAPI.onOmniboxFocus(() => {
       focusOmnibox();
     });
     return () => {
       removeClose();
       removeSelect();
+      removeEditAction();
+      removeEditMenuShow();
+      removeEditMenuHide();
       removeFocus();
     };
-  }, [closePanel, commitNavigation, focusOmnibox]);
+  }, [closePanel, commitNavigation, focusOmnibox, handleCopySelection, handlePasteClipboard]);
 
   return (
     <div
       ref={containerRef}
-      className="flex-1 h-[40px] bg-white/76 rounded-[16px] flex items-center px-[14px] relative group no-drag border border-[rgba(215,221,234,0.9)]
-       focus-within:bg-white focus-within:border-[var(--primary)] transition-all shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]"
+      className="flex-1 h-[40px] rounded-[12px] flex items-center px-[14px] relative group no-drag border transition-all"
+      style={{
+        background: 'color-mix(in srgb, var(--surface) 82%, transparent 18%)',
+        borderColor: 'var(--line)',
+        boxShadow: 'inset 0 1px 0 color-mix(in srgb, white 16%, transparent 84%)',
+      }}
     >
-      {activeTab && isInternalUrl(activeTab.url) ? (
-        <img src={imgLogo} className="w-[14px] h-[14px] mr-[8px] opacity-80" alt="Bret" />
-      ) : (
-        <img src={imgPadlock} className="w-[9px] h-[11px] mr-[12px] opacity-60" alt="安全连接" />
-      )}
+      <span className="mr-[10px] text-[var(--text-faint)] opacity-80 shrink-0" aria-hidden="true">
+        <OmniboxSecurityIcon securityLevel={activeTab?.securityLevel} />
+      </span>
 
       <div className="relative flex-1 h-full">
         {inlineSuggestion?.completion && (
@@ -581,9 +696,32 @@ export const Omnibox: React.FC<OmniboxProps> = ({ tabs, activeTab, onNavigate })
           onKeyDown={handleNavigate}
           onFocus={handleInputFocus}
           onBlur={handleInputBlur}
-          placeholder="搜索或输入网址"
+          onContextMenu={(event) => {
+            event.preventDefault();
+            const input = inputRef.current;
+            const start = input?.selectionStart ?? 0;
+            const end = input?.selectionEnd ?? 0;
+            setSuspendOverlayForEditMenu(true);
+            window.browserAPI?.hideOmnibox();
+            window.browserAPI?.showOmniboxEditMenu({
+              rect: {
+                x: event.clientX,
+                y: event.clientY,
+                width: 148,
+                height: 78,
+              },
+              canCopy: end > start,
+            });
+          }}
+          placeholder={t('omnibox.placeholder')}
         />
       </div>
+
+      <BookmarkStarButton
+        active={isBookmarked}
+        disabled={!canToggleBookmark}
+        onClick={() => onToggleBookmark?.()}
+      />
     </div>
   );
 };

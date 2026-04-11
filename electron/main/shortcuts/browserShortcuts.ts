@@ -10,6 +10,7 @@ type BindableWebContents = WebContents & {
 export type BrowserShortcutActionContext = {
   createTab: () => void
   closeActiveTab: () => void
+  showFindInPage: () => void
   focusOmnibox: () => void
   goBackActiveTab: () => void
   goForwardActiveTab: () => void
@@ -17,6 +18,8 @@ export type BrowserShortcutActionContext = {
   switchToLastTab: () => void
   switchToTabByIndex: (index: number) => void
 }
+
+type MenuLanguage = 'en' | 'zh-CN'
 
 function isPrimaryModifierPressed(input: Electron.Input) {
   return process.platform === 'darwin' ? input.meta : input.control
@@ -50,6 +53,11 @@ export function bindBrowserShortcuts(webContents: WebContents, context: BrowserS
       if (!input.shift && key === 'r') {
         event.preventDefault()
         context.reloadActiveTab()
+        return
+      }
+      if (!input.shift && key === 'f') {
+        event.preventDefault()
+        context.showFindInPage()
         return
       }
       if (!input.shift && key === 't') {
@@ -107,6 +115,9 @@ export function createBrowserShortcutActionContext(context: ManagerContext): Bro
         context.tabManager?.closeTab(activeTabId)
       }
     },
+    showFindInPage: () => {
+      context.tabManager?.showFindInPage()
+    },
     focusOmnibox: () => {
       context.shellViewManager?.focusOmnibox()
     },
@@ -143,40 +154,66 @@ export function createBrowserShortcutActionContext(context: ManagerContext): Bro
   }
 }
 
-export function createBrowserMenu(context: ManagerContext): MenuItemConstructorOptions {
+export function createBrowserMenu(context: ManagerContext, language: MenuLanguage = 'zh-CN'): MenuItemConstructorOptions {
   const actions = createBrowserShortcutActionContext(context)
+  const copy = language === 'en'
+    ? {
+        menu: 'Shortcuts',
+        focusOmnibox: 'Focus Address Bar',
+        findInPage: 'Find In Page',
+        reload: 'Reload',
+        back: 'Back',
+        forward: 'Forward',
+        newTab: 'New Tab',
+        closeTab: 'Close Current Tab',
+      }
+    : {
+        menu: '快捷键',
+        focusOmnibox: '聚焦地址栏',
+        findInPage: '在页面中查找',
+        reload: '刷新',
+        back: '后退',
+        forward: '前进',
+        newTab: '新建标签页',
+        closeTab: '关闭当前标签页',
+      }
   return {
-    label: '快捷键',
+    label: copy.menu,
     submenu: [
       {
-        label: '聚焦地址栏',
+        label: copy.focusOmnibox,
         accelerator: 'CommandOrControl+L',
         click: () => actions.focusOmnibox(),
       },
       {
-        label: '刷新',
+        label: copy.findInPage,
+        accelerator: 'CommandOrControl+F',
+        click: () => actions.showFindInPage(),
+      },
+      {
+        label: copy.reload,
         accelerator: 'CommandOrControl+R',
         click: () => actions.reloadActiveTab(),
       },
       { type: 'separator' },
       {
-        label: '后退',
+        label: copy.back,
         accelerator: process.platform === 'darwin' ? 'Command+[' : 'Alt+Left',
         click: () => actions.goBackActiveTab(),
       },
       {
-        label: '前进',
+        label: copy.forward,
         accelerator: process.platform === 'darwin' ? 'Command+]' : 'Alt+Right',
         click: () => actions.goForwardActiveTab(),
       },
       { type: 'separator' },
       {
-        label: '新建标签页',
+        label: copy.newTab,
         accelerator: 'CommandOrControl+T',
         click: () => actions.createTab(),
       },
       {
-        label: '关闭当前标签页',
+        label: copy.closeTab,
         accelerator: 'CommandOrControl+W',
         click: () => actions.closeActiveTab(),
       },

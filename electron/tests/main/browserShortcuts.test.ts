@@ -29,6 +29,7 @@ describe('browserShortcuts', () => {
     return {
       createTab: vi.fn(),
       closeActiveTab: vi.fn(),
+      showFindInPage: vi.fn(),
       focusOmnibox: vi.fn(),
       goBackActiveTab: vi.fn(),
       goForwardActiveTab: vi.fn(),
@@ -48,6 +49,7 @@ describe('browserShortcuts', () => {
 
     webContents.emitBeforeInput({ type: 'keyDown', key: 'l', ...primaryInput })
     webContents.emitBeforeInput({ type: 'keyDown', key: 'r', ...primaryInput })
+    webContents.emitBeforeInput({ type: 'keyDown', key: 'f', ...primaryInput })
     webContents.emitBeforeInput({ type: 'keyDown', key: 't', ...primaryInput })
     webContents.emitBeforeInput({ type: 'keyDown', key: 'w', ...primaryInput })
     webContents.emitBeforeInput({ type: 'keyDown', key: '1', ...primaryInput })
@@ -63,6 +65,7 @@ describe('browserShortcuts', () => {
 
     expect(actions.focusOmnibox).toHaveBeenCalledTimes(1)
     expect(actions.reloadActiveTab).toHaveBeenCalledTimes(1)
+    expect(actions.showFindInPage).toHaveBeenCalledTimes(1)
     expect(actions.createTab).toHaveBeenCalledTimes(1)
     expect(actions.closeActiveTab).toHaveBeenCalledTimes(1)
     expect(actions.switchToTabByIndex).toHaveBeenCalledWith(0)
@@ -86,19 +89,21 @@ describe('browserShortcuts', () => {
     const reload = vi.fn()
     const goBack = vi.fn()
     const goForward = vi.fn()
+    const showFindInPage = vi.fn()
     const setActiveTab = vi.fn()
     const focusOmnibox = vi.fn()
     const listTabs = vi.fn(() => [{ id: 11 }, { id: 12 }, { id: 13 }])
     const getActiveTabId = vi.fn(() => 12)
 
     const actions = createBrowserShortcutActionContext({
-      tabManager: { createTab, closeTab, reload, goBack, goForward, setActiveTab, listTabs, getActiveTabId },
+      tabManager: { createTab, closeTab, reload, goBack, goForward, showFindInPage, setActiveTab, listTabs, getActiveTabId },
       shellViewManager: { focusOmnibox },
     } as never)
 
     actions.createTab()
     actions.closeActiveTab()
     actions.reloadActiveTab()
+    actions.showFindInPage()
     actions.goBackActiveTab()
     actions.goForwardActiveTab()
     actions.switchToTabByIndex(0)
@@ -108,6 +113,7 @@ describe('browserShortcuts', () => {
     expect(createTab).toHaveBeenCalledTimes(1)
     expect(closeTab).toHaveBeenCalledWith(12)
     expect(reload).toHaveBeenCalledWith(12)
+    expect(showFindInPage).toHaveBeenCalledTimes(1)
     expect(goBack).toHaveBeenCalledWith(12)
     expect(goForward).toHaveBeenCalledWith(12)
     expect(setActiveTab).toHaveBeenNthCalledWith(1, 11)
@@ -121,6 +127,7 @@ describe('browserShortcuts', () => {
     const reload = vi.fn()
     const goBack = vi.fn()
     const goForward = vi.fn()
+    const showFindInPage = vi.fn()
     const focusOmnibox = vi.fn()
 
     const menu = createBrowserMenu({
@@ -130,6 +137,7 @@ describe('browserShortcuts', () => {
         reload,
         goBack,
         goForward,
+        showFindInPage,
         getActiveTabId: () => 3,
         listTabs: () => [{ id: 3 }],
         setActiveTab: vi.fn(),
@@ -140,12 +148,14 @@ describe('browserShortcuts', () => {
     const items = menu.submenu as MenuItemConstructorOptions[]
     items[0].click?.(undefined as never, undefined as never, undefined as never)
     items[1].click?.(undefined as never, undefined as never, undefined as never)
-    items[3].click?.(undefined as never, undefined as never, undefined as never)
+    items[2].click?.(undefined as never, undefined as never, undefined as never)
     items[4].click?.(undefined as never, undefined as never, undefined as never)
-    items[6].click?.(undefined as never, undefined as never, undefined as never)
+    items[5].click?.(undefined as never, undefined as never, undefined as never)
     items[7].click?.(undefined as never, undefined as never, undefined as never)
+    items[8].click?.(undefined as never, undefined as never, undefined as never)
 
     expect(focusOmnibox).toHaveBeenCalledTimes(1)
+    expect(showFindInPage).toHaveBeenCalledTimes(1)
     expect(reload).toHaveBeenCalledWith(3)
     expect(goBack).toHaveBeenCalledWith(3)
     expect(goForward).toHaveBeenCalledWith(3)

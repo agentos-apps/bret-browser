@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import type { UserMenuPayload } from './omniboxTypes';
+import { useI18n } from '@/settings/browserPreferences';
 
 export const USER_MENU_WIDTH = 248;
 export const USER_MENU_MAX_HEIGHT = 420;
@@ -35,6 +36,8 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
   scriptRecordLoading = false,
   contained = false,
 }) => {
+  const { t } = useI18n();
+
   useEffect(() => {
     if (!payload) return;
 
@@ -81,7 +84,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
 
   const menuItems = [
     {
-      label: scriptRecordLoading ? '脚本录入中...' : '脚本录入',
+      label: scriptRecordLoading ? t('userMenu.scriptRecordingLoading') : t('userMenu.scriptRecording'),
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6l4 2m4-2a8 8 0 11-16 0 8 8 0 0116 0z" />
@@ -91,7 +94,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
       onClick: () => onScriptRecordEntry?.()
     },
     {
-      label: '工具管理',
+      label: t('userMenu.tools'),
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
@@ -100,7 +103,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
       onClick: () => window.browserAPI?.createTab('bret://tools')
     },
     {
-      label: '下载管理',
+      label: t('userMenu.downloads'),
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
@@ -109,7 +112,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
       onClick: () => window.browserAPI?.createTab('bret://downloads')
     },
     {
-      label: '历史记录',
+      label: t('userMenu.history'),
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -118,7 +121,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
       onClick: () => window.browserAPI?.createTab('bret://history')
     },
     {
-      label: '偏好设置',
+      label: t('userMenu.settings'),
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -158,7 +161,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
                 {payload.user.username}
               </div>
               <div className="text-[11px] text-[var(--text-faint)]">
-                Bret Workspace
+                {t('userMenu.workspace')}
               </div>
             </div>
           </div>
@@ -195,7 +198,7 @@ export const UserMenuOverlay: React.FC<UserMenuOverlayProps> = ({
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                 </svg>
               </span>
-              <span className="font-medium">退出登录</span>
+              <span className="font-medium">{t('userMenu.logout')}</span>
             </button>
           </div>
         </div>

@@ -1,14 +1,16 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import type { Tab } from './types';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import type { BookmarkItem, Tab } from './types';
+import type { BrowserSettings } from '../../../shared/contracts/browserSettings';
+import { BookmarksBar } from './BookmarksBar';
 import { Omnibox } from './Omnibox';
 import { UserMenuButton } from './UserMenuButton';
 import imgRefresh from '../../assets/images/refresh.svg';
 import imgForwardArrow from '../../assets/images/forward-arrow.svg';
 import imgBackArrow from '../../assets/images/back-arrow.svg';
-import imgNewTab from '../../assets/images/new-tab.svg';
 import imgClose from '../../assets/images/close.svg';
-import imgFavIcon from '../../assets/images/favicon.png';
 import imgLogo from '../../assets/images/logo.png';
+import imgSparkleAssistant from '../../assets/images/sparkle-assistant.svg';
+import { useI18n } from '@/settings/browserPreferences';
 
 const TAB_MAX_WIDTH = 240;
 const TAB_MIN_WIDTH = 60;
@@ -17,8 +19,50 @@ const TAB_HEIGHT = 34;
 const NEW_TAB_BUTTON_WIDTH = 36;
 const TAB_LEFT_PADDING = 86;
 const TAB_RIGHT_PADDING = 32;
-const HEADER_BASE_HEIGHT = 96;
 const TAB_STRIP_HEIGHT = 42;
+const NAVBAR_HEIGHT = 54;
+const BOOKMARK_BAR_HEIGHT = 34;
+const HEADER_BASE_HEIGHT = TAB_STRIP_HEIGHT + NAVBAR_HEIGHT;
+
+const GlobeIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-[16px] h-[16px]">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18" />
+    <path d="M12 3a15.5 15.5 0 0 1 0 18" />
+    <path d="M12 3a15.5 15.5 0 0 0 0 18" />
+    <path d="M5.2 7.5h13.6" />
+    <path d="M5.2 16.5h13.6" />
+  </svg>
+);
+
+const TabFavicon: React.FC<{ favicon?: string; isActive: boolean; alt: string }> = ({ favicon, isActive, alt }) => {
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [favicon]);
+
+  const iconClass = `w-[16px] h-[16px] flex-shrink-0 transition-transform duration-200 ${isActive ? 'scale-100' : 'group-hover:scale-105'}`;
+
+  if (!favicon || hasError) {
+    return (
+      <span className={`${iconClass} text-[var(--text-faint)]`} aria-hidden="true">
+        <GlobeIcon />
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={favicon}
+      className={`${iconClass} rounded-[6px]`}
+      alt={alt}
+      onError={() => {
+        setHasError(true);
+      }}
+    />
+  );
+};
 
 interface HeaderProps {
   tabs: Tab[];
@@ -28,11 +72,28 @@ interface HeaderProps {
   isSidebarOpen?: boolean;
 }
 
+type AgentOSConnectionStatus = 'connected' | 'reconnecting' | 'disconnected';
+
+type ActiveDownloadIndicator = {
+  id: string;
+  filename: string;
+  receivedBytes: number;
+  totalBytes: number;
+  progress: number | null;
+} | null;
+
 export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChange, onToggleSidebar, isSidebarOpen }) => {
+  const { t } = useI18n();
   const [containerWidth, setContainerWidth] = useState(0);
   const [user, setUser] = useState<{ id: string; username: string } | null>(null);
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
+  const [browserSettings, setBrowserSettings] = useState<BrowserSettings | null>(null);
+  const [activeDownload, setActiveDownload] = useState<ActiveDownloadIndicator>(null);
+  const [isFindInPageVisible, setIsFindInPageVisible] = useState(false);
+  const [agentOSStatus, setAgentOSStatus] = useState<AgentOSConnectionStatus>('disconnected');
   const tabContainerRef = useRef<HTMLDivElement>(null);
-  const headerHeight = HEADER_BASE_HEIGHT;
+  const appMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const omniboxContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const container = tabContainerRef.current;
@@ -84,14 +145,219 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
   }, []);
 
   useEffect(() => {
+    window.shellEventAPI?.requestBookmarksSync?.();
+    const unsubscribe = window.shellEventAPI?.onBookmarksUpdate?.((items) => {
+      setBookmarks(Array.isArray(items) ? items : []);
+    });
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    window.shellEventAPI?.requestSettingsSync?.();
+    const unsubscribe = window.shellEventAPI?.onSettingsUpdate?.((settings) => {
+      setBrowserSettings(settings || null);
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    window.shellEventAPI?.requestActiveDownloadSync?.();
+    const unsubscribe = window.shellEventAPI?.onActiveDownloadUpdate?.((payload) => {
+      setActiveDownload(payload || null);
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = window.shellEventAPI?.onAgentOSConnectionStatus?.((payload) => {
+      if (!payload?.status) return;
+      setAgentOSStatus(payload.status);
+    });
+    window.browserAPI?.requestAgentOSConnectionStatus?.();
+    return () => {
+      unsubscribe?.();
+    };
+  }, []);
+
+  const openFindInPageOverlay = useCallback(() => {
+    const rect = omniboxContainerRef.current?.getBoundingClientRect();
+    if (!rect) {
+      window.browserAPI?.showFindInPage();
+      return;
+    }
+
+    const width = Math.max(340, Math.min(460, Math.round(rect.width * 0.48)));
+    const height = 48;
+    const x = Math.round(rect.right - width);
+    const y = Math.round(rect.bottom);
+
+    window.browserAPI?.showFindInPage({
+      rect: { x, y, width, height },
+    });
+  }, []);
+
+  useEffect(() => {
+    const removeRequest = window.shellEventAPI?.onFindInPageRequest?.(() => {
+      openFindInPageOverlay();
+    });
+    const removeShow = window.shellEventAPI?.onFindInPageShow?.(() => {
+      setIsFindInPageVisible(true);
+    });
+    const removeHide = window.shellEventAPI?.onFindInPageHide?.(() => {
+      setIsFindInPageVisible(false);
+    });
+
+    return () => {
+      removeRequest?.();
+      removeShow?.();
+      removeHide?.();
+    };
+  }, [openFindInPageOverlay]);
+
+  useEffect(() => {
+    if (!isFindInPageVisible) return;
+    const handleResize = () => {
+      openFindInPageOverlay();
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [isFindInPageVisible, openFindInPageOverlay]);
+
+  const isBundledInternalPage = (url?: string | null) => {
+    if (!url) return false;
+    return /\/(?:new-tab|bret-(?:settings|history|downloads|tools|agent|error))\.html(?:$|[?#])/i.test(url);
+  };
+
+  const isInternalPage = (url?: string | null) => {
+    if (!url) return true;
+    return url.startsWith('bret://') || isBundledInternalPage(url);
+  };
+
+  const isAssistantAvailableForUrl = (url?: string | null) => {
+    if (!url) return true;
+    return !url.startsWith('bret://') && !isBundledInternalPage(url);
+  };
+
+  const showBookmarksBar = useMemo(() => {
+    const mode = browserSettings?.bookmarksBarMode || 'always';
+    if (mode === 'always') return true;
+    return isInternalPage(activeTab?.url);
+  }, [activeTab?.url, browserSettings?.bookmarksBarMode]);
+
+  const headerHeight = HEADER_BASE_HEIGHT + (showBookmarksBar ? BOOKMARK_BAR_HEIGHT : 0);
+
+  useEffect(() => {
     onHeightChange?.(headerHeight);
   }, [headerHeight, onHeightChange]);
 
   const handleHeaderMouseDownCapture = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
     if (target?.closest('[data-user-menu-button]')) return;
+    if (target?.closest('[data-app-menu-button]')) return;
     window.browserAPI?.hideUserMenu();
+    window.browserAPI?.hideAppMenu();
   };
+
+  const isBookmarkableUrl = (url?: string | null) => {
+    if (!url) return false;
+    return !url.startsWith('bret://') && !/\/new-tab\.html(?:$|[?#])/i.test(url);
+  };
+
+  const activeUrl = activeTab?.url || '';
+  const isBookmarked = useMemo(() => {
+    const scan = (items: BookmarkItem[]): boolean =>
+      items.some((item) => {
+        if (item.type === 'bookmark') return item.url === activeUrl;
+        return scan(item.children ?? []);
+      });
+    return activeUrl ? scan(bookmarks) : false;
+  }, [activeUrl, bookmarks]);
+
+  const handleOpenBookmark = (url: string, newTab = false) => {
+    if (!url) return;
+    if (newTab) {
+      window.browserAPI?.createTab(url);
+      return;
+    }
+    if (activeTabId !== null) {
+      window.browserAPI?.navigate(activeTabId, url);
+      return;
+    }
+    window.browserAPI?.createTab(url);
+  };
+
+  const handleToggleBookmark = async () => {
+    if (!activeTab || !isBookmarkableUrl(activeTab.url)) return;
+    await window.browserAPI?.toggleBookmark({
+      title: activeTab.title || activeTab.url,
+      url: activeTab.url,
+      favicon: activeTab.favicon,
+      sourceTabId: activeTab.id,
+    });
+  };
+
+  const handleOpenAppMenu = () => {
+    if (!appMenuButtonRef.current) return;
+    const rect = appMenuButtonRef.current.getBoundingClientRect();
+    const menuWidth = 224;
+    const menuHeight = 248;
+    window.browserAPI?.showAppMenu({
+      rect: {
+        x: Math.round(rect.right - menuWidth),
+        y: Math.round(rect.bottom + 8),
+        width: menuWidth,
+        height: menuHeight,
+      },
+    });
+  };
+
+  const handleOpenDownloads = () => {
+    window.browserAPI?.createTab('bret://downloads');
+  };
+
+  const isAssistantEnabled = isAssistantAvailableForUrl(activeTab?.url);
+
+  useEffect(() => {
+    if (!isSidebarOpen || isAssistantEnabled) return;
+    onToggleSidebar?.();
+  }, [isAssistantEnabled, isSidebarOpen, onToggleSidebar]);
+
+  const tabStripStyle: React.CSSProperties = {
+    background: 'linear-gradient(180deg, var(--surface-alt), var(--surface-soft))',
+  };
+
+  const tabStripGlowStyle: React.CSSProperties = {
+    background: 'radial-gradient(circle at top right, var(--primary-soft), transparent 28%)',
+  };
+
+  const navbarStyle: React.CSSProperties = {
+    background: 'var(--surface)',
+    borderTop: '1px solid var(--line)',
+  };
+
+  const activeDownloadProgress = activeDownload?.progress ?? null;
+  const progressRadius = 10;
+  const progressCircumference = 2 * Math.PI * progressRadius;
+  const progressOffset = activeDownloadProgress === null
+    ? progressCircumference * 0.4
+    : progressCircumference * (1 - activeDownloadProgress);
+  const assistantRingColor = agentOSStatus === 'connected'
+    ? '#22c55e'
+    : agentOSStatus === 'reconnecting'
+      ? '#f59e0b'
+      : '#ef4444';
+  const assistantTooltip = agentOSStatus === 'connected'
+    ? t('header.assistantConnected')
+    : agentOSStatus === 'reconnecting'
+      ? t('header.assistantReconnecting')
+      : t('header.assistantDisconnected');
 
   return (
     <div
@@ -101,10 +367,10 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
       <div className="relative h-full overflow-hidden">
         <div
           ref={tabContainerRef}
-          className="absolute top-0 left-0 right-0 px-3 overflow-hidden flex items-end bg-[linear-gradient(180deg,rgba(247,249,252,0.98),rgba(238,243,250,0.92))]"
-          style={{ height: TAB_STRIP_HEIGHT }}
+          className="absolute top-0 left-0 right-0 px-3 overflow-hidden flex items-end"
+          style={{ ...tabStripStyle, height: TAB_STRIP_HEIGHT }}
         >
-          <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_top_right,rgba(31,111,235,0.1),transparent_28%)]" />
+          <div className="absolute inset-0 pointer-events-none" style={tabStripGlowStyle} />
           <div className="absolute left-[21px] top-[13px] w-[52px] h-[12px] no-drag pointer-events-none" />
 
           <div
@@ -116,9 +382,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
               return (
                 <div
                   key={tab.id}
-                  className={`relative group cursor-pointer transition-all duration-200 ease-out ${
-                    isActive ? 'z-20' : 'z-10 hover:z-20 hover:bg-white/12'
-                  }`}
+                  className={`relative group cursor-pointer transition-all duration-200 ease-out ${isActive ? 'z-20' : 'z-10 hover:z-20'}`}
                   style={{
                     width: tabWidth,
                     minWidth: TAB_MIN_WIDTH,
@@ -128,34 +392,26 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                   onClick={() => window.browserAPI?.switchTab(tab.id)}
                 >
                   <div
-                    className={`absolute inset-0 rounded-t-[16px] border transition-all duration-200 ease-out ${
-                      isActive
-                        ? 'bg-white border-white/90 shadow-[0_10px_26px_rgba(15,23,42,0.14)]'
-                        : 'bg-white/88 border-white/0 group-hover:bg-white/88 group-hover:border-white/80 group-hover:shadow-[0_8px_20px_rgba(15,23,42,0.08)]'
-                    }`}
+                    className="absolute inset-0 rounded-t-[16px] border transition-all duration-200 ease-out"
+                    style={{
+                      background: isActive ? 'var(--surface)' : 'var(--surface-alt)',
+                      borderColor: isActive ? 'var(--line-strong)' : 'transparent',
+                      boxShadow: isActive ? 'var(--shadow-sm)' : 'none',
+                    }}
                   />
 
                   <div className="absolute inset-0 flex items-center px-3 z-10">
-                    <img
-                      src={tab.favicon || imgFavIcon}
-                      className={`w-[16px] h-[16px] flex-shrink-0 rounded-[6px] transition-transform duration-200 ${
-                        isActive ? 'scale-100' : 'group-hover:scale-105'
-                      }`}
-                      alt="网站图标"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = imgFavIcon;
-                      }}
-                    />
+                    <TabFavicon favicon={tab.favicon} isActive={isActive} alt={t('header.websiteIcon')} />
 
                     {!isMinimal && (
                       <span
                         className={`text-[12px] truncate ml-2 flex-1 min-w-0 transition-colors duration-200 ${
                           isActive
                             ? 'text-[var(--text)] font-medium'
-                            : 'text-[color:rgba(51,65,85,0.82)] group-hover:text-[var(--text)]'
+                            : 'text-[var(--text-soft)] group-hover:text-[var(--text)]'
                         }`}
                       >
-                        {tab.title || '新标签页'}
+                        {tab.title || t('header.newTab')}
                       </span>
                     )}
 
@@ -163,9 +419,9 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                       className={`w-[20px] h-[20px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 ${
                         isActive
                           ? 'opacity-100 hover:bg-[var(--surface-soft)]'
-                          : 'opacity-72 group-hover:opacity-100 hover:bg-white/85'
+                          : 'opacity-72 group-hover:opacity-100 hover:bg-[var(--surface)]'
                       }`}
-                      title="关闭标签页"
+                      title={t('header.closeTab')}
                       onClick={(e) => {
                         e.stopPropagation();
                         window.browserAPI?.closeTab(tab.id);
@@ -173,35 +429,43 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                     >
                       <img
                         src={imgClose}
-                        className={`w-[9px] h-[9px] transition-opacity duration-150 ${
+                        className={`w-[14px] h-[14px] transition-opacity duration-150 ${
                           isActive ? 'opacity-70' : 'opacity-55 group-hover:opacity-70'
                         }`}
-                        alt="关闭标签页"
+                        alt={t('header.closeTab')}
                       />
                     </div>
                   </div>
 
                   {!isActive && index < tabs.length - 1 && tabs[index + 1]?.id !== activeTabId && (
-                    <div className="absolute right-0 top-[24%] bottom-[24%] w-[1px] bg-[rgba(123,138,163,0.24)] opacity-100 group-hover:opacity-0 transition-opacity duration-200" />
+                    <div className="absolute right-0 top-[24%] bottom-[24%] w-[1px] bg-[var(--line)] opacity-100 group-hover:opacity-0 transition-opacity duration-200" />
                   )}
                 </div>
               );
             })}
 
             <div
-              className="mb-[3px] ml-2 shrink-0 w-[30px] h-[30px] flex items-center justify-center rounded-full bg-white/20 hover:bg-white/80 cursor-pointer no-drag z-20 border border-transparent hover:border-white/80 hover:shadow-[0_6px_16px_rgba(15,23,42,0.08)] transition-all duration-200"
-              title="新建标签页"
+              className="mb-[3px] ml-2 shrink-0 w-[30px] h-[30px] flex items-center justify-center rounded-full cursor-pointer no-drag z-20 border transition-all duration-200 text-[var(--text-soft)] hover:bg-[var(--surface-soft)]"
+              title={t('header.newTab')}
               onClick={() => window.browserAPI?.createTab()}
+              style={{
+                background: 'transparent',
+                borderColor: 'transparent',
+                boxShadow: 'none',
+              }}
             >
-              <img src={imgNewTab} className="w-[12px] h-[12px] opacity-70 transition-opacity duration-200 hover:opacity-100" alt="新标签页" />
+              <svg className="w-[16px] h-[16px] opacity-82 transition-opacity duration-200 hover:opacity-100" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <path d="M7 3V11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                <path d="M3 7H11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
             </div>
           </div>
         </div>
 
-        <div className="absolute left-0 right-0 bottom-0 bg-white" style={{ top: TAB_STRIP_HEIGHT }}>
-          <div className="h-full flex items-center px-[16px] gap-3">
+        <div className="absolute left-0 right-0 bottom-0" style={{ ...navbarStyle, top: TAB_STRIP_HEIGHT }}>
+          <div className="flex items-center px-[16px] gap-[8px]" style={{ height: NAVBAR_HEIGHT }}>
             <div className="flex items-center gap-2 no-drag">
-              {[{ icon: imgBackArrow, alt: '后退', action: () => activeTabId && window.browserAPI?.goBack(activeTabId) }, { icon: imgForwardArrow, alt: '前进', action: () => activeTabId && window.browserAPI?.goForward(activeTabId) }, { icon: imgRefresh, alt: '刷新', action: () => activeTabId && window.browserAPI?.reload(activeTabId) }].map((item) => (
+              {[{ icon: imgBackArrow, alt: t('header.back'), action: () => activeTabId && window.browserAPI?.goBack(activeTabId) }, { icon: imgForwardArrow, alt: t('header.forward'), action: () => activeTabId && window.browserAPI?.goForward(activeTabId) }, { icon: imgRefresh, alt: t('header.reload'), action: () => activeTabId && window.browserAPI?.reload(activeTabId) }].map((item) => (
                 <button
                   key={item.alt}
                   type="button"
@@ -213,30 +477,97 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
               ))}
             </div>
 
-            <Omnibox
-              tabs={tabs}
-              activeTab={activeTab}
-              onNavigate={(url) => {
-                if (activeTabId !== null) {
-                  window.browserAPI?.navigate(activeTabId, url);
-                }
-              }}
-            />
+            <div ref={omniboxContainerRef} className="flex-1">
+              <Omnibox
+                tabs={tabs}
+                activeTab={activeTab}
+                onNavigate={(url) => {
+                  if (activeTabId !== null) {
+                    window.browserAPI?.navigate(activeTabId, url);
+                  }
+                }}
+                canToggleBookmark={isBookmarkableUrl(activeTab?.url)}
+                isBookmarked={isBookmarked}
+                onToggleBookmark={handleToggleBookmark}
+              />
+            </div>
+
+            {activeDownload && (
+              <button
+                type="button"
+                title={activeDownload.filename}
+                className="w-9 h-9 flex items-center justify-center rounded-full no-drag cursor-pointer transition-colors duration-150 border-none bg-transparent text-[var(--text-soft)] hover:bg-[var(--surface-alt)]"
+                onClick={handleOpenDownloads}
+              >
+                <svg className="w-[19px] h-[19px] -rotate-90" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r={progressRadius} stroke="currentColor" strokeOpacity="0.22" strokeWidth="2" />
+                  <circle
+                    cx="12"
+                    cy="12"
+                    r={progressRadius}
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeDasharray={progressCircumference}
+                    strokeDashoffset={progressOffset}
+                    className={activeDownloadProgress === null ? 'animate-spin origin-center' : undefined}
+                  />
+                </svg>
+              </button>
+            )}
 
             <button
-              className={`flex items-center border ml-1 px-[12px] py-[7px] rounded-[12px] text-[13px] no-drag cursor-pointer transition-colors duration-150 ${
-                isSidebarOpen
-                  ? 'bg-[var(--primary-soft)] text-[var(--primary)] border-[#bfd1ff]'
-                  : 'bg-white/72 text-[var(--text-soft)] border-[var(--line)] hover:bg-[var(--surface-alt)]'
+              type="button"
+              title={`${t('header.assistant')} · ${assistantTooltip}`}
+              className={`relative w-9 h-9 flex items-center justify-center rounded-full no-drag cursor-pointer transition-colors duration-150 border-none ${
+                !isAssistantEnabled
+                  ? 'bg-transparent text-[var(--text-faint)] opacity-40 cursor-not-allowed'
+                  : isSidebarOpen
+                  ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
+                  : 'bg-transparent text-[var(--text-soft)] hover:bg-[var(--surface-alt)]'
               }`}
-              onClick={onToggleSidebar}
+              onClick={isAssistantEnabled ? onToggleSidebar : undefined}
+              disabled={!isAssistantEnabled}
             >
-              <img src={imgLogo} className="w-[16px] h-[16px] mr-[7px]" alt="浏览器助手标识" />
-              <span>浏览器助手</span>
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 rounded-full border-[2.5px] ${agentOSStatus === 'reconnecting' ? 'animate-pulse' : ''}`}
+                style={{ borderColor: assistantRingColor }}
+              />
+              <img src={imgSparkleAssistant} className="w-[20px] h-[20px]" alt="" aria-hidden="true" />
+            </button>
+
+            <button
+              ref={appMenuButtonRef}
+              type="button"
+              data-app-menu-button
+              className="w-9 h-9 flex items-center justify-center rounded-full no-drag cursor-pointer transition-colors duration-150 border-none bg-transparent text-[var(--text-soft)] hover:bg-[var(--surface-alt)]"
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={handleOpenAppMenu}
+            >
+              <svg className="w-[19px] h-[19px]" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="5" cy="12" r="1.8" />
+                <circle cx="12" cy="12" r="1.8" />
+                <circle cx="19" cy="12" r="1.8" />
+              </svg>
             </button>
 
             <UserMenuButton user={user} />
           </div>
+
+          {showBookmarksBar && (
+            <BookmarksBar
+              bookmarks={bookmarks}
+              canAddCurrentPage={isBookmarkableUrl(activeTab?.url)}
+              currentPage={activeTab ? {
+                title: activeTab.title || activeTab.url,
+                url: activeTab.url,
+                favicon: activeTab.favicon,
+              } : null}
+              activeTabId={activeTabId}
+              onOpenBookmark={handleOpenBookmark}
+            />
+          )}
         </div>
       </div>
     </div>

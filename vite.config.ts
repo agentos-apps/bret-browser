@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -9,6 +9,10 @@ import pkg from './package.json'
 
 const require = createRequire(import.meta.url)
 const electronBinaryPath = require('electron') as string
+const electronAppPath = path.resolve(electronBinaryPath, '../../..')
+const devAppRoot = path.resolve('.cache/dev-app')
+const devAppPath = path.join(devAppRoot, 'Bret.app')
+const devAppExecutablePath = path.join(devAppPath, 'Contents/MacOS/Bret')
 const DEV_RESTART_MESSAGE = 'bret-browser:dev-restart'
 const DEV_ELECTRON_ENTRY = '.'
 const DEV_ELECTRON_ARGS = [DEV_ELECTRON_ENTRY, '--no-sandbox']
@@ -19,8 +23,56 @@ let electronRestartInFlight: Promise<void> | null = null
 let electronRestartQueued = false
 let electronExitHookRegistered = false
 
+function replacePlistValue(plist: string, key: string, value: string) {
+  const pattern = new RegExp(`(<key>${key}</key>\\s*<string>)([^<]+)(</string>)`)
+  return plist.replace(pattern, `$1${value}$3`)
+}
+
+function ensureMacDevAppBundle() {
+  if (process.platform !== 'darwin') return electronBinaryPath
+
+  const sourceStat = statSync(electronAppPath)
+  const iconPath = path.resolve('build/icon.icns')
+  const iconStamp = existsSync(iconPath) ? statSync(iconPath).mtimeMs : 0
+  const plistPath = path.join(devAppPath, 'Contents/Info.plist')
+  const executablePath = path.join(devAppPath, 'Contents/MacOS/Bret')
+
+  const needsRefresh = !existsSync(devAppPath)
+    || !existsSync(plistPath)
+    || !existsSync(executablePath)
+    || statSync(devAppPath).mtimeMs < sourceStat.mtimeMs
+    || (iconStamp > 0 && statSync(devAppPath).mtimeMs < iconStamp)
+
+  if (!needsRefresh) return executablePath
+
+  rmSync(devAppPath, { recursive: true, force: true })
+  mkdirSync(devAppRoot, { recursive: true })
+  cpSync(electronAppPath, devAppPath, { recursive: true })
+
+  const macOsDir = path.join(devAppPath, 'Contents/MacOS')
+  const originalExecutablePath = path.join(macOsDir, 'Electron')
+  cpSync(originalExecutablePath, executablePath)
+  rmSync(originalExecutablePath, { force: true })
+
+  const resourcesDir = path.join(devAppPath, 'Contents/Resources')
+  const devIconPath = path.join(resourcesDir, 'bret.icns')
+  if (existsSync(iconPath)) {
+    cpSync(iconPath, devIconPath)
+  }
+
+  let plist = readFileSync(plistPath, 'utf8')
+  plist = replacePlistValue(plist, 'CFBundleDisplayName', 'Bret')
+  plist = replacePlistValue(plist, 'CFBundleExecutable', 'Bret')
+  plist = replacePlistValue(plist, 'CFBundleIconFile', 'bret.icns')
+  plist = replacePlistValue(plist, 'CFBundleIdentifier', 'com.bret.browser.dev')
+  plist = replacePlistValue(plist, 'CFBundleName', 'Bret')
+  writeFileSync(plistPath, plist)
+
+  return executablePath
+}
+
 function spawnElectronProcess() {
-  const child = spawn(electronBinaryPath, DEV_ELECTRON_ARGS, {
+  const child = spawn(ensureMacDevAppBundle(), DEV_ELECTRON_ARGS, {
     stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
     env: process.env,
   })

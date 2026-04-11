@@ -37,19 +37,20 @@ export class NavigationErrorRenderer {
     return commonMap[statusCode] || ''
   }
 
-  async render(tab: Tab, payload: NavigationErrorPayload) {
+  async render(tab: Tab, payload: NavigationErrorPayload, preferences?: { language: 'en' | 'zh-CN'; theme: 'light' | 'dark' }) {
     if (tab.view.webContents.isDestroyed()) return
 
     const finalPayload: NavigationErrorPayload = { ...payload }
+    const locale = preferences?.language ?? 'zh-CN'
     if (payload.kind === 'http') {
       const snippet = await this.getCurrentPageTextSnippet(tab)
       if (!this.shouldOverrideHttpErrorPage(snippet)) return
       if (snippet) {
-        finalPayload.serverMessage = `服务器返回：${snippet}`
+        finalPayload.serverMessage = locale === 'en' ? `Server response: ${snippet}` : `服务器返回：${snippet}`
       }
     }
 
-    const html = this.buildNavigationErrorHtml(finalPayload)
+    const html = this.buildNavigationErrorHtml(finalPayload, preferences)
     if (!html) return
 
     const escapedHtml = JSON.stringify(html).replace(/</g, '\\u003c')
@@ -119,20 +120,31 @@ export class NavigationErrorRenderer {
     return this.templateCache
   }
 
-  private buildNavigationErrorHtml(payload: NavigationErrorPayload) {
+  private buildNavigationErrorHtml(
+    payload: NavigationErrorPayload,
+    preferences?: { language: 'en' | 'zh-CN'; theme: 'light' | 'dark' },
+  ) {
+    const locale = preferences?.language ?? 'zh-CN'
+    const theme = preferences?.theme ?? 'light'
     const host = this.resolveHost(payload.url)
     const escapedRetryUrl = this.escapeHtml(payload.url)
 
-    const title = payload.kind === 'http' ? '该网页无法正常运作' : '无法访问此网站'
+    const title = payload.kind === 'http'
+      ? (locale === 'en' ? 'This page is not working' : '该网页无法正常运作')
+      : (locale === 'en' ? "This site can't be reached" : '无法访问此网站')
     const subtitle = payload.kind === 'http'
-      ? `${host} 目前无法处理此请求。`
-      : `无法连接到 ${host}。`
+      ? (locale === 'en'
+          ? `${host} is currently unable to handle this request.`
+          : `${host} 目前无法处理此请求。`)
+      : (locale === 'en'
+          ? `Unable to connect to ${host}.`
+          : `无法连接到 ${host}。`)
 
     const statusLine = payload.kind === 'http' && typeof payload.statusCode === 'number'
       ? `HTTP ERROR ${payload.statusCode}`
       : typeof payload.errorCode === 'number'
-        ? `错误代码：${payload.errorCode}`
-        : '网络连接失败'
+        ? (locale === 'en' ? `Error code: ${payload.errorCode}` : `错误代码：${payload.errorCode}`)
+        : (locale === 'en' ? 'Network connection failed' : '网络连接失败')
 
     const details: string[] = []
     if (payload.statusText) details.push(payload.statusText)
@@ -153,12 +165,14 @@ export class NavigationErrorRenderer {
     template = this.replaceTemplateToken(template, '{{TITLE}}', this.escapeHtml(title))
     template = this.replaceTemplateToken(template, '{{SUBTITLE}}', this.escapeHtml(subtitle))
     template = this.replaceTemplateToken(template, '{{STATUS_LINE}}', this.escapeHtml(statusLine))
+    template = this.replaceTemplateToken(template, '{{INITIAL_SETTINGS}}', JSON.stringify({ language: locale, theme }))
     template = this.replaceTemplateToken(
       template,
       '{{DETAILS_BLOCK}}',
       detailItems ? `<ul class="details">${detailItems}</ul>` : '',
     )
     template = this.replaceTemplateToken(template, '{{RETRY_URL}}', escapedRetryUrl)
+    template = this.replaceTemplateToken(template, '{{RETRY_LABEL}}', this.escapeHtml(locale === 'en' ? 'Try again' : '重试访问'))
     return template
   }
 

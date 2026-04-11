@@ -14,6 +14,7 @@ export type OmniboxSuggestion = {
   label: string;
   displayValue?: string; // What shows in the Omnibox input when selected
   meta?: string;
+  favicon?: string;
   score: number;
   lastVisited?: number;
 };
@@ -24,12 +25,51 @@ export type OmniboxOverlayPayload = {
   selectedIndex: number;
 };
 
+export type OmniboxEditMenuPayload = {
+  rect: OverlayRect;
+  canCopy: boolean;
+};
+
 export type UserMenuPayload = {
   rect: OverlayRect;
   user: {
     id: string;
     username: string;
   };
+};
+
+export type AppMenuPayload = {
+  rect: OverlayRect;
+};
+
+export type FindInPageOverlayPayload = {
+  rect: OverlayRect;
+  query: string;
+  activeMatchOrdinal: number;
+  matches: number;
+};
+
+export type BookmarkOverlayItem = {
+  id: string;
+  type: 'bookmark' | 'folder';
+  title: string;
+  url?: string;
+  favicon?: string;
+  children?: BookmarkOverlayItem[];
+};
+
+export type BookmarkOverlayPayload = {
+  kind: 'context' | 'folder';
+  rect: OverlayRect;
+  item?: BookmarkOverlayItem | null;
+  bookmarks?: BookmarkOverlayItem[];
+  canAddCurrentPage?: boolean;
+  currentPage?: {
+    title: string;
+    url: string;
+    favicon?: string;
+  } | null;
+  activeTabId?: number | null;
 };
 
 export const SUGGESTION_KIND_LABELS: Record<OmniboxSuggestionKind, string> = {

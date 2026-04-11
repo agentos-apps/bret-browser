@@ -35,7 +35,7 @@ function resolvePublishConfig() {
 
 module.exports = {
   appId: 'com.litevar.bret-browser',
-  productName: 'Bret 浏览器',
+  productName: 'Bret',
   asar: true,
   directories: {
     output: 'release/${version}',
@@ -56,7 +56,7 @@ module.exports = {
     },
   ],
   mac: {
-    icon: 'build/icon.icns',
+    icon: 'public/logo.png',
     artifactName: '${productName}_${version}.${ext}',
     target: [
       'dmg',

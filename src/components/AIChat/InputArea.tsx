@@ -52,6 +52,27 @@ export const InputArea: React.FC<InputAreaProps> = ({
     adjustHeight();
   }, [value, adjustHeight]);
 
+  useEffect(() => {
+    const handleEditRequest = (payload?: unknown) => {
+      const nextValue = typeof payload === 'string'
+        ? payload
+        : typeof (payload as { content?: unknown } | undefined)?.content === 'string'
+          ? String((payload as { content?: string }).content)
+          : '';
+
+      setValue(nextValue);
+
+      requestAnimationFrame(() => {
+        textareaRef.current?.focus();
+        const end = nextValue.length;
+        textareaRef.current?.setSelectionRange(end, end);
+      });
+    };
+
+    eventBus.on(EventType.MESSAGE_EDIT_REQUEST, handleEditRequest);
+    return () => eventBus.off(EventType.MESSAGE_EDIT_REQUEST, handleEditRequest);
+  }, [eventBus]);
+
   // 添加标签页
   const addTab = useCallback((tab: AttachedTab) => {
     if (!isAttachableTab(tab)) return;

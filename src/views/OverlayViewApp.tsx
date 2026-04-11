@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { OmniboxOverlayPayload, UserMenuPayload } from '@/components/Browser/omniboxTypes';
+import type { AppMenuPayload, BookmarkOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload, OmniboxOverlayPayload, UserMenuPayload } from '@/components/Browser/omniboxTypes';
+import { AppMenuOverlay } from '@/components/Browser/AppMenuOverlay';
+import { BookmarksOverlay, resolveBookmarksOverlayBounds } from '@/components/Browser/BookmarksOverlay';
+import { FindInPageOverlay, resolveFindInPageOverlayBounds } from '@/components/Browser/FindInPageOverlay';
+import { OmniboxEditMenuOverlay, resolveOmniboxEditMenuBounds } from '@/components/Browser/OmniboxEditMenuOverlay';
 import { OmniboxOverlay, resolveOmniboxOverlayBounds } from '@/components/Browser/OmniboxOverlay';
 import { ScriptRecordingOverlay } from '@/components/Browser/ScriptRecordingOverlay';
 import {
@@ -9,11 +13,29 @@ import {
   type ScriptRunOverlaySnapshot,
 } from '@/components/Browser/ScriptRunOverlayPanel';
 import { UserMenuOverlay } from '@/components/Browser/UserMenuOverlay';
+import type { BookmarkItem } from '@/components/Browser/types';
+
+function findBookmarkItem(items: BookmarkItem[], id: string): BookmarkItem | null {
+  for (const item of items) {
+    if (item.id === id) return item;
+    if (item.type === 'folder' && item.children?.length) {
+      const nested = findBookmarkItem(item.children, id);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
 
 export const OverlayViewApp: React.FC = () => {
   const SCRIPT_RUN_PANEL_SHOW_DELAY_MS = 350;
   const [omnibox, setOmnibox] = useState<OmniboxOverlayPayload | null>(null);
+  const [omniboxEditMenu, setOmniboxEditMenu] = useState<OmniboxEditMenuPayload | null>(null);
+  const [appMenu, setAppMenu] = useState<AppMenuPayload | null>(null);
   const [userMenu, setUserMenu] = useState<UserMenuPayload | null>(null);
+  const [bookmarksMenu, setBookmarksMenu] = useState<BookmarkOverlayPayload | null>(null);
+  const [findInPage, setFindInPage] = useState<FindInPageOverlayPayload | null>(null);
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
+  const [bookmarkDrag, setBookmarkDrag] = useState<{ id: string; x: number; y: number } | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [recordingOverlayVisible, setRecordingOverlayVisible] = useState(false);
   const [scriptPanelBounds, setScriptPanelBounds] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -103,6 +125,7 @@ export const OverlayViewApp: React.FC = () => {
       if (scriptGroupActiveRef.current) return;
       setOmnibox(payload);
       setUserMenu(null);
+      setFindInPage(null);
     });
     const removeOmniboxUpdate = window.shellEventAPI.onOmniboxUpdate((payload: OmniboxOverlayPayload) => {
       if (scriptGroupActiveRef.current) return;
@@ -113,15 +136,75 @@ export const OverlayViewApp: React.FC = () => {
       setOmnibox(null);
       setHoverIndex(null);
     });
+    const removeOmniboxEditMenuShow = window.shellEventAPI.onOmniboxEditMenuShow((payload: OmniboxEditMenuPayload) => {
+      if (scriptGroupActiveRef.current) return;
+      setOmniboxEditMenu(payload);
+    });
+    const removeOmniboxEditMenuHide = window.shellEventAPI.onOmniboxEditMenuHide(() => {
+      setOmniboxEditMenu(null);
+    });
     const removeUserMenuShow = window.shellEventAPI.onUserMenuShow((payload: UserMenuPayload) => {
       if (scriptGroupActiveRef.current) return;
       // 用户菜单显示时仅清理 overlay 内部的 omnibox 状态，避免 request-close 回流把菜单边界清空。
       setOmnibox(null);
+      setOmniboxEditMenu(null);
       setHoverIndex(null);
       setUserMenu(payload);
+      setFindInPage(null);
     });
     const removeUserMenuHide = window.shellEventAPI.onUserMenuHide(() => {
       setUserMenu(null);
+    });
+    const removeAppMenuShow = window.shellEventAPI.onAppMenuShow((payload: AppMenuPayload) => {
+      if (scriptGroupActiveRef.current) return;
+      setOmnibox(null);
+      setOmniboxEditMenu(null);
+      setHoverIndex(null);
+      setUserMenu(null);
+      setBookmarksMenu(null);
+      setFindInPage(null);
+      setAppMenu(payload);
+    });
+    const removeAppMenuHide = window.shellEventAPI.onAppMenuHide(() => {
+      setAppMenu(null);
+    });
+    const removeBookmarksMenuShow = window.shellEventAPI.onBookmarksMenuShow((payload: BookmarkOverlayPayload) => {
+      if (scriptGroupActiveRef.current) return;
+      setOmnibox(null);
+      setOmniboxEditMenu(null);
+      setHoverIndex(null);
+      setUserMenu(null);
+      setFindInPage(null);
+      setBookmarksMenu(payload);
+    });
+    const removeBookmarksMenuHide = window.shellEventAPI.onBookmarksMenuHide(() => {
+      setBookmarksMenu(null);
+    });
+    const removeFindInPageShow = window.shellEventAPI.onFindInPageShow((payload: FindInPageOverlayPayload) => {
+      if (scriptGroupActiveRef.current) return;
+      setOmnibox(null);
+      setOmniboxEditMenu(null);
+      setHoverIndex(null);
+      setUserMenu(null);
+      setAppMenu(null);
+      setBookmarksMenu(null);
+      setFindInPage(payload);
+    });
+    const removeFindInPageUpdate = window.shellEventAPI.onFindInPageUpdate((payload: FindInPageOverlayPayload) => {
+      setFindInPage(payload);
+    });
+    const removeFindInPageHide = window.shellEventAPI.onFindInPageHide(() => {
+      setFindInPage(null);
+    });
+    const removeBookmarksUpdate = window.shellEventAPI.onBookmarksUpdate((items) => {
+      setBookmarks(Array.isArray(items) ? items : []);
+    });
+    const removeBookmarkDragState = window.shellEventAPI.onBookmarkDragState((payload) => {
+      if (payload?.dragging && payload.id && typeof payload.x === 'number' && typeof payload.y === 'number') {
+        setBookmarkDrag({ id: payload.id, x: payload.x, y: payload.y });
+        return;
+      }
+      setBookmarkDrag(null);
     });
     const removeScriptRunState = window.shellEventAPI.onScriptRunState((payload: ScriptRunOverlaySnapshot | null) => {
       if (!payload || payload.visible === false) {
@@ -179,13 +262,25 @@ export const OverlayViewApp: React.FC = () => {
     });
 
     window.shellEventAPI.requestWindowMetrics();
+    window.shellEventAPI.requestBookmarksSync();
 
     return () => {
       removeOmniboxShow();
       removeOmniboxUpdate();
       removeOmniboxHide();
+      removeOmniboxEditMenuShow();
+      removeOmniboxEditMenuHide();
       removeUserMenuShow();
       removeUserMenuHide();
+      removeAppMenuShow();
+      removeAppMenuHide();
+      removeBookmarksMenuShow();
+      removeBookmarksMenuHide();
+      removeFindInPageShow();
+      removeFindInPageUpdate();
+      removeFindInPageHide();
+      removeBookmarksUpdate();
+      removeBookmarkDragState();
       removeScriptRunState();
       removeWindowMetrics();
       clearPendingScriptRun();
@@ -194,6 +289,28 @@ export const OverlayViewApp: React.FC = () => {
       dismissedRunIdRef.current = null;
     };
   }, [applyScriptRunOverlay, clearPendingScriptRun, clearScriptRunHideTimer, clearScriptRunShowDelayTimer]);
+
+  useEffect(() => {
+    if (!bookmarkDrag) return;
+
+    const handleMouseMove = (event: MouseEvent) => {
+      const nextPoint = { x: event.clientX, y: event.clientY };
+      setBookmarkDrag((current) => (current ? { ...current, ...nextPoint } : current));
+      window.browserAPI?.updateBookmarkDrag(bookmarkDrag.id, nextPoint);
+    };
+
+    const handleMouseUp = (event: MouseEvent) => {
+      window.browserAPI?.endBookmarkDrag(bookmarkDrag.id, { x: event.clientX, y: event.clientY });
+      setBookmarkDrag(null);
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [bookmarkDrag]);
 
   const scriptRunVisible = Boolean(scriptRunOverlay?.visible);
   const scriptGroupVisible = Boolean(scriptRunVisible || recordingOverlayVisible);
@@ -206,10 +323,16 @@ export const OverlayViewApp: React.FC = () => {
     }),
     [windowMetrics],
   );
-  const activeGroup: 'none' | 'script' | 'usermenu' | 'omnibox' = scriptGroupVisible
+  const activeGroup: 'none' | 'script' | 'usermenu' | 'appmenu' | 'bookmarks' | 'omnibox' | 'find' = scriptGroupVisible
     ? 'script'
     : userMenu
       ? 'usermenu'
+    : appMenu
+      ? 'appmenu'
+    : bookmarksMenu
+      ? 'bookmarks'
+    : findInPage
+      ? 'find'
       : omnibox
         ? 'omnibox'
         : 'none';
@@ -224,6 +347,22 @@ export const OverlayViewApp: React.FC = () => {
 
   const handleCloseUserMenu = useCallback(() => {
     window.browserAPI?.hideUserMenu();
+  }, []);
+
+  const handleCloseAppMenu = useCallback(() => {
+    window.browserAPI?.hideAppMenu();
+  }, []);
+
+  const handleCloseBookmarksMenu = useCallback(() => {
+    window.browserAPI?.hideBookmarksMenu();
+  }, []);
+
+  const handleCloseFindInPage = useCallback(() => {
+    window.browserAPI?.hideFindInPage();
+  }, []);
+
+  const handleCloseOmniboxEditMenu = useCallback(() => {
+    window.browserAPI?.hideOmniboxEditMenu();
   }, []);
 
   const handleStopScriptRun = useCallback(async (runId: string) => {
@@ -256,10 +395,30 @@ export const OverlayViewApp: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeGroup, handleRequestClose, omnibox]);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (activeGroup !== 'find' || !findInPage) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleCloseFindInPage();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeGroup, findInPage, handleCloseFindInPage]);
+
   const activeIndex = hoverIndex ?? omnibox?.selectedIndex ?? -1;
   const omniboxBounds = useMemo(
     () => (omnibox ? resolveOmniboxOverlayBounds(omnibox, windowMetrics) : null),
     [omnibox, windowMetrics],
+  );
+  const bookmarksBounds = useMemo(
+    () => (bookmarksMenu ? resolveBookmarksOverlayBounds(bookmarksMenu, windowMetrics) : null),
+    [bookmarksMenu, windowMetrics],
+  );
+  const findInPageBounds = useMemo(
+    () => (findInPage ? resolveFindInPageOverlayBounds(findInPage, windowMetrics) : null),
+    [findInPage, windowMetrics],
   );
   const scriptRunBounds = useMemo(() => {
     if (!scriptRunOverlay?.visible || !scriptRunPosition) return null;
@@ -287,24 +446,47 @@ export const OverlayViewApp: React.FC = () => {
     if (!scriptGroupVisible) return;
     if (omnibox) {
       setOmnibox(null);
+      setOmniboxEditMenu(null);
       setHoverIndex(null);
       window.browserAPI?.hideOmnibox();
+    }
+    if (omniboxEditMenu) {
+      setOmniboxEditMenu(null);
+      window.browserAPI?.hideOmniboxEditMenu();
     }
     if (userMenu) {
       setUserMenu(null);
       window.browserAPI?.hideUserMenu();
     }
-  }, [omnibox, scriptGroupVisible, userMenu]);
+    if (appMenu) {
+      setAppMenu(null);
+      window.browserAPI?.hideAppMenu();
+    }
+    if (bookmarksMenu) {
+      setBookmarksMenu(null);
+      window.browserAPI?.hideBookmarksMenu();
+    }
+    if (findInPage) {
+      setFindInPage(null);
+      window.browserAPI?.hideFindInPage();
+    }
+  }, [appMenu, bookmarksMenu, findInPage, omnibox, omniboxEditMenu, scriptGroupVisible, userMenu]);
 
   useEffect(() => {
     if (scriptGroupVisible) return;
     setScriptPanelBounds(null);
   }, [scriptGroupVisible]);
 
-  const isOverlayActive = activeGroup !== 'none';
-  const overlayRootPointerClass = activeGroup === 'usermenu' ? 'pointer-events-auto' : 'pointer-events-none';
+  const isOverlayActive = activeGroup !== 'none' || Boolean(omniboxEditMenu) || Boolean(bookmarkDrag);
+  const overlayRootPointerClass = activeGroup === 'usermenu' || activeGroup === 'appmenu' || activeGroup === 'bookmarks' || activeGroup === 'find' || Boolean(omniboxEditMenu)
+    || Boolean(bookmarkDrag)
+    ? 'pointer-events-auto'
+    : 'pointer-events-none';
   const overlayViewBounds = useMemo(() => {
     if (!isOverlayActive) return null;
+    if (omniboxEditMenu) {
+      return viewportBounds;
+    }
     if (activeGroup === 'script' && !scriptRunVisible) {
       return scriptPanelBounds;
     }
@@ -315,6 +497,18 @@ export const OverlayViewApp: React.FC = () => {
       // 用户菜单需要覆盖整个窗口，才能稳定接收菜单外点击并关闭自身。
       return viewportBounds;
     }
+    if (activeGroup === 'appmenu') {
+      return viewportBounds;
+    }
+    if (activeGroup === 'bookmarks') {
+      return viewportBounds;
+    }
+    if (activeGroup === 'find') {
+      return findInPageBounds;
+    }
+    if (bookmarkDrag) {
+      return viewportBounds;
+    }
     if (activeGroup === 'omnibox') {
       return omniboxBounds;
     }
@@ -323,11 +517,20 @@ export const OverlayViewApp: React.FC = () => {
     activeGroup,
     isOverlayActive,
     omniboxBounds,
+    bookmarksBounds,
+    findInPageBounds,
     scriptPanelBounds,
     scriptRunBounds,
     scriptRunVisible,
+    omniboxEditMenu,
+    bookmarkDrag,
     viewportBounds,
   ]);
+
+  const draggedBookmark = useMemo(
+    () => (bookmarkDrag?.id ? findBookmarkItem(bookmarks, bookmarkDrag.id) : null),
+    [bookmarkDrag?.id, bookmarks],
+  );
 
   useEffect(() => {
     window.browserAPI?.setOverlayBounds(overlayViewBounds);
@@ -336,13 +539,21 @@ export const OverlayViewApp: React.FC = () => {
 
   return (
     <div className={`relative w-full h-full bg-transparent ${overlayRootPointerClass}`}>
-      {activeGroup === 'omnibox' && omnibox && (
+      {activeGroup === 'omnibox' && omnibox && !omniboxEditMenu && (
         <OmniboxOverlay
           payload={omnibox}
           activeIndex={activeIndex}
           onHoverIndexChange={setHoverIndex}
           onSelectSuggestion={handleSelectSuggestion}
           contained
+        />
+      )}
+
+      {omniboxEditMenu && (
+        <OmniboxEditMenuOverlay
+          payload={omniboxEditMenu}
+          viewport={windowMetrics}
+          onClose={handleCloseOmniboxEditMenu}
         />
       )}
 
@@ -353,6 +564,52 @@ export const OverlayViewApp: React.FC = () => {
           onClose={handleCloseUserMenu}
           onScriptRecordEntry={handleOpenScriptRecordingEntry}
         />
+      )}
+
+      {activeGroup === 'appmenu' && appMenu && (
+        <AppMenuOverlay
+          payload={appMenu}
+          viewport={windowMetrics}
+          onClose={handleCloseAppMenu}
+        />
+      )}
+
+      {activeGroup === 'bookmarks' && bookmarksMenu && (
+        <BookmarksOverlay
+          payload={bookmarksMenu}
+          viewport={windowMetrics}
+          onClose={handleCloseBookmarksMenu}
+        />
+      )}
+
+      {activeGroup === 'find' && findInPage && (
+        <FindInPageOverlay
+          payload={findInPage}
+          viewport={windowMetrics}
+          onQueryChange={(query) => window.browserAPI?.updateFindInPageQuery(query)}
+          onPrevious={() => window.browserAPI?.findInPagePrevious()}
+          onNext={() => window.browserAPI?.findInPageNext()}
+          onClose={handleCloseFindInPage}
+        />
+      )}
+
+      {bookmarkDrag && draggedBookmark && (
+        <div
+          className="fixed z-[9999] pointer-events-none h-[26px] max-w-[220px] px-[10px] rounded-[8px] flex items-center gap-2 border border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_94%,white_6%)] text-[14px] text-[var(--text)] shadow-[0_12px_28px_rgba(15,23,42,0.18)]"
+          style={{
+            left: bookmarkDrag.x + 14,
+            top: bookmarkDrag.y + 12,
+          }}
+        >
+          {draggedBookmark.type === 'folder' ? (
+            <span className="inline-flex w-[16px] h-[16px] items-center justify-center">📁</span>
+          ) : draggedBookmark.favicon ? (
+            <img src={draggedBookmark.favicon} className="w-[16px] h-[16px] rounded-[4px]" alt="" />
+          ) : (
+            <span className="inline-flex w-[16px] h-[16px] items-center justify-center">★</span>
+          )}
+          <span className="truncate">{draggedBookmark.title}</span>
+        </div>
       )}
 
       <ScriptRecordingOverlay

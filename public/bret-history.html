@@ -4,6 +4,65 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Bret://history</title>
+    <script>
+      const BRET_BOOTSTRAP_THEME_STYLE_ID = 'bret-bootstrap-theme'
+      const BRET_THEME_VAR_KEYS = ['--bg','--surface','--surface-alt','--surface-soft','--text','--text-soft','--text-faint','--line','--line-strong','--primary-soft','--shadow','--color-bg','--color-surface','--color-surfaceAlt','--color-surfaceHover','--color-text','--color-textSecondary','--color-textMuted','--color-primary','--color-primaryHover','--color-primaryLight','--color-accent','--color-border','--color-borderFocus','--danger']
+      try {
+        const storedTheme = window.localStorage.getItem('bret-resolved-theme')
+        const initialTheme = storedTheme === 'light' || storedTheme === 'dark'
+          ? storedTheme
+          : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        document.documentElement.dataset.theme = initialTheme
+        document.documentElement.style.colorScheme = initialTheme
+        if (initialTheme === 'dark') {
+          document.documentElement.style.setProperty('--bg', '#1a1a1a')
+          document.documentElement.style.setProperty('--surface', '#242424')
+          document.documentElement.style.setProperty('--surface-alt', '#2d2d2d')
+          document.documentElement.style.setProperty('--surface-soft', '#333333')
+          document.documentElement.style.setProperty('--text', '#e8e8e8')
+          document.documentElement.style.setProperty('--text-soft', '#a0a0a0')
+          document.documentElement.style.setProperty('--text-faint', '#6c6c6c')
+          document.documentElement.style.setProperty('--line', '#404040')
+          document.documentElement.style.setProperty('--line-strong', '#525252')
+          document.documentElement.style.setProperty('--primary-soft', 'rgba(77, 163, 240, 0.18)')
+          document.documentElement.style.setProperty('--shadow', '0 18px 40px rgba(0, 0, 0, 0.3)')
+          document.documentElement.style.setProperty('--color-bg', '#1a1a1a')
+          document.documentElement.style.setProperty('--color-surface', '#242424')
+          document.documentElement.style.setProperty('--color-surfaceAlt', '#2d2d2d')
+          document.documentElement.style.setProperty('--color-surfaceHover', '#333333')
+          document.documentElement.style.setProperty('--color-text', '#e8e8e8')
+          document.documentElement.style.setProperty('--color-textSecondary', '#a0a0a0')
+          document.documentElement.style.setProperty('--color-textMuted', '#6c6c6c')
+          document.documentElement.style.setProperty('--color-primary', '#4da3f0')
+          document.documentElement.style.setProperty('--color-primaryHover', '#67b2f4')
+          document.documentElement.style.setProperty('--color-primaryLight', 'rgba(77, 163, 240, 0.18)')
+          document.documentElement.style.setProperty('--color-accent', '#65cdb3')
+          document.documentElement.style.setProperty('--color-border', '#404040')
+          document.documentElement.style.setProperty('--color-borderFocus', '#4da3f0')
+          document.documentElement.style.setProperty('--danger', '#ff8b8b')
+          document.documentElement.style.background = '#1a1a1a'
+          document.documentElement.style.color = '#e8e8e8'
+          const style = document.createElement('style')
+          style.id = BRET_BOOTSTRAP_THEME_STYLE_ID
+          style.textContent = `
+            html,body{background:#1a1a1a !important;color:#e8e8e8 !important;}
+            .header,.toolbar,.list,.empty{
+              border-color:rgba(64,64,64,0.8) !important;
+              background:linear-gradient(135deg, rgba(36,36,36,0.96), rgba(45,45,45,0.98)) !important;
+              color:#e8e8e8 !important;
+            }
+            .search,button{
+              background:#242424 !important;
+              border-color:#404040 !important;
+              color:#e8e8e8 !important;
+            }
+            button:hover{background:#2d2d2d !important;border-color:#525252 !important;}
+            .item:hover{background-color:#333333 !important;}
+          `
+          document.head.appendChild(style)
+        }
+      } catch {}
+    </script>
     <style>
       :root {
         /* DESIGN-B: 极简现代 */
@@ -138,8 +197,12 @@
         font-size: 14px;
         color: var(--color-text);
         outline: none;
-        background: var(--color-textSecondary);
+        background: var(--color-bg);
         transition: all 0.2s;
+      }
+
+      .search::placeholder {
+        color: var(--color-textMuted);
       }
 
       .search:focus {
@@ -265,12 +328,31 @@
         --shadow: 0 14px 40px rgba(16, 24, 40, 0.08);
       }
 
+      :root[data-theme='dark'] {
+        --bg: #1a1a1a;
+        --surface: #242424;
+        --surface-alt: #2d2d2d;
+        --surface-soft: #333333;
+        --text: #e8e8e8;
+        --text-soft: #a0a0a0;
+        --text-faint: #6c6c6c;
+        --line: #404040;
+        --line-strong: #525252;
+        --primary-soft: rgba(77, 163, 240, 0.18);
+        --shadow: 0 18px 40px rgba(0, 0, 0, 0.3);
+      }
+
       html, body {
         min-height: 100%;
         background:
           radial-gradient(circle at top right, rgba(31, 111, 235, 0.12), transparent 22%),
           linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
         color: var(--text);
+      }
+
+      :root[data-theme='dark'] html,
+      :root[data-theme='dark'] body {
+        background: #1a1a1a;
       }
 
       .page {
@@ -288,6 +370,14 @@
         box-shadow: var(--shadow);
       }
 
+      :root[data-theme='dark'] .header,
+      :root[data-theme='dark'] .toolbar,
+      :root[data-theme='dark'] .list,
+      :root[data-theme='dark'] .empty {
+        border-color: rgba(64, 64, 64, 0.8);
+        background: linear-gradient(135deg, rgba(36, 36, 36, 0.96), rgba(45, 45, 45, 0.98));
+      }
+
       .header {
         padding: 24px 26px;
         margin-bottom: 20px;
@@ -303,12 +393,14 @@
       .search {
         border-color: var(--line);
         border-radius: 12px;
-        background: white;
+        background: var(--surface);
         color: var(--text);
       }
 
       .search:focus {
         border-color: var(--primary);
+        background: var(--surface);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent 82%);
       }
 
       .title-group h1,
@@ -353,12 +445,12 @@
     <main class="page">
       <header class="header">
         <div class="title-group">
-          <h1>历史记录</h1>
+          <h1 id="pageTitle">历史记录</h1>
           <div class="subtitle">bret://history</div>
         </div>
         <div class="actions">
-          <button type="button" data-action="reload">刷新</button>
-          <button type="button" class="danger" data-action="clear">清空全部</button>
+          <button id="reloadButton" type="button" data-action="reload">刷新</button>
+          <button id="clearButton" type="button" class="danger" data-action="clear">清空全部</button>
         </div>
       </header>
 
@@ -377,6 +469,96 @@
     </main>
 
     <script>
+      const DEFAULT_SETTINGS = {
+        language: 'system',
+        theme: 'system',
+      }
+
+      const COPY = {
+        'zh-CN': {
+          pageTitle: '历史记录',
+          reload: '刷新',
+          clearAll: '清空全部',
+          searchPlaceholder: '搜索标题或网址...',
+          statsSummary: '共 {total} 条访问记录',
+          statsFiltered: '找到了 {filtered} 条匹配记录 (共 {total} 条)',
+          empty: '暂无相关记录',
+          untitledPage: '未命名页面',
+          visitCount: '访问 {count} 次',
+          remove: '移除',
+        },
+        en: {
+          pageTitle: 'History',
+          reload: 'Reload',
+          clearAll: 'Clear all',
+          searchPlaceholder: 'Search title or URL...',
+          statsSummary: '{total} visits total',
+          statsFiltered: '{filtered} matches found ({total} total)',
+          empty: 'No matching history',
+          untitledPage: 'Untitled page',
+          visitCount: '{count} visits',
+          remove: 'Remove',
+        },
+      }
+
+      const settingsState = {
+        settings: { ...DEFAULT_SETTINGS },
+      }
+
+      const getResolvedLanguage = () => {
+        if (settingsState.settings.language === 'en' || settingsState.settings.language === 'zh-CN') {
+          return settingsState.settings.language
+        }
+        return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+      }
+
+      const getResolvedTheme = () => {
+        if (settingsState.settings.theme === 'light' || settingsState.settings.theme === 'dark') {
+          return settingsState.settings.theme
+        }
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      }
+
+      const t = (key, params = {}) => {
+        const locale = getResolvedLanguage()
+        const template = key.split('.').reduce((acc, part) => (acc ? acc[part] : null), COPY[locale]) || ''
+        return String(template).replace(/\{(\w+)\}/g, (_match, token) => String(params[token] ?? ''))
+      }
+
+      const updateStaticCopy = () => {
+        const pageTitleEl = document.getElementById('pageTitle')
+        const reloadButton = document.getElementById('reloadButton')
+        const clearButton = document.getElementById('clearButton')
+        const searchInput = document.getElementById('searchInput')
+        if (pageTitleEl) pageTitleEl.textContent = t('pageTitle')
+        if (reloadButton) reloadButton.textContent = t('reload')
+        if (clearButton) clearButton.textContent = t('clearAll')
+        if (searchInput instanceof HTMLInputElement) {
+          searchInput.placeholder = t('searchPlaceholder')
+        }
+      }
+
+      const applyPreferences = () => {
+        const resolvedTheme = getResolvedTheme()
+        const resolvedLanguage = getResolvedLanguage()
+        document.documentElement.lang = resolvedLanguage
+        document.documentElement.dataset.theme = resolvedTheme
+        document.documentElement.style.colorScheme = resolvedTheme
+        const bootstrapStyle = document.getElementById(BRET_BOOTSTRAP_THEME_STYLE_ID)
+        if (resolvedTheme === 'dark') {
+          if (bootstrapStyle) bootstrapStyle.disabled = false
+        } else {
+          if (bootstrapStyle) bootstrapStyle.remove()
+          BRET_THEME_VAR_KEYS.forEach((key) => document.documentElement.style.removeProperty(key))
+          document.documentElement.style.removeProperty('background')
+          document.documentElement.style.removeProperty('color')
+        }
+        try {
+          window.localStorage.setItem('bret-resolved-theme', resolvedTheme)
+        } catch {}
+        updateStaticCopy()
+      }
+
       const toArray = (value) => (Array.isArray(value) ? value : [])
 
       const escapeHtml = (value) =>
@@ -390,15 +572,15 @@
       const formatTime = (timestamp) => {
         if (!timestamp) return '--'
         try {
-          const date = new Date(timestamp);
-          const now = new Date();
+          const date = new Date(timestamp)
+          const now = new Date()
           const isToday = date.toDateString() === now.toDateString();
           
           if (isToday) {
-            return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+            return date.toLocaleTimeString(getResolvedLanguage(), { hour: '2-digit', minute: '2-digit', hour12: false })
           }
-          return date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) + ' ' + 
-                 date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+          return date.toLocaleDateString(getResolvedLanguage(), { month: '2-digit', day: '2-digit' }) + ' '
+            + date.toLocaleTimeString(getResolvedLanguage(), { hour: '2-digit', minute: '2-digit', hour12: false })
         } catch {
           return '--'
         }
@@ -429,11 +611,11 @@
         const filteredCount = filtered.length
 
         statsEl.textContent = state.query
-          ? `找到了 ${filteredCount} 条匹配记录 (共 ${total} 条)`
-          : `共 ${total} 条访问记录`
+          ? t('statsFiltered', { filtered: filteredCount, total })
+          : t('statsSummary', { total })
 
         if (!filtered.length) {
-          listEl.innerHTML = '<div class="empty">暂无相关记录</div>'
+          listEl.innerHTML = `<div class="empty">${escapeHtml(t('empty'))}</div>`
           return
         }
 
@@ -442,16 +624,16 @@
             return `
               <article class="item">
                 <div class="item-content">
-                  <h2 class="item-title">${escapeHtml(item.title || item.url || '未命名页面')}</h2>
+                  <h2 class="item-title">${escapeHtml(item.title || item.url || t('untitledPage'))}</h2>
                   <a class="item-url" href="${escapeHtml(item.url || '')}">${escapeHtml(item.url || '--')}</a>
                   <div class="item-meta">
                     <span>${escapeHtml(formatTime(item.lastVisited))}</span>
                     <span class="dot">·</span>
-                    <span>访问 ${escapeHtml(item.visitCount || 1)} 次</span>
+                    <span>${escapeHtml(t('visitCount', { count: item.visitCount || 1 }))}</span>
                   </div>
                 </div>
                 <div class="item-actions">
-                  <button type="button" data-action="remove" data-id="${escapeHtml(item.id)}">移除</button>
+                  <button type="button" data-action="remove" data-id="${escapeHtml(item.id)}">${escapeHtml(t('remove'))}</button>
                 </div>
               </article>
             `
@@ -517,6 +699,20 @@
         loadRecords(event.detail)
       })
 
+      window.addEventListener('bret:settings:update', (event) => {
+        settingsState.settings = { ...settingsState.settings, ...(event.detail || {}) }
+        applyPreferences()
+        render()
+      })
+
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (settingsState.settings.theme === 'system') {
+          applyPreferences()
+        }
+      })
+
+      settingsState.settings = { ...settingsState.settings, ...(window.__BRET_SETTINGS__ || {}) }
+      applyPreferences()
       loadRecords(window.__BRET_HISTORY__)
     </script>
   </body>

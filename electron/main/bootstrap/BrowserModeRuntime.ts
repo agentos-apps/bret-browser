@@ -1,6 +1,8 @@
 import { PRELOAD_PATH, VITE_PUBLIC } from '../constants'
+import { createDevToolsMenu } from '../menus/devtools.menu'
 import { AgentExecutor } from '../managers/AgentExecutor'
-import { BackendBridge } from '../managers/BackendBridge'
+import { AgentOSAppService } from '../managers/AgentOSAppService'
+import { LocalAgentService } from '../managers/LocalAgentService'
 import { RecordingCoordinator } from '../managers/RecordingCoordinator'
 import { RecordingStatePublisher } from '../managers/RecordingStatePublisher'
 import { ShellViewManager } from '../managers/ShellViewManager'
@@ -9,12 +11,14 @@ import { ViewLayoutManager } from '../managers/ViewLayoutManager'
 import { createBrowserShortcutActionContext } from '../shortcuts/browserShortcuts'
 import type { ManagerContext } from '../types'
 import type { AppRuntimeState } from './types'
+import { Menu } from 'electron'
 
 type BrowserModeRuntimeOptions = {
   getState: () => AppRuntimeState
   patchState: (patch: Partial<AppRuntimeState>) => void
   getManagerContext: () => ManagerContext
   getBackendBaseUrl: () => string
+  getAgentOSAppService?: () => AgentOSAppService
 }
 
 export class BrowserModeRuntime {
@@ -22,12 +26,15 @@ export class BrowserModeRuntime {
   private readonly patchState: (patch: Partial<AppRuntimeState>) => void
   private readonly getManagerContext: () => ManagerContext
   private readonly getBackendBaseUrl: () => string
+  private readonly getAgentOSAppService: () => AgentOSAppService
+  private readonly fallbackAgentOSAppService = new AgentOSAppService()
 
   constructor(options: BrowserModeRuntimeOptions) {
     this.getState = options.getState
     this.patchState = options.patchState
     this.getManagerContext = options.getManagerContext
     this.getBackendBaseUrl = options.getBackendBaseUrl
+    this.getAgentOSAppService = options.getAgentOSAppService || (() => this.fallbackAgentOSAppService)
   }
 
   async enter(): Promise<void> {
@@ -66,8 +73,12 @@ export class BrowserModeRuntime {
       VITE_PUBLIC,
       shellViewManager.broadcast.bind(shellViewManager),
       this.getBackendBaseUrl,
+      (settings) => {
+        Menu.setApplicationMenu(createDevToolsMenu(this.getManagerContext(), settings.language))
+      },
     )
     tabManager.setBrowserShortcutActions(createBrowserShortcutActionContext(this.getManagerContext()))
+    Menu.setApplicationMenu(createDevToolsMenu(this.getManagerContext(), tabManager.getBrowserSettings().language))
 
     const agentExecutor = new AgentExecutor(tabManager, {
       sendToOverlay: (channel, payload) => {
@@ -75,9 +86,7 @@ export class BrowserModeRuntime {
       },
     })
 
-    const backendBridge = new BackendBridge(agentExecutor, {
-      backendURL: this.getBackendBaseUrl(),
-    })
+    const localAgentService = new LocalAgentService(agentExecutor, this.getAgentOSAppService().sdk)
 
     const recordingCoordinator = new RecordingCoordinator({
       getActiveTabUrl: () => tabManager.getActiveTab()?.url || '',
@@ -98,10 +107,14 @@ export class BrowserModeRuntime {
       shellViewManager,
       tabManager,
       agentExecutor,
-      backendBridge,
+      backendBridge: null,
       recordingCoordinator,
       recordingStatePublisher,
+      localAgentService,
     })
+
+    shellViewManager.broadcast('browser:settings:update', tabManager.getBrowserSettings())
+    shellViewManager.broadcast('agentos:connection:update', this.getAgentOSAppService().getConnectionSnapshot())
 
     appWindow.setupResizeHandler(this.getManagerContext())
 
@@ -129,21 +142,18 @@ export class BrowserModeRuntime {
   private async cleanupBrowserManagers(): Promise<void> {
     const {
       appWindow,
-      backendBridge,
       recordingStatePublisher,
       recordingCoordinator,
+      localAgentService,
       tabManager,
       shellViewManager,
     } = this.getState()
 
     appWindow?.clearResizeHandler()
 
-    if (backendBridge) {
-      await backendBridge.stop()
-    }
-
     recordingStatePublisher?.stop()
     recordingCoordinator?.destroy()
+    localAgentService?.stopRun()
     tabManager?.closeAllTabs()
     shellViewManager?.destroy()
 
@@ -155,6 +165,7 @@ export class BrowserModeRuntime {
       backendBridge: null,
       recordingCoordinator: null,
       recordingStatePublisher: null,
+      localAgentService: null,
     })
   }
 }

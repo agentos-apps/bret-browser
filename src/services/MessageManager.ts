@@ -2,7 +2,7 @@
  * 消息管理器 - 管理聊天消息的增删改查
  */
 
-import type { Message, MessageRole, MessageStatus } from '../type/ai-chat';
+import type { Message, MessageDisplayType, MessageRole, MessageStatus } from '../type/ai-chat';
 import { EventType } from '../type/ai-chat';
 import { EventBus } from '../utils/EventBus';
 
@@ -23,11 +23,16 @@ export class MessageManager {
       id: this.generateId(),
       timestamp: Date.now(),
       role: messageData.role || 'user',
+      displayType: messageData.displayType || this.inferDisplayType(messageData.role || 'user'),
       content,
       agentName: messageData.agentName,
       status: messageData.status || 'sent',
+      runId: messageData.runId,
+      taskState: messageData.taskState,
+      hasImageAttachment: messageData.hasImageAttachment,
+      attachments: messageData.attachments || [],
       toolCalls: messageData.toolCalls || [],
-      parts: messageData.parts || (content ? [{ type: 'text', content }] : []),
+      parts: messageData.parts || this.buildDefaultParts(content, messageData.attachments),
     };
 
     this.messages.push(message);
@@ -133,5 +138,31 @@ export class MessageManager {
    */
   private generateId(): string {
     return `msg_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
+  }
+
+  private inferDisplayType(role: MessageRole): MessageDisplayType {
+    if (role === 'assistant') return 'assistant';
+    if (role === 'system') return 'system_hidden';
+    return 'user';
+  }
+
+  private buildDefaultParts(content: string, attachments?: Message['attachments']): Message['parts'] {
+    const parts: NonNullable<Message['parts']> = [];
+    if (content) {
+      parts.push({ type: 'text', content });
+    }
+    for (const attachment of attachments || []) {
+      if (attachment.kind !== 'image' || !attachment.url) continue;
+      parts.push({
+        type: 'image',
+        url: attachment.url,
+        attachmentId: attachment.id,
+        mimeType: attachment.mimeType,
+        name: attachment.name,
+        width: attachment.width,
+        height: attachment.height,
+      });
+    }
+    return parts;
   }
 }

@@ -35,6 +35,8 @@
     "test:ci": "pnpm test:electron && pnpm test:backend:go"
   },
   "dependencies": {
+    "agentos-sdk-ts": "file:../agentos-sdk-ts",
+    "better-sqlite3": "^12.8.0",
     "electron-updater": "^6.3.9",
     "liteagent-sdk": "^2.0.0",
     "marked": "^17.0.1"
@@ -61,6 +63,7 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
+      "better-sqlite3",
       "electron",
       "esbuild"
     ]

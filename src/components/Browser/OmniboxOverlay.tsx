@@ -2,6 +2,25 @@ import React from 'react';
 import type { OmniboxOverlayPayload } from './omniboxTypes';
 import imgLogo from '@/assets/images/logo.png';
 
+const SuggestionFavicon: React.FC<{ favicon?: string; alt?: string }> = ({ favicon, alt = '' }) => {
+  const [hasError, setHasError] = React.useState(false);
+
+  React.useEffect(() => {
+    setHasError(false);
+  }, [favicon]);
+
+  if (!favicon || hasError) return null;
+
+  return (
+    <img
+      src={favicon}
+      className="w-4 h-4 rounded-[4px]"
+      alt={alt}
+      onError={() => setHasError(true)}
+    />
+  );
+};
+
 export function resolveOmniboxOverlayBounds(
   payload: OmniboxOverlayPayload,
   viewport: { width: number; height: number },
@@ -22,6 +41,7 @@ type OmniboxOverlayProps = {
   onHoverIndexChange: (index: number | null) => void;
   onSelectSuggestion: (url: string) => void;
   contained?: boolean;
+  containerOrigin?: { x: number; y: number } | null;
 };
 
 export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
@@ -30,6 +50,7 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
   onHoverIndexChange,
   onSelectSuggestion,
   contained = false,
+  containerOrigin = null,
 }) => {
   const bounds = resolveOmniboxOverlayBounds(payload, {
     width: window.innerWidth,
@@ -38,10 +59,10 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
 
   return (
     <div
-      className="absolute border border-[var(--line)] rounded-[20px] overflow-hidden z-20 pointer-events-auto bg-white"
+      className="absolute border rounded-[20px] overflow-hidden z-20 pointer-events-auto bg-[color-mix(in_srgb,var(--surface)_94%,transparent_6%)] border-[color-mix(in_srgb,var(--surface-strong)_70%,white_10%)] shadow-[0_18px_40px_rgba(15,23,42,0.18)] backdrop-blur-[22px]"
       style={{
-        left: contained ? 0 : bounds.x,
-        top: contained ? 0 : bounds.y,
+        left: contained ? bounds.x - Math.round(containerOrigin?.x ?? 0) : bounds.x,
+        top: contained ? bounds.y - Math.round(containerOrigin?.y ?? 0) : bounds.y,
         width: bounds.width,
         maxHeight: bounds.height,
       }}
@@ -64,6 +85,11 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
                 <img src={imgLogo} className="w-4 h-4 opacity-80" alt="Bret" />
               ) : (
                 <>
+                  {(suggestion.kind === 'tab' || suggestion.kind === 'history') && suggestion.favicon ? (
+                    <SuggestionFavicon favicon={suggestion.favicon} alt="" />
+                  ) : null}
+                  {(suggestion.kind === 'tab' || suggestion.kind === 'history') && suggestion.favicon ? null : (
+                    <>
                   {suggestion.kind === 'search' && (
                     <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
@@ -83,6 +109,8 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
                     <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M21 3H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H3V5h18v14zM19 7H5v10h14V7z" />
                     </svg>
+                  )}
+                    </>
                   )}
                 </>
               )}

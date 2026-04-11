@@ -29,6 +29,7 @@ export interface AgentProfile {
 // ============ 消息相关 ============
 
 export type MessageRole = 'user' | 'assistant' | 'system';
+export type MessageDisplayType = 'user' | 'assistant' | 'reasoning' | 'tool_call' | 'system_hidden';
 
 export type MessageStatus = 'sending' | 'sent' | 'error' | 'streaming' | 'executing';
 
@@ -412,15 +413,38 @@ export interface ToolCall<T extends ToolCallName = ToolCallName> {
   message?: string;
 }
 
+export type MessageAttachment = {
+  id?: string;
+  kind: 'image';
+  url: string;
+  mimeType?: string;
+  name?: string;
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
+  storageKey?: string;
+};
+
 export type MessageContentPart = 
   | { type: 'text'; content: string }
-  | { type: 'tool'; toolCallId: string };
+  | { type: 'tool'; toolCallId: string }
+  | {
+      type: 'image';
+      url: string;
+      attachmentId?: string;
+      mimeType?: string;
+      name?: string;
+      width?: number;
+      height?: number;
+    };
 
 export interface Message {
   /** 消息唯一 ID */
   id: string;
   /** 角色 */
   role: MessageRole;
+  /** 渲染类型 */
+  displayType?: MessageDisplayType;
   /** 消息内容 */
   content: string;
   /** 时间戳 */
@@ -431,6 +455,14 @@ export interface Message {
   status?: MessageStatus;
   /** 错误信息 */
   error?: string;
+  /** 关联的运行 ID */
+  runId?: string;
+  /** 任务状态 */
+  taskState?: 'running' | 'done' | 'stopped' | 'error';
+  /** 是否包含图片输入 */
+  hasImageAttachment?: boolean;
+  /** 消息附件 */
+  attachments?: MessageAttachment[];
   /** Agent 工具调用请求 */
   toolCalls?: ToolCall[];
   /** 消息内容片段（支持文本和工具调用穿插） */
@@ -445,6 +477,8 @@ export enum EventType {
   MESSAGE_DELETED = 'message:deleted',
   MESSAGES_CLEARED = 'messages:cleared',
   MESSAGE_SEND = 'message:send',
+  MESSAGE_EDIT_REQUEST = 'message:edit-request',
+  MESSAGE_STOP_REQUEST = 'message:stop-request',
   TYPING_START = 'typing:start',
   TYPING_STOP = 'typing:stop',
   TOOL_CONFIRM = 'tool:confirm',
@@ -486,13 +520,21 @@ export interface MessageContext {
 export interface MessageSendPayload {
   content: string;
   attachedTabs?: AttachedTab[];
+  attachments?: Array<{
+    name?: string;
+    mimeType?: string;
+    dataUrl: string;
+  }>;
 }
 
 // ============ 聊天回调 ============
 
 export interface ChatCallbacks {
+  onRunStart?: (runId: string) => void;
   onChunk?: (chunk: string) => void;
   onToolCall?: (toolCall: ToolCall) => void;
+  onReasoningChunk?: (chunk: string) => void;
+  onToolActivity?: (activity: { id: string; text: string; status?: string }) => void;
   onComplete?: (fullMessage: string) => void;
   onError?: (error: Error) => void;
 }

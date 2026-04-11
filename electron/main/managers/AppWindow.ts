@@ -1,4 +1,4 @@
-import { BrowserWindow, shell, session, Notification, app } from 'electron'
+import { BrowserWindow, shell, session, Notification, app, nativeTheme } from 'electron'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { 
@@ -24,8 +24,9 @@ export class AppWindow {
    */
   create(): BrowserWindow {
     this.win = new BrowserWindow({
-      title: 'Bret 浏览器',
-      icon: path.join(VITE_PUBLIC, 'icon.png'),
+      title: 'Bret',
+      icon: path.join(VITE_PUBLIC, 'logo.png'),
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#1a1a1a' : '#f8fafc',
       width: 480,
       height: 640,
       minWidth: 400,
@@ -39,6 +40,8 @@ export class AppWindow {
       },
       titleBarStyle: 'hidden', // 隐藏标准标题栏
       trafficLightPosition: { x: 20, y: 15 }, // 原生控制按钮位置
+      fullscreenable: true,
+      simpleFullscreen: false,
       show: false, // 先隐藏，等加载好再显示
     })
 
@@ -47,7 +50,7 @@ export class AppWindow {
     }
 
     // 显式设置窗口标题，确保显示正确的应用名称
-    this.win.setTitle('Bret 浏览器')
+    this.win.setTitle('Bret')
 
     bindStandardEditShortcuts(this.win.webContents)
 

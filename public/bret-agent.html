@@ -1,0 +1,3353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bret Agent</title>
+    <script>
+      const rootWindow = window.parent && window.parent !== window ? window.parent : window
+      const runtimeWindow = window
+      const pageUrlParams = new URLSearchParams(runtimeWindow.location.search)
+      const LAUNCH_PROMPT_PARAM = 'prompt'
+      const LAUNCH_NEW_SESSION_PARAM = 'newSession'
+      const LAUNCH_AUTO_SEND_PARAM = 'autoSend'
+      const isSidebarSurface = pageUrlParams.get('surface') === 'sidebar'
+      const NARROW_LAYOUT_BREAKPOINT = isSidebarSurface ? 760 : 560
+      const settingsState = {
+        settings: {},
+      }
+
+      const COPY_ICON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>'
+      const CHECK_ICON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>'
+      const ACTIVE_VIEW_STORAGE_KEY = 'bret-agent-active-view'
+      const SCROLL_STORAGE_KEY = 'bret-agent-scroll-map'
+      const SELECTED_MODEL_STORAGE_KEY = 'bret-agent-selected-model-id'
+      const BOTTOM_FOLLOW_THRESHOLD = 48
+
+      const I18N = {
+        en: {
+          searchPlaceholder: 'Search',
+          composerPlaceholder: 'Ask Anything | Enter to send',
+          auto: 'Auto',
+          imageTitle: '[Image]',
+          sessionExpiredPlaceholder: 'Session expired. Read-only until you start a new chat.',
+          rename: 'Rename',
+          delete: 'Delete',
+          cancel: 'Cancel',
+          confirm: 'Confirm',
+          renameTitle: 'Rename Session',
+          renamePlaceholder: 'Session title',
+          deleteTitle: 'Delete Session',
+          deleteMessage: 'Delete this session? This cannot be undone.',
+          processing: 'Processing...',
+        },
+        'zh-CN': {
+          searchPlaceholder: '查找',
+          composerPlaceholder: '有问必答 | 回车键发送',
+          auto: '自动',
+          imageTitle: '[图片]',
+          sessionExpiredPlaceholder: '会话已过期。当前仅可查看，请新建会话后继续。',
+          rename: 'Rename',
+          delete: 'Delete',
+          cancel: '取消',
+          confirm: '确认',
+          renameTitle: '重命名会话',
+          renamePlaceholder: '会话标题',
+          deleteTitle: '删除会话',
+          deleteMessage: '确定删除这个会话吗？删除后不可恢复。',
+          processing: '处理中...',
+        },
+      }
+
+      const getResolvedLanguage = () => {
+        if (settingsState.settings.language === 'en' || settingsState.settings.language === 'zh-CN') {
+          return settingsState.settings.language
+        }
+        return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+      }
+
+      const t = (key) => {
+        const language = getResolvedLanguage()
+        return I18N[language][key] || I18N.en[key] || ''
+      }
+
+      const getResolvedTheme = () => {
+        if (settingsState.settings.theme === 'light' || settingsState.settings.theme === 'dark') {
+          return settingsState.settings.theme
+        }
+        const storedTheme = runtimeWindow.localStorage.getItem('bret-resolved-theme')
+        if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme
+        return runtimeWindow.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      }
+
+      const applyThemePreference = () => {
+        const resolvedTheme = getResolvedTheme()
+        document.documentElement.dataset.theme = resolvedTheme
+        document.documentElement.style.colorScheme = resolvedTheme
+        document.documentElement.lang = getResolvedLanguage()
+        try {
+          runtimeWindow.localStorage.setItem('bret-resolved-theme', resolvedTheme)
+        } catch {}
+      }
+
+      document.documentElement.dataset.surface = isSidebarSurface ? 'sidebar' : 'main'
+
+      try {
+        settingsState.settings = { ...settingsState.settings, ...(rootWindow.__BRET_SETTINGS__ || runtimeWindow.__BRET_SETTINGS__ || {}) }
+        applyThemePreference()
+      } catch {}
+    </script>
+    <style>
+      :root {
+        --bg: #f5f6f8;
+        --sidebar: rgba(255, 255, 255, 0.94);
+        --panel: rgba(255, 255, 255, 0.94);
+        --panel-strong: #ffffff;
+        --surface-soft: #f7f8fa;
+        --surface-muted: #eceff3;
+        --surface-hover: #e6eaf0;
+        --text: #1c1f23;
+        --text-soft: #6f7782;
+        --text-faint: #a0a7b1;
+        --line: rgba(17, 24, 39, 0.08);
+        --line-strong: rgba(17, 24, 39, 0.14);
+        --accent: #1f2329;
+        --accent-soft: rgba(31, 35, 41, 0.05);
+        --shadow: 0 18px 44px rgba(15, 23, 42, 0.08);
+        --shadow-soft: 0 8px 22px rgba(15, 23, 42, 0.06);
+        --radius-xl: 20px;
+        --radius-lg: 16px;
+        --radius-md: 12px;
+        --radius-sm: 10px;
+        --font-main: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+      }
+
+      :root[data-theme='dark'] {
+        --bg: #121315;
+        --sidebar: rgba(26, 27, 30, 0.88);
+        --panel: rgba(26, 27, 30, 0.9);
+        --panel-strong: #1e2024;
+        --surface-soft: #26292f;
+        --surface-muted: #2d3138;
+        --surface-hover: #363b44;
+        --text: #f2f0eb;
+        --text-soft: #b8b2aa;
+        --text-faint: #8c8780;
+        --line: rgba(255, 255, 255, 0.08);
+        --line-strong: rgba(255, 255, 255, 0.14);
+        --accent: #f8f5ef;
+        --accent-soft: rgba(255, 255, 255, 0.08);
+        --shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+        --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.24);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background:
+          radial-gradient(circle at top left, rgba(255, 255, 255, 0.86), transparent 28%),
+          linear-gradient(180deg, #fafbfd 0%, var(--bg) 100%);
+        color: var(--text);
+        font-family: var(--font-main);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      :root[data-theme='dark'] html,
+      :root[data-theme='dark'] body {
+        background:
+          radial-gradient(circle at top left, rgba(255, 255, 255, 0.03), transparent 24%),
+          linear-gradient(180deg, #15171a 0%, var(--bg) 100%);
+      }
+
+      body {
+        overflow: hidden;
+      }
+
+      body.sidebar-hidden .sidebar {
+        display: none;
+      }
+
+      body.sidebar-hidden .app-shell {
+        padding-left: 12px;
+      }
+
+      body.narrow-layout .sidebar {
+        display: none;
+      }
+
+      body.narrow-layout .app-shell {
+        padding: 0;
+        gap: 0;
+      }
+
+      body.narrow-layout .main {
+        min-width: 0;
+        min-height: 100vh;
+        border-radius: 0;
+      }
+
+      body.narrow-layout .main-top {
+        justify-content: flex-end;
+        padding: 12px 12px 0;
+      }
+
+      body.narrow-layout .main-top-actions {
+        display: flex;
+      }
+
+      body.narrow-layout #restoreSidebarButton {
+        display: none;
+      }
+
+      body.narrow-layout .main-body {
+        padding-top: 4px;
+      }
+
+      body.narrow-layout .composer-shell {
+        padding: 12px;
+      }
+
+      .app-shell {
+        display: flex;
+        height: 100vh;
+        padding: 12px;
+        gap: 12px;
+        position: relative;
+      }
+
+      :root[data-surface='sidebar'] .app-shell {
+        padding: 6px;
+        gap: 0;
+      }
+
+      .main-top-actions {
+        display: none;
+        align-items: center;
+        gap: 10px;
+      }
+
+      body.sidebar-hidden .main-top-actions {
+        display: flex;
+      }
+
+      .main-top-icon-btn {
+        width: 36px;
+        height: 36px;
+        border: 1px solid var(--line-strong);
+        border-radius: 999px;
+        background: var(--surface-soft);
+        color: var(--text);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: var(--shadow-soft);
+        transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+      }
+
+      .main-top-icon-btn:hover {
+        color: var(--text);
+        background: var(--surface-muted);
+        transform: translateY(-1px);
+      }
+
+      .sidebar {
+        width: 318px;
+        flex: 0 0 318px;
+        border-radius: var(--radius-xl);
+        background: var(--sidebar);
+        backdrop-filter: blur(22px);
+        border: 1px solid var(--line);
+        box-shadow: var(--shadow);
+        padding: 14px 14px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .sidebar-top {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .icon-row {
+        display: flex;
+        gap: 10px;
+        flex: 0 0 auto;
+      }
+
+      .icon-btn {
+        width: 36px;
+        height: 36px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--surface-soft);
+        color: var(--text);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+      }
+
+      .icon-btn:hover {
+        background: var(--surface-muted);
+        color: var(--text);
+        transform: translateY(-1px);
+      }
+
+      .search-wrap {
+        position: relative;
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      .search-wrap svg {
+        position: absolute;
+        top: 50%;
+        left: 16px;
+        width: 16px;
+        height: 16px;
+        color: var(--text-faint);
+        transform: translateY(-50%);
+      }
+
+      .search-input {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #ffffff;
+        color: var(--text);
+        height: 34px;
+        padding: 0 16px 0 44px;
+        font-size: 12px;
+        font-weight: 400;
+        outline: none;
+        transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+      }
+
+      :root[data-theme='dark'] .search-input {
+        background: rgba(255, 255, 255, 0.02);
+      }
+
+      .search-input:focus {
+        border-color: var(--line-strong);
+        box-shadow: 0 0 0 4px rgba(120, 112, 101, 0.08);
+      }
+
+      .session-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        overflow: auto;
+        padding-right: 4px;
+      }
+
+      .session-item {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        padding: 14px 16px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-align: left;
+        cursor: pointer;
+        color: inherit;
+        transition: background 0.18s ease, transform 0.18s ease;
+      }
+
+      .session-item:hover {
+        background: var(--accent-soft);
+      }
+
+      .session-item.is-active {
+        background: var(--surface-muted);
+      }
+
+      .session-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .session-meta {
+        flex: 0 0 auto;
+        font-size: 10px;
+        color: var(--text-soft);
+        white-space: nowrap;
+      }
+
+      .session-empty {
+        padding: 14px 16px;
+        color: var(--text-soft);
+        font-size: 12px;
+      }
+
+      .session-context-menu {
+        position: fixed;
+        z-index: 80;
+        min-width: 148px;
+        padding: 6px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--panel-strong);
+        box-shadow: var(--shadow);
+      }
+
+      .session-context-menu[hidden] {
+        display: none;
+      }
+
+      .session-context-item {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        border-radius: 8px;
+        padding: 10px 12px;
+        text-align: left;
+        color: var(--text);
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .session-context-item:hover {
+        background: var(--accent-soft);
+      }
+
+      .session-context-item.is-danger {
+        color: #d14343;
+      }
+
+      .main {
+        min-width: 0;
+        min-height: 0;
+        flex: 1;
+        border-radius: var(--radius-xl);
+        background: var(--panel);
+        backdrop-filter: blur(22px);
+        border: 1px solid var(--line);
+        box-shadow: var(--shadow);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
+      }
+
+      :root[data-surface='sidebar'] .main {
+        border-radius: 28px;
+      }
+
+      .main-top {
+        padding: 12px 18px 4px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex: 0 0 auto;
+      }
+
+      :root[data-surface='sidebar'] .main-top {
+        padding: 8px 10px 2px;
+      }
+
+      .main-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+        padding: 8px 0 0;
+        scroll-behavior: smooth;
+      }
+
+      .welcome-block,
+      .message-card {
+        max-width: 980px;
+        margin: 0 auto 14px;
+        padding: 0 20px;
+      }
+
+      :root[data-surface='sidebar'] .welcome-block,
+      :root[data-surface='sidebar'] .message-card {
+        padding: 0 18px;
+      }
+
+      :root[data-surface='sidebar'] .message-card.assistant .message-shell,
+      :root[data-surface='sidebar'] .activity-bubble {
+        width: fit-content;
+        max-width: calc(100% - 24px);
+        margin: 0;
+      }
+
+      :root[data-surface='sidebar'] .message-card.user .message-shell {
+        width: fit-content;
+        max-width: calc(100% - 24px);
+        margin-left: auto;
+        margin-right: 0;
+      }
+
+      .message-card.user {
+        display: flex;
+        justify-content: flex-end;
+      }
+
+      .message-shell {
+        position: relative;
+        padding-bottom: 12px;
+      }
+
+      .message-bubble {
+        max-width: min(760px, 100%);
+        border-radius: 18px;
+        padding: 10px 14px;
+        box-shadow: var(--shadow-soft);
+      }
+
+      .message-card.user .message-bubble {
+        background: #f2f2f2;
+        color: var(--text);
+        border-bottom-right-radius: 10px;
+        box-shadow: none;
+      }
+
+      .message-card.assistant .message-bubble {
+        background: transparent;
+        box-shadow: none;
+        padding: 0;
+      }
+
+      .bubble-copy-btn {
+        position: absolute;
+        width: 26px;
+        height: 26px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--text-faint);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: color 0.16s ease, background 0.16s ease;
+      }
+
+      .bubble-copy-btn:hover {
+        color: var(--text);
+        background: rgba(31, 35, 41, 0.05);
+      }
+
+      .bubble-copy-btn.is-copied {
+        color: #2f8f56;
+      }
+
+      .message-card.user .bubble-copy-btn {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.16s ease, color 0.16s ease, background 0.16s ease;
+      }
+
+      .message-card.assistant .bubble-copy-btn {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.16s ease, color 0.16s ease, background 0.16s ease;
+      }
+
+      .message-card.user:hover .bubble-copy-btn,
+      .message-card.assistant:hover .bubble-copy-btn,
+      .message-card.user .bubble-copy-btn.is-copied {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .message-card.assistant .bubble-copy-btn.is-copied {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .message-card.user .bubble-copy-btn {
+        right: -8px;
+        bottom: -12px;
+      }
+
+      .message-card.assistant .bubble-copy-btn {
+        left: -8px;
+        bottom: -12px;
+      }
+
+      .copy-panel {
+        margin: 24px 0;
+        background: rgba(255, 255, 255, 0.52);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+      }
+
+      :root[data-theme='dark'] .copy-panel {
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .copy-panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 20px 0;
+        color: var(--text-soft);
+        font-size: 11px;
+      }
+
+      .copy-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-soft);
+        font-size: 11px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+      }
+
+      .copy-btn:hover {
+        color: var(--text);
+      }
+
+      .copy-content {
+        padding: 12px 20px 22px;
+        font-family: var(--font-mono);
+        font-size: 15px;
+        line-height: 1.72;
+        white-space: pre-wrap;
+      }
+
+      .assistant-prose {
+        font-size: 15px;
+        line-height: 1.68;
+        color: var(--text);
+      }
+
+      .assistant-prose h1,
+      .assistant-prose h2,
+      .assistant-prose h3 {
+        margin: 0 0 14px;
+        line-height: 1.2;
+        letter-spacing: -0.03em;
+      }
+
+      .assistant-prose h1 {
+        font-size: 30px;
+        font-weight: 700;
+      }
+
+      .assistant-prose h2 {
+        margin-top: 8px;
+        font-size: 24px;
+        font-weight: 700;
+      }
+
+      .assistant-prose p {
+        margin: 0 0 12px;
+        white-space: pre-wrap;
+      }
+
+      .message-card.user .assistant-prose p:last-child {
+        margin-bottom: 0;
+      }
+
+      .assistant-prose ul {
+        margin: 0 0 12px;
+        padding-left: 22px;
+      }
+
+      .assistant-prose li {
+        margin: 0 0 8px;
+      }
+
+      .assistant-prose hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+        margin: 20px 0;
+      }
+
+      .assistant-prose pre {
+        margin: 20px 0;
+        padding: 20px;
+        background: var(--panel-strong);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: auto;
+        font-family: var(--font-mono);
+        font-size: 13px;
+        line-height: 1.72;
+      }
+
+      .assistant-prose code {
+        font-family: var(--font-mono);
+      }
+
+      .message-card.activity {
+        display: flex;
+        justify-content: flex-start;
+      }
+
+      .activity-bubble {
+        max-width: min(760px, 100%);
+        position: relative;
+      }
+
+      .activity-line-wrap {
+        overflow: hidden;
+        border-radius: 12px;
+        padding: 2px 0;
+      }
+
+      .activity-line {
+        display: block;
+        overflow-x: auto;
+        overflow-y: hidden;
+        white-space: nowrap;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        font-size: 12px;
+        line-height: 1.6;
+        letter-spacing: 0.01em;
+      }
+
+      .activity-line::-webkit-scrollbar {
+        display: none;
+      }
+
+      .message-card.reasoning .activity-bubble {
+        color: var(--text-faint);
+      }
+
+      .message-card.tool-call .activity-bubble {
+        color: var(--text-soft);
+      }
+
+      .delayed-tooltip {
+        position: fixed;
+        left: 0;
+        top: 0;
+        max-width: min(560px, calc(100vw - 32px));
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(23, 26, 31, 0.94);
+        color: #fff;
+        font-size: 12px;
+        line-height: 1.55;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(4px);
+        transition: opacity 0.16s ease, transform 0.16s ease;
+        z-index: 120;
+        white-space: pre-wrap;
+      }
+
+      .delayed-tooltip.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .composer-shell {
+        flex: 0 0 auto;
+        padding: 14px 18px 18px;
+      }
+
+      :root[data-surface='sidebar'] .composer-shell {
+        padding: 8px 10px 10px;
+      }
+
+      .composer {
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        background: var(--panel-strong);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+        padding: 14px 20px 16px;
+        position: relative;
+      }
+
+      :root[data-surface='sidebar'] .composer {
+        padding: 12px 14px 14px;
+        border-radius: 12px;
+      }
+
+      .composer-attachments {
+        display: none;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 0 0 14px;
+      }
+
+      .composer-attachments.has-items {
+        display: flex;
+      }
+
+      .attachment-chip {
+        position: relative;
+        width: 108px;
+        height: 108px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        background: var(--surface-soft);
+        box-shadow: var(--shadow-soft);
+      }
+
+      .attachment-preview-btn {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .attachment-preview-btn img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .attachment-remove-btn {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 28px;
+        height: 28px;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(20, 23, 28, 0.68);
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.22);
+      }
+
+      .attachment-remove-btn:hover {
+        background: rgba(20, 23, 28, 0.82);
+      }
+
+      .composer-input {
+        width: 100%;
+        height: 28px;
+        min-height: 28px;
+        max-height: 220px;
+        resize: none;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 24px;
+        padding: 0;
+        overflow-y: auto;
+      }
+
+      .composer-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 12px;
+      }
+
+      .composer-tools {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        color: var(--text-soft);
+      }
+
+      .mini-btn {
+        border: 0;
+        background: transparent;
+        color: inherit;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        font-weight: 400;
+        padding: 0;
+        height: 36px;
+        line-height: 1;
+      }
+
+      .attach-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: 999px;
+        justify-content: center;
+        flex: 0 0 auto;
+      }
+
+      .attach-btn:hover {
+        background: var(--accent-soft);
+      }
+
+      .attach-btn.is-hidden {
+        display: none;
+      }
+
+      .mode-picker {
+        position: relative;
+        min-width: 0;
+      }
+
+      .send-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: 999px;
+        border: 0;
+        background: var(--surface-muted);
+        color: var(--text-faint);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+      }
+
+      .mode-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-soft);
+        cursor: pointer;
+      }
+
+      .mode-btn:hover {
+        color: var(--text);
+      }
+
+      .mode-btn-label {
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .mode-btn-copy {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .mode-btn-main {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .mode-btn-usage {
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--text-faint);
+        white-space: nowrap;
+      }
+
+      .model-menu {
+        position: absolute;
+        left: 0;
+        bottom: calc(100% + 14px);
+        width: max(320px, min(520px, calc(100vw - 32px)));
+        max-width: min(520px, calc(100vw - 32px));
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(22px);
+        box-shadow: var(--shadow);
+        display: none;
+        z-index: 20;
+      }
+
+      :root[data-theme='dark'] .model-menu {
+        background: rgba(26, 27, 30, 0.96);
+      }
+
+      :root[data-surface='sidebar'] .model-menu {
+        width: min(560px, calc(100vw - 20px));
+        max-width: min(560px, calc(100vw - 20px));
+      }
+
+      .model-menu.is-open {
+        display: block;
+      }
+
+      .model-menu-header {
+        padding: 4px 8px 10px;
+        color: var(--text-faint);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .model-menu-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: min(68vh, 560px);
+        overflow: auto;
+      }
+
+      .model-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .model-group-label {
+        padding: 0 14px 2px;
+        color: var(--text-faint);
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .model-option {
+        width: 100%;
+        border: 0;
+        border-radius: 14px;
+        background: transparent;
+        color: inherit;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-align: left;
+        cursor: pointer;
+        transition: background 0.18s ease, color 0.18s ease;
+      }
+
+      .model-option-wrap {
+        position: relative;
+      }
+
+      .model-option:hover,
+      .model-option.is-selected {
+        background: var(--surface-soft);
+      }
+
+      .model-option-icon {
+        width: 15px;
+        height: 15px;
+        color: var(--text-faint);
+        flex: 0 0 auto;
+      }
+
+      .model-option-copy {
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+
+      .model-option-name {
+        color: var(--text);
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.35;
+      }
+
+      .model-option-check {
+        width: 15px;
+        height: 15px;
+        color: var(--text-soft);
+        flex: 0 0 auto;
+        opacity: 0;
+      }
+
+      .model-option.is-selected .model-option-check {
+        opacity: 1;
+      }
+
+      .model-menu-empty {
+        padding: 16px 14px;
+        color: var(--text-soft);
+        font-size: 12px;
+      }
+
+      .model-tooltip {
+        position: absolute;
+        left: 14px;
+        right: 14px;
+        top: calc(100% + 8px);
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(23, 26, 31, 0.94);
+        color: #fff;
+        font-size: 11px;
+        line-height: 1.45;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(-4px);
+        transition: opacity 0.16s ease, transform 0.16s ease;
+        z-index: 8;
+      }
+
+      .model-option-wrap:hover .model-tooltip {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .image-preview-modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(12, 14, 18, 0.72);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        z-index: 60;
+      }
+
+      .image-preview-modal.is-open {
+        display: flex;
+      }
+
+      .image-preview-dialog {
+        position: relative;
+        max-width: min(1120px, 100%);
+        max-height: min(88vh, 100%);
+      }
+
+      .image-preview-dialog img {
+        display: block;
+        max-width: 100%;
+        max-height: 88vh;
+        border-radius: 22px;
+        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.32);
+      }
+
+      .dialog-modal {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(10, 13, 16, 0.42);
+        z-index: 90;
+      }
+
+      .dialog-modal.is-open {
+        display: flex;
+      }
+
+      .dialog-card {
+        width: min(420px, calc(100vw - 32px));
+        border-radius: 18px;
+        border: 1px solid var(--line);
+        background: var(--panel-strong);
+        box-shadow: var(--shadow);
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .dialog-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .dialog-copy {
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--text-soft);
+      }
+
+      .dialog-input {
+        width: 100%;
+        height: 42px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+        color: var(--text);
+        padding: 0 14px;
+        font-size: 14px;
+        outline: none;
+      }
+
+      :root[data-theme='dark'] .dialog-input {
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+      }
+
+      .dialog-btn {
+        border: 0;
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+
+      .dialog-btn-secondary {
+        background: var(--surface-soft);
+        color: var(--text);
+      }
+
+      .dialog-btn-primary {
+        background: var(--accent);
+        color: var(--bg);
+      }
+
+      .dialog-btn-danger {
+        background: #d14343;
+        color: #fff;
+      }
+
+      .composer-shell.is-drop-target {
+        background: rgba(31, 35, 41, 0.03);
+      }
+
+      .image-preview-close {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(20, 23, 28, 0.76);
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+
+      .image-preview-close:hover {
+        background: rgba(20, 23, 28, 0.9);
+      }
+
+      .send-btn.is-ready,
+      .send-btn:hover {
+        background: var(--accent);
+        color: var(--bg);
+        transform: translateY(-1px);
+      }
+
+      .scroll-btn {
+        position: absolute;
+        left: 50%;
+        bottom: 110px;
+        transform: translateX(-50%);
+        width: 38px;
+        height: 38px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--panel-strong);
+        color: var(--text);
+        box-shadow: var(--shadow-soft);
+        cursor: pointer;
+        display: none;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .scroll-btn.is-visible {
+        display: inline-flex;
+      }
+
+      .loading-dots::after {
+        content: '';
+        display: inline-block;
+        width: 1.2em;
+        text-align: left;
+        animation: dots 1.3s steps(4, end) infinite;
+      }
+
+      @keyframes dots {
+        0% { content: ''; }
+        25% { content: '.'; }
+        50% { content: '..'; }
+        75% { content: '...'; }
+        100% { content: ''; }
+      }
+
+      @media (max-width: 980px) {
+        body {
+          overflow: auto;
+        }
+
+        .app-shell {
+          height: auto;
+          min-height: 100vh;
+          flex-direction: column;
+        }
+
+        .sidebar {
+          width: 100%;
+          flex-basis: auto;
+        }
+
+        .main {
+          min-height: 72vh;
+        }
+
+        .main-body {
+          padding: 10px 0 0;
+        }
+
+        .composer-shell {
+          padding: 12px 14px 14px;
+        }
+
+        .model-menu {
+          width: min(100%, calc(100vw - 20px));
+          max-width: min(100%, calc(100vw - 20px));
+        }
+
+        .welcome-block,
+        .message-card {
+          padding: 0 14px;
+        }
+      }
+
+      @media (max-width: 980px) {
+        :root[data-surface='sidebar'] body {
+          overflow: hidden;
+        }
+
+        :root[data-surface='sidebar'] .app-shell {
+          height: 100vh;
+          min-height: 100vh;
+          flex-direction: row;
+          padding: 6px;
+          gap: 0;
+        }
+
+        :root[data-surface='sidebar'] .main {
+          min-height: 0;
+        }
+
+        :root[data-surface='sidebar'] .composer-shell {
+          padding: 8px 10px 10px;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .app-shell {
+          padding: 6px;
+          gap: 6px;
+        }
+
+        .sidebar {
+          padding: 10px 10px 12px;
+          gap: 10px;
+        }
+
+        .main-top {
+          padding: 8px 10px 2px;
+        }
+
+        .main-body {
+          padding-top: 6px;
+        }
+
+        .composer-shell {
+          padding: 8px 10px 10px;
+        }
+
+        .composer {
+          padding: 12px 14px 14px;
+          border-radius: 12px;
+        }
+
+        .welcome-block,
+        .message-card {
+          padding: 0 10px;
+        }
+      }
+
+      @media (max-width: 640px) {
+        :root[data-surface='sidebar'] .app-shell {
+          padding: 6px;
+          gap: 6px;
+        }
+
+        :root[data-surface='sidebar'] .main-top {
+          padding: 6px 8px 2px;
+        }
+
+        :root[data-surface='sidebar'] .welcome-block,
+        :root[data-surface='sidebar'] .message-card {
+          padding: 0 18px;
+        }
+
+        :root[data-surface='sidebar'] .composer-shell {
+          padding: 6px 8px 8px;
+        }
+      }
+
+      @media (max-width: 560px) {
+        #toggleSidebarButton,
+        .search-wrap,
+        .session-empty {
+          display: none;
+        }
+
+        .sidebar {
+          gap: 10px;
+        }
+
+        .sidebar-top {
+          justify-content: flex-end;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <div class="icon-row">
+            <button id="toggleSidebarButton" class="icon-btn" type="button" aria-label="折叠侧边栏">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+                <path d="M9 4v16"></path>
+                <path d="M6.5 8.5h.01"></path>
+                <path d="M6.5 12h.01"></path>
+                <path d="M6.5 15.5h.01"></path>
+              </svg>
+            </button>
+            <button id="newSessionButton" class="icon-btn" type="button" aria-label="新建会话">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"></path>
+              </svg>
+            </button>
+          </div>
+          <label class="search-wrap" aria-label="搜索会话">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="M20 20l-3.5-3.5"></path>
+            </svg>
+            <input id="sessionSearchInput" class="search-input" type="search" />
+          </label>
+        </div>
+        <div id="sessionList" class="session-list"></div>
+      </aside>
+
+      <main class="main">
+        <div class="main-top">
+          <div class="main-top-actions">
+            <button id="restoreSidebarButton" class="main-top-icon-btn" type="button" aria-label="展开侧边栏">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+                <path d="M9 4v16"></path>
+                <path d="M13 12h4"></path>
+              </svg>
+            </button>
+            <button id="mainNewSessionButton" class="main-top-icon-btn" type="button" aria-label="新建会话">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div id="mainBody" class="main-body"></div>
+        <div class="composer-shell">
+          <form id="composerForm" class="composer">
+            <input id="composerImageInput" type="file" accept="image/*" multiple hidden />
+            <div id="composerAttachments" class="composer-attachments"></div>
+            <textarea id="composerInput" class="composer-input"></textarea>
+            <div class="composer-footer">
+              <div class="composer-tools">
+                <button id="attachButton" class="mini-btn attach-btn is-hidden" type="button" aria-label="添加图片">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <path d="M12 5v14"></path>
+                    <path d="M5 12h14"></path>
+                  </svg>
+                </button>
+                <div class="mode-picker">
+                  <button id="modeButton" class="mini-btn mode-btn" type="button" aria-label="当前模型"></button>
+                  <div id="modelMenu" class="model-menu" role="menu" aria-label="模型列表">
+                    <div class="model-menu-header">Models</div>
+                    <div id="modelMenuList" class="model-menu-list"></div>
+                  </div>
+                </div>
+              </div>
+              <button id="sendButton" class="send-btn" type="submit" aria-label="发送">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 19V5"></path>
+                  <path d="M6 11l6-6 6 6"></path>
+                </svg>
+              </button>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+
+    <button id="scrollButton" class="scroll-btn" type="button" aria-label="滚动到底部">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 5v14"></path>
+        <path d="M6 13l6 6 6-6"></path>
+      </svg>
+    </button>
+
+    <div id="imagePreviewModal" class="image-preview-modal" aria-hidden="true">
+      <div class="image-preview-dialog">
+        <button id="imagePreviewClose" class="image-preview-close" type="button" aria-label="关闭预览">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6L6 18"></path>
+            <path d="M6 6l12 12"></path>
+          </svg>
+        </button>
+        <img id="imagePreviewContent" alt="图片预览" />
+      </div>
+    </div>
+
+    <div id="sessionContextMenu" class="session-context-menu" hidden>
+      <button id="sessionRenameAction" class="session-context-item" type="button"></button>
+      <button id="sessionDeleteAction" class="session-context-item is-danger" type="button"></button>
+    </div>
+
+    <div id="sessionDialog" class="dialog-modal" aria-hidden="true">
+      <div class="dialog-card">
+        <div id="sessionDialogTitle" class="dialog-title"></div>
+        <div id="sessionDialogCopy" class="dialog-copy"></div>
+        <input id="sessionDialogInput" class="dialog-input" type="text" />
+        <div class="dialog-actions">
+          <button id="sessionDialogCancel" class="dialog-btn dialog-btn-secondary" type="button"></button>
+          <button id="sessionDialogConfirm" class="dialog-btn dialog-btn-primary" type="button"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="delayedTooltip" class="delayed-tooltip" aria-hidden="true"></div>
+
+    <script>
+      const agentApi = runtimeWindow.agentAPI || rootWindow.agentAPI || null
+      const NEW_SESSION_KEY = '__new__'
+      const state = {
+        sessions: [],
+        filteredSessions: [],
+        activeSessionId: null,
+        isDraftSessionView: false,
+        messages: [],
+        models: [],
+        selectedModelId: null,
+        lastUsageTotalTokens: null,
+        isModelMenuOpen: false,
+        composerAttachments: [],
+        previewAttachmentId: null,
+        drafts: {
+          [NEW_SESSION_KEY]: {
+            text: '',
+            attachments: [],
+          },
+        },
+        searchQuery: '',
+        isLoading: false,
+        sessionExpired: false,
+        activeRunId: null,
+        streamCleanup: null,
+      }
+      let isSidebarManuallyHidden = false
+
+      const SEND_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"></path><path d="M6 11l6-6 6 6"></path></svg>'
+      const STOP_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"></rect></svg>'
+
+      const sessionListEl = document.getElementById('sessionList')
+      const searchInputEl = document.getElementById('sessionSearchInput')
+      const newSessionButtonEl = document.getElementById('newSessionButton')
+      const mainNewSessionButtonEl = document.getElementById('mainNewSessionButton')
+      const mainBodyEl = document.getElementById('mainBody')
+      const composerShellEl = document.querySelector('.composer-shell')
+      const composerFormEl = document.getElementById('composerForm')
+      const composerInputEl = document.getElementById('composerInput')
+      const composerImageInputEl = document.getElementById('composerImageInput')
+      const composerAttachmentsEl = document.getElementById('composerAttachments')
+      const attachButtonEl = document.getElementById('attachButton')
+      const sendButtonEl = document.getElementById('sendButton')
+      const scrollButtonEl = document.getElementById('scrollButton')
+      const toggleSidebarButtonEl = document.getElementById('toggleSidebarButton')
+      const restoreSidebarButtonEl = document.getElementById('restoreSidebarButton')
+      const modeButtonEl = document.getElementById('modeButton')
+      const modelMenuEl = document.getElementById('modelMenu')
+      const modelMenuListEl = document.getElementById('modelMenuList')
+      const imagePreviewModalEl = document.getElementById('imagePreviewModal')
+      const imagePreviewContentEl = document.getElementById('imagePreviewContent')
+      const imagePreviewCloseEl = document.getElementById('imagePreviewClose')
+      const sessionContextMenuEl = document.getElementById('sessionContextMenu')
+      const sessionRenameActionEl = document.getElementById('sessionRenameAction')
+      const sessionDeleteActionEl = document.getElementById('sessionDeleteAction')
+      const sessionDialogEl = document.getElementById('sessionDialog')
+      const sessionDialogTitleEl = document.getElementById('sessionDialogTitle')
+      const sessionDialogCopyEl = document.getElementById('sessionDialogCopy')
+      const sessionDialogInputEl = document.getElementById('sessionDialogInput')
+      const sessionDialogCancelEl = document.getElementById('sessionDialogCancel')
+      const sessionDialogConfirmEl = document.getElementById('sessionDialogConfirm')
+      const delayedTooltipEl = document.getElementById('delayedTooltip')
+      let sessionContextMenuTargetId = null
+      let sessionDialogState = null
+      let delayedTooltipTimer = null
+      let delayedTooltipTarget = null
+      let shouldStickToBottom = true
+
+      function applyTranslations() {
+        searchInputEl.placeholder = t('searchPlaceholder')
+        composerInputEl.placeholder = state.sessionExpired ? t('sessionExpiredPlaceholder') : t('composerPlaceholder')
+        if (sessionRenameActionEl) sessionRenameActionEl.textContent = t('rename')
+        if (sessionDeleteActionEl) sessionDeleteActionEl.textContent = t('delete')
+        if (sessionDialogCancelEl) sessionDialogCancelEl.textContent = t('cancel')
+        renderModelButton()
+      }
+
+      function handleSettingsUpdate(event) {
+        settingsState.settings = { ...settingsState.settings, ...(event.detail || {}) }
+        applyThemePreference()
+      }
+
+      function handleThemeMessage(event) {
+        if (event.origin !== runtimeWindow.location.origin) return
+        if (!event.data || event.data.type !== 'bret:sidebar-theme:update') return
+        if (event.data.theme !== 'light' && event.data.theme !== 'dark') return
+
+        document.documentElement.dataset.theme = event.data.theme
+        document.documentElement.style.colorScheme = event.data.theme
+      }
+
+      runtimeWindow.addEventListener('bret:settings:update', handleSettingsUpdate)
+      runtimeWindow.addEventListener('message', handleThemeMessage)
+      if (rootWindow !== runtimeWindow) {
+        rootWindow.addEventListener('bret:settings:update', handleSettingsUpdate)
+      }
+
+      runtimeWindow.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (settingsState.settings.theme === 'system') {
+          applyThemePreference()
+        }
+      })
+
+      function isNarrowLayout() {
+        return runtimeWindow.innerWidth <= NARROW_LAYOUT_BREAKPOINT
+      }
+
+      function applySidebarLayout() {
+        const narrow = isNarrowLayout()
+        document.body.classList.toggle('narrow-layout', narrow)
+        document.body.classList.toggle('sidebar-hidden', narrow || isSidebarManuallyHidden)
+      }
+
+      function parseTimestamp(value) {
+        if (typeof value === 'number' && Number.isFinite(value)) return value
+        if (typeof value === 'string') {
+          const parsed = Date.parse(value)
+          if (!Number.isNaN(parsed)) return parsed
+        }
+        return Date.now()
+      }
+
+      function readActiveView() {
+        try {
+          const raw = runtimeWindow.sessionStorage.getItem(ACTIVE_VIEW_STORAGE_KEY)
+          if (!raw) return null
+          const parsed = JSON.parse(raw)
+          if (!parsed || typeof parsed !== 'object') return null
+          return {
+            activeSessionId: typeof parsed.activeSessionId === 'string' && parsed.activeSessionId ? parsed.activeSessionId : null,
+            isDraftSessionView: parsed.isDraftSessionView === true,
+          }
+        } catch {
+          return null
+        }
+      }
+
+      function persistActiveView() {
+        try {
+          runtimeWindow.sessionStorage.setItem(ACTIVE_VIEW_STORAGE_KEY, JSON.stringify({
+            activeSessionId: state.activeSessionId,
+            isDraftSessionView: state.isDraftSessionView === true,
+          }))
+        } catch {}
+      }
+
+      function readStoredSelectedModelId() {
+        try {
+          const raw = runtimeWindow.localStorage.getItem(SELECTED_MODEL_STORAGE_KEY)
+          return typeof raw === 'string' && raw.trim() ? raw.trim() : null
+        } catch {
+          return null
+        }
+      }
+
+      function persistSelectedModelId(modelId) {
+        try {
+          if (typeof modelId === 'string' && modelId.trim()) {
+            runtimeWindow.localStorage.setItem(SELECTED_MODEL_STORAGE_KEY, modelId.trim())
+            return
+          }
+          runtimeWindow.localStorage.removeItem(SELECTED_MODEL_STORAGE_KEY)
+        } catch {}
+      }
+
+      function readLaunchRequest() {
+        const prompt = pageUrlParams.get(LAUNCH_PROMPT_PARAM)
+        if (typeof prompt !== 'string') return null
+        const normalizedPrompt = prompt.trim()
+        if (!normalizedPrompt) return null
+        return {
+          prompt: normalizedPrompt,
+          autoSend: pageUrlParams.get(LAUNCH_AUTO_SEND_PARAM) !== '0',
+          newSession: pageUrlParams.get(LAUNCH_NEW_SESSION_PARAM) !== '0',
+        }
+      }
+
+      function clearLaunchRequestFromUrl() {
+        const nextParams = new URLSearchParams(runtimeWindow.location.search)
+        nextParams.delete(LAUNCH_PROMPT_PARAM)
+        nextParams.delete(LAUNCH_AUTO_SEND_PARAM)
+        nextParams.delete(LAUNCH_NEW_SESSION_PARAM)
+        const nextSearch = nextParams.toString()
+        const nextUrl = runtimeWindow.location.pathname +
+          (nextSearch ? '?' + nextSearch : '') +
+          (runtimeWindow.location.hash || '')
+        runtimeWindow.history.replaceState(null, '', nextUrl)
+      }
+
+      function getScrollStateKey(sessionId) {
+        return sessionId || NEW_SESSION_KEY
+      }
+
+      function readScrollMap() {
+        try {
+          const raw = runtimeWindow.sessionStorage.getItem(SCROLL_STORAGE_KEY)
+          if (!raw) return {}
+          const parsed = JSON.parse(raw)
+          return parsed && typeof parsed === 'object' ? parsed : {}
+        } catch {
+          return {}
+        }
+      }
+
+      function persistScrollPosition(sessionId, scrollTop) {
+        try {
+          const map = readScrollMap()
+          map[getScrollStateKey(sessionId)] = Math.max(0, Number(scrollTop) || 0)
+          runtimeWindow.sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(map))
+        } catch {}
+      }
+
+      function saveCurrentScrollPosition() {
+        persistScrollPosition(state.activeSessionId, mainBodyEl.scrollTop)
+      }
+
+      function restoreScrollPosition(sessionId) {
+        const map = readScrollMap()
+        const nextTop = map[getScrollStateKey(sessionId)]
+        mainBodyEl.scrollTop = typeof nextTop === 'number' && Number.isFinite(nextTop) ? nextTop : 0
+        shouldStickToBottom = isNearBottom()
+        updateScrollButton()
+      }
+
+      function getBottomOffset() {
+        return mainBodyEl.scrollHeight - mainBodyEl.scrollTop - mainBodyEl.clientHeight
+      }
+
+      function isNearBottom() {
+        return getBottomOffset() <= BOTTOM_FOLLOW_THRESHOLD
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
+      }
+
+      function compactInlineText(value) {
+        return String(value || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+      }
+
+      function isInternalAgentText(value) {
+        const normalized = compactInlineText(value).toLowerCase()
+        if (!normalized) return true
+        if (
+          normalized.includes('you are bret, a browser-side ai assistant') &&
+          normalized.includes('use browser tools whenever needed instead of guessing') &&
+          normalized.includes('respond in the same language as the user')
+        ) {
+          return true
+        }
+        return normalized.startsWith('[user request]') || normalized.startsWith('[context:')
+      }
+
+      function normalizeDisplayType(value, role) {
+        const lowered = String(value || '').toLowerCase()
+        if (role === 'user' || lowered === 'user') return 'user'
+        if (lowered === 'assistant' || lowered === 'assistant_text' || lowered === 'text' || lowered === 'message') return 'assistant'
+        if (lowered === 'reasoning' || lowered === 'assistant_reasoning') return 'reasoning'
+        if (lowered === 'tool_call' || lowered === 'toolcall' || lowered === 'assistant_toolcall') return 'tool_call'
+        if (lowered === 'system_hidden' || lowered === 'system' || lowered === 'taskstatus' || lowered === 'systemprompt') return 'system_hidden'
+        return role === 'user' ? 'user' : 'assistant'
+      }
+
+      function normalizeMessage(raw, index) {
+        const role = raw && raw.role === 'user' ? 'user' : 'assistant'
+        const displayType = normalizeDisplayType(raw && (raw.displayType || raw.kind || raw.type), role)
+        const content = typeof raw?.content === 'string' ? raw.content : ''
+        if (displayType === 'system_hidden') return null
+        if (displayType !== 'user' && displayType !== 'tool_call' && isInternalAgentText(content)) {
+          return null
+        }
+        return {
+          id: typeof raw?.id === 'string' && raw.id ? raw.id : 'msg-' + index + '-' + Date.now(),
+          role,
+          displayType,
+          content,
+          hasImageAttachment: raw?.hasImageAttachment === true,
+          timestamp: parseTimestamp(raw?.timestamp),
+        }
+      }
+
+      function serializeMessage(message) {
+        return {
+          id: message.id,
+          role: message.role,
+          displayType: message.displayType || (message.role === 'user' ? 'user' : 'assistant'),
+          content: message.content || '',
+          hasImageAttachment: message.hasImageAttachment === true,
+          timestamp: parseTimestamp(message.timestamp),
+        }
+      }
+
+      function getModelDisplayName(model) {
+        if (!model) return t('auto')
+        const alias = typeof model.alias === 'string' ? model.alias.trim() : ''
+        const name = typeof model.name === 'string' ? model.name.trim() : ''
+        if (alias && name && alias !== name) {
+          return alias + ' (' + name + ')'
+        }
+        return alias || name || model.id || ''
+      }
+
+      function getModelButtonLabel(model) {
+        if (!model) return t('auto')
+        const name = typeof model.name === 'string' ? model.name.trim() : ''
+        const alias = typeof model.alias === 'string' ? model.alias.trim() : ''
+        return name || alias || model.id || ''
+      }
+
+      function getSelectedModel() {
+        return state.models.find((model) => model.id === state.selectedModelId) || null
+      }
+
+      function getEffectiveModel() {
+        return getSelectedModel() || state.models[0] || null
+      }
+
+      function canAttachImages() {
+        const model = getSelectedModel()
+        return Boolean(model && model.isVisionLanguage)
+      }
+
+      function getModelIconMarkup(isVision) {
+        if (isVision) {
+          return (
+            '<svg class="model-option-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+              '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"></rect>' +
+              '<circle cx="8.5" cy="9.5" r="1.5"></circle>' +
+              '<path d="M20.5 15l-5.2-5.2a1 1 0 0 0-1.4 0L7 17"></path>' +
+            '</svg>'
+          )
+        }
+
+        return (
+          '<svg class="model-option-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<path d="M7 3.5h7l4.5 4.5V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5z"></path>' +
+            '<path d="M14 3.5V8h4.5"></path>' +
+            '<path d="M8.5 12h7"></path>' +
+            '<path d="M8.5 16h7"></path>' +
+          '</svg>'
+        )
+      }
+
+      function formatCompactCount(value) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+          return '--'
+        }
+
+        const absoluteValue = Math.abs(value)
+        if (absoluteValue < 1000) {
+          return Math.round(value).toString()
+        }
+
+        const units = [
+          { threshold: 1000000, suffix: 'M' },
+          { threshold: 1000, suffix: 'K' },
+        ]
+
+        for (const unit of units) {
+          if (absoluteValue >= unit.threshold) {
+            const scaled = value / unit.threshold
+            const decimals = Math.abs(scaled) >= 10 ? 0 : 1
+            const rounded = scaled.toFixed(decimals).replace(/\.0$/, '')
+            return rounded + unit.suffix
+          }
+        }
+
+        return Math.round(value).toString()
+      }
+
+      function formatUsageSummary() {
+        const model = getEffectiveModel()
+        const totalTokens = typeof state.lastUsageTotalTokens === 'number' ? state.lastUsageTotalTokens : null
+        const contextWindow = model && typeof model.contextWindowSize === 'number' && Number.isFinite(model.contextWindowSize)
+          ? model.contextWindowSize
+          : null
+
+        if (!totalTokens || !contextWindow || contextWindow <= 0) {
+          return '--% · --/--'
+        }
+
+        const percentage = Math.max(0, Math.min(999, (totalTokens / contextWindow) * 100))
+        return (
+          percentage.toFixed(0) +
+          '% · ' +
+          formatCompactCount(totalTokens) +
+          '/' +
+          formatCompactCount(contextWindow)
+        )
+      }
+
+      function renderModelButton() {
+        if (!modeButtonEl) return
+        const selectedModel = getSelectedModel()
+        const label = getModelButtonLabel(selectedModel)
+        modeButtonEl.innerHTML =
+          getModelIconMarkup(selectedModel ? selectedModel.isVisionLanguage : false) +
+          '<span class="mode-btn-copy">' +
+            '<span class="mode-btn-main">' +
+              '<span class="mode-btn-label">' + escapeHtml(label) + '</span>' +
+              '<svg width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"></path></svg>' +
+            '</span>' +
+            '<span class="mode-btn-usage">' + escapeHtml(formatUsageSummary()) + '</span>' +
+          '</span>' +
+          ''
+      }
+
+      function renderModelMenu() {
+        if (!modelMenuListEl || !modelMenuEl) return
+        const selectedId = state.selectedModelId || '__auto__'
+        const renderOption = (model) => {
+          const id = model.id
+          const selected = id === selectedId
+          const description = typeof model.description === 'string' ? model.description.trim() : ''
+          const label = id === '__auto__' ? t('auto') : getModelDisplayName(model)
+          return (
+            '<div class="model-option-wrap">' +
+              '<button class="model-option' + (selected ? ' is-selected' : '') + '" data-model-id="' + escapeHtml(id) + '" type="button">' +
+                getModelIconMarkup(Boolean(model.isVisionLanguage)) +
+                '<span class="model-option-copy">' +
+                  '<span class="model-option-name">' + escapeHtml(label) + '</span>' +
+                '</span>' +
+                '<svg class="model-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 13l4 4L19 7"></path></svg>' +
+              '</button>' +
+              (description ? '<div class="model-tooltip" role="tooltip">' + escapeHtml(description) + '</div>' : '') +
+            '</div>'
+          )
+        }
+
+        const localModels = state.models.filter((model) => !model.isRemote)
+        const remoteSystemModels = state.models.filter((model) => Boolean(model.isRemote) && !model.isCustom)
+        const remoteCustomModels = state.models.filter((model) => Boolean(model.isRemote) && Boolean(model.isCustom))
+
+        const groups = [
+          {
+            label: null,
+            items: [{
+              id: '__auto__',
+              name: t('auto'),
+              description: '',
+              isVisionLanguage: false,
+            }],
+          },
+          {
+            label: getResolvedLanguage() === 'zh-CN' ? '本地' : 'Local',
+            items: localModels,
+          },
+          {
+            label: getResolvedLanguage() === 'zh-CN' ? '远端 · 系统' : 'Remote · System',
+            items: remoteSystemModels,
+          },
+          {
+            label: getResolvedLanguage() === 'zh-CN' ? '远端 · 自定义' : 'Remote · Custom',
+            items: remoteCustomModels,
+          },
+        ].filter((group) => group.items.length > 0)
+
+        if (!groups.length) {
+          modelMenuListEl.innerHTML = '<div class="model-menu-empty">暂无可用模型</div>'
+          modelMenuEl.classList.toggle('is-open', state.isModelMenuOpen)
+          return
+        }
+
+        modelMenuListEl.innerHTML = groups.map((group) => (
+          '<section class="model-group">' +
+            (group.label ? '<div class="model-group-label">' + escapeHtml(group.label) + '</div>' : '') +
+            group.items.map(renderOption).join('') +
+          '</section>'
+        )).join('')
+
+        modelMenuEl.classList.toggle('is-open', state.isModelMenuOpen)
+      }
+
+      function closeModelMenu() {
+        state.isModelMenuOpen = false
+        renderModelMenu()
+      }
+
+      function toggleModelMenu() {
+        state.isModelMenuOpen = !state.isModelMenuOpen
+        renderModelMenu()
+      }
+
+      function renderAttachmentButton() {
+        if (!attachButtonEl) return
+        attachButtonEl.classList.toggle('is-hidden', !canAttachImages())
+      }
+
+      function renderComposerAttachments() {
+        if (!composerAttachmentsEl) return
+        if (!state.composerAttachments.length) {
+          composerAttachmentsEl.classList.remove('has-items')
+          composerAttachmentsEl.innerHTML = ''
+          return
+        }
+
+        composerAttachmentsEl.classList.add('has-items')
+        composerAttachmentsEl.innerHTML = state.composerAttachments.map((item) => (
+          '<div class="attachment-chip">' +
+            '<button class="attachment-preview-btn" type="button" data-preview-attachment-id="' + escapeHtml(item.id) + '" aria-label="预览图片">' +
+              '<img src="' + escapeHtml(item.dataUrl) + '" alt="' + escapeHtml(item.name || '图片') + '" />' +
+            '</button>' +
+            '<button class="attachment-remove-btn" type="button" data-remove-attachment-id="' + escapeHtml(item.id) + '" aria-label="移除图片">' +
+              '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18"></path><path d="M6 6l12 12"></path></svg>' +
+            '</button>' +
+          '</div>'
+        )).join('')
+      }
+
+      function renderImagePreviewModal() {
+        if (!imagePreviewModalEl || !imagePreviewContentEl) return
+        const attachment = state.composerAttachments.find((item) => item.id === state.previewAttachmentId) || null
+        imagePreviewModalEl.classList.toggle('is-open', Boolean(attachment))
+        imagePreviewModalEl.setAttribute('aria-hidden', attachment ? 'false' : 'true')
+        imagePreviewContentEl.src = attachment ? attachment.dataUrl : ''
+      }
+
+      function syncComposerUi() {
+        renderModelButton()
+        renderModelMenu()
+        renderAttachmentButton()
+        renderComposerAttachments()
+        renderImagePreviewModal()
+        applyTranslations()
+        updateComposerState()
+      }
+
+      function cloneDraftAttachments(items) {
+        return (items || []).map((item) => ({
+          id: item.id,
+          name: item.name,
+          mimeType: item.mimeType,
+          dataUrl: item.dataUrl,
+        }))
+      }
+
+      function getDraftKey(sessionId) {
+        return sessionId || NEW_SESSION_KEY
+      }
+
+      function saveCurrentDraft() {
+        const key = getDraftKey(state.activeSessionId)
+        state.drafts[key] = {
+          text: composerInputEl.value || '',
+          attachments: cloneDraftAttachments(state.composerAttachments),
+        }
+      }
+
+      function restoreDraft(sessionId) {
+        const key = getDraftKey(sessionId)
+        const draft = state.drafts[key] || { text: '', attachments: [] }
+        composerInputEl.value = draft.text || ''
+        state.composerAttachments = cloneDraftAttachments(draft.attachments)
+        state.previewAttachmentId = null
+        resizeComposer()
+        syncComposerUi()
+      }
+
+      function clearDraft(sessionId) {
+        const key = getDraftKey(sessionId)
+        state.drafts[key] = { text: '', attachments: [] }
+      }
+
+      function closeSessionContextMenu() {
+        sessionContextMenuTargetId = null
+        if (sessionContextMenuEl) {
+          sessionContextMenuEl.hidden = true
+        }
+      }
+
+      function openSessionContextMenu(sessionId, x, y) {
+        sessionContextMenuTargetId = sessionId
+        if (!sessionContextMenuEl) return
+        sessionContextMenuEl.hidden = false
+        sessionContextMenuEl.style.left = x + 'px'
+        sessionContextMenuEl.style.top = y + 'px'
+      }
+
+      function closeSessionDialog() {
+        sessionDialogState = null
+        if (!sessionDialogEl) return
+        sessionDialogEl.classList.remove('is-open')
+        sessionDialogEl.setAttribute('aria-hidden', 'true')
+      }
+
+      function openRenameDialog(sessionId) {
+        const session = state.sessions.find((item) => item.id === sessionId)
+        if (!session || !sessionDialogEl) return
+        sessionDialogState = { type: 'rename', sessionId }
+        sessionDialogTitleEl.textContent = t('renameTitle')
+        sessionDialogCopyEl.textContent = ''
+        sessionDialogInputEl.hidden = false
+        sessionDialogInputEl.value = session.title || ''
+        sessionDialogInputEl.placeholder = t('renamePlaceholder')
+        sessionDialogConfirmEl.textContent = t('confirm')
+        sessionDialogConfirmEl.className = 'dialog-btn dialog-btn-primary'
+        sessionDialogEl.classList.add('is-open')
+        sessionDialogEl.setAttribute('aria-hidden', 'false')
+        requestAnimationFrame(() => {
+          sessionDialogInputEl.focus()
+          sessionDialogInputEl.select()
+        })
+      }
+
+      function openDeleteDialog(sessionId) {
+        const session = state.sessions.find((item) => item.id === sessionId)
+        if (!session || !sessionDialogEl) return
+        sessionDialogState = { type: 'delete', sessionId }
+        sessionDialogTitleEl.textContent = t('deleteTitle')
+        sessionDialogCopyEl.textContent = t('deleteMessage')
+        sessionDialogInputEl.hidden = true
+        sessionDialogConfirmEl.textContent = t('delete')
+        sessionDialogConfirmEl.className = 'dialog-btn dialog-btn-danger'
+        sessionDialogEl.classList.add('is-open')
+        sessionDialogEl.setAttribute('aria-hidden', 'false')
+      }
+
+      async function renameSession(sessionId, nextTitle) {
+        const session = state.sessions.find((item) => item.id === sessionId)
+        if (!session || !agentApi || typeof agentApi.upsertSession !== 'function') return
+        const title = String(nextTitle || '').trim()
+        if (!title) return
+        const updated = await agentApi.upsertSession({
+          id: session.id,
+          title,
+          createdAt: session.createdAt,
+          updatedAt: Date.now(),
+          messages: session.messages,
+        }).catch(() => null)
+        if (!updated) return
+        await refreshSessions(state.activeSessionId)
+      }
+
+      async function deleteSession(sessionId) {
+        if (!agentApi || typeof agentApi.deleteSession !== 'function') return
+        const success = await agentApi.deleteSession(sessionId).catch(() => false)
+        if (!success) return
+        state.sessions = state.sessions.filter((item) => item.id !== sessionId)
+        state.filteredSessions = state.filteredSessions.filter((item) => item.id !== sessionId)
+        if (state.activeSessionId === sessionId) {
+          state.activeSessionId = null
+          state.isDraftSessionView = true
+          state.messages = []
+          restoreDraft(null)
+        }
+        renderSessionList()
+        renderMessages()
+      }
+
+      async function readFilesAsAttachments(fileList) {
+        const files = Array.from(fileList || []).filter((file) => file && typeof file.type === 'string' && file.type.startsWith('image/'))
+        const items = await Promise.all(files.map((file) => new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve({
+            id: 'attachment-' + Date.now() + '-' + Math.random().toString(16).slice(2),
+            name: file.name,
+            mimeType: file.type,
+            dataUrl: typeof reader.result === 'string' ? reader.result : '',
+          })
+          reader.onerror = () => reject(reader.error || new Error('读取图片失败'))
+          reader.readAsDataURL(file)
+        })))
+
+        return items.filter((item) => item.dataUrl)
+      }
+
+      async function readClipboardImages(clipboardData) {
+        if (!clipboardData) return []
+        const files = []
+        if (clipboardData.items && clipboardData.items.length) {
+          for (const item of Array.from(clipboardData.items)) {
+            if (item && item.kind === 'file' && typeof item.type === 'string' && item.type.startsWith('image/')) {
+              const file = item.getAsFile()
+              if (file) files.push(file)
+            }
+          }
+        }
+        if (!files.length && clipboardData.files && clipboardData.files.length) {
+          for (const file of Array.from(clipboardData.files)) {
+            if (file && typeof file.type === 'string' && file.type.startsWith('image/')) {
+              files.push(file)
+            }
+          }
+        }
+        return readFilesAsAttachments(files)
+      }
+
+      function removeAttachment(attachmentId) {
+        state.composerAttachments = state.composerAttachments.filter((item) => item.id !== attachmentId)
+        if (state.previewAttachmentId === attachmentId) {
+          state.previewAttachmentId = null
+        }
+        syncComposerUi()
+      }
+
+      function setSelectedModelId(modelId) {
+        state.selectedModelId = modelId || null
+        persistSelectedModelId(state.selectedModelId)
+        state.lastUsageTotalTokens = null
+        state.isModelMenuOpen = false
+        if (!canAttachImages() && state.composerAttachments.length) {
+          state.composerAttachments = []
+          state.previewAttachmentId = null
+        }
+        syncComposerUi()
+      }
+
+      function deriveSessionTitle(messages) {
+        const firstUser = (messages || []).find((message) => (message.displayType || message.role) === 'user')
+        if (!firstUser) return '新对话'
+        const firstLine = String(firstUser.content || '')
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .find(Boolean)
+        if (firstLine) {
+          return firstLine.length > 20 ? firstLine.slice(0, 20) + '…' : firstLine
+        }
+        if (firstUser.hasImageAttachment) {
+          return t('imageTitle')
+        }
+        return '新对话'
+      }
+
+      function mapSession(raw) {
+        const messages = Array.isArray(raw && raw.messages)
+          ? raw.messages
+              .map((message, index) => normalizeMessage(message, index))
+              .filter(Boolean)
+          : []
+
+        return {
+          id: raw.id,
+          title: deriveSessionTitle(messages),
+          updatedAt: parseTimestamp(raw.updated_at || raw.updatedAt),
+          createdAt: parseTimestamp(raw.created_at || raw.createdAt),
+          messages,
+        }
+      }
+
+      function formatSessionTime(timestamp) {
+        const date = new Date(timestamp)
+        return date.toLocaleString('zh-CN', {
+          month: 'numeric',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      }
+
+      function filterSessions() {
+        const query = state.searchQuery.trim().toLowerCase()
+        state.filteredSessions = !query
+          ? state.sessions.slice()
+          : state.sessions.filter((session) => session.title.toLowerCase().includes(query))
+      }
+
+      function renderSessionList() {
+        filterSessions()
+        if (!state.filteredSessions.length) {
+          sessionListEl.innerHTML = '<div class="session-empty">暂无匹配会话</div>'
+          return
+        }
+
+        sessionListEl.innerHTML = state.filteredSessions.map((session) => (
+          '<button class="session-item' + (session.id === state.activeSessionId ? ' is-active' : '') + '" data-session-id="' + escapeHtml(session.id) + '" type="button">' +
+            '<div class="session-title">' + escapeHtml(session.title || '新对话') + '</div>' +
+            '<div class="session-meta">' + escapeHtml(formatSessionTime(session.updatedAt)) + '</div>' +
+          '</button>'
+        )).join('')
+      }
+
+      function renderInlineMarkdown(text) {
+        let html = escapeHtml(text || '')
+        html = html.replace(/`([^`]+)`/g, '<code>$1</code>')
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>')
+        html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a target="_blank" rel="noopener noreferrer" href="$2">$1</a>')
+        return html
+      }
+
+      function renderTextBlock(lines) {
+        if (!lines.length) return ''
+        const trimmed = lines.join('\n').trim()
+        if (!trimmed) return ''
+        if (/^#{1,3}\s/.test(trimmed)) {
+          const level = Math.min(3, trimmed.match(/^#+/)[0].length)
+          return '<h' + level + '>' + renderInlineMarkdown(trimmed.replace(/^#{1,3}\s*/, '')) + '</h' + level + '>'
+        }
+        if (/^---+$/.test(trimmed)) {
+          return '<hr />'
+        }
+
+        const blockLines = trimmed.split('\n')
+        if (blockLines.every((line) => /^(-|\*)\s/.test(line.trim()))) {
+          return '<ul>' + blockLines.map((line) => '<li>' + renderInlineMarkdown(line.replace(/^(-|\*)\s*/, '')) + '</li>').join('') + '</ul>'
+        }
+
+        return '<p>' + renderInlineMarkdown(trimmed).replace(/\n/g, '<br />') + '</p>'
+      }
+
+      function renderAssistantContent(content) {
+        const source = String(content || '')
+        const blocks = []
+        const fenceRegex = /```([\w-]*)\n([\s\S]*?)```/g
+        let lastIndex = 0
+        let match
+
+        while ((match = fenceRegex.exec(source))) {
+          const before = source.slice(lastIndex, match.index)
+          if (before.trim()) {
+            blocks.push({ type: 'text', value: before })
+          }
+          blocks.push({ type: 'code', lang: match[1] || '', value: match[2] || '' })
+          lastIndex = match.index + match[0].length
+        }
+
+        const rest = source.slice(lastIndex)
+        if (rest.trim()) {
+          blocks.push({ type: 'text', value: rest })
+        }
+
+        return blocks.map((block) => {
+          if (block.type === 'code') {
+            const code = block.value.replace(/\n$/, '')
+            return (
+              '<div class="copy-panel">' +
+                '<div class="copy-panel-header">' +
+                  '<span>' + escapeHtml(block.lang || 'text') + '</span>' +
+                  '<button class="copy-btn" data-copy="' + escapeHtml(code) + '" type="button">' +
+                    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' +
+                    'Copy' +
+                  '</button>' +
+                '</div>' +
+                '<div class="copy-content">' + escapeHtml(code) + '</div>' +
+              '</div>'
+            )
+          }
+
+          const lines = block.value.split('\n')
+          const rendered = []
+          let buffer = []
+          let listBuffer = []
+
+          const flushParagraph = () => {
+            if (!buffer.length) return
+            rendered.push(renderTextBlock(buffer))
+            buffer = []
+          }
+
+          const flushList = () => {
+            if (!listBuffer.length) return
+            rendered.push(renderTextBlock(listBuffer))
+            listBuffer = []
+          }
+
+          for (const rawLine of lines) {
+            const line = rawLine || ''
+            const trimmed = line.trim()
+
+            if (!trimmed) {
+              flushParagraph()
+              flushList()
+              continue
+            }
+
+            if (/^(-|\*)\s/.test(trimmed)) {
+              flushParagraph()
+              listBuffer.push(trimmed)
+              continue
+            }
+
+            if (/^#{1,3}\s/.test(trimmed) || /^---+$/.test(trimmed)) {
+              flushParagraph()
+              flushList()
+              rendered.push(renderTextBlock([trimmed]))
+              continue
+            }
+
+            flushList()
+            buffer.push(line)
+          }
+
+          flushParagraph()
+          flushList()
+
+          return rendered.join('')
+        }).join('')
+      }
+
+      function renderActivityMessage(message) {
+        const fullText = String(message.content || '')
+        const lines = fullText
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+        const latestLine = message.displayType === 'tool_call'
+          ? (lines[lines.length - 1] || '')
+          : fullText
+        const singleLine = compactInlineText(latestLine)
+        if (!singleLine) return ''
+        const classes = [
+          'message-card',
+          'activity',
+          message.displayType === 'reasoning' ? 'reasoning' : 'tool-call',
+        ].join(' ')
+
+        return (
+          '<section class="' + classes + '">' +
+            '<div class="activity-bubble" data-hover-tooltip="' + escapeHtml(fullText) + '">' +
+              '<div class="activity-line-wrap">' +
+                '<div class="activity-line" data-tail-anchor="' + (message.displayType === 'tool_call' ? 'tool' : 'reasoning') + '">' + escapeHtml(singleLine) + '</div>' +
+              '</div>' +
+            '</div>' +
+          '</section>'
+        )
+      }
+
+      function renderBubbleCopyButton(message, align) {
+        const copyValue = String(message.content || '')
+        if (!copyValue.trim()) return ''
+        return (
+          '<button class="bubble-copy-btn" data-bubble-copy="' + escapeHtml(copyValue) + '" data-bubble-copy-id="' + escapeHtml(message.id || '') + '" data-bubble-copy-align="' + escapeHtml(align) + '" type="button">' +
+            COPY_ICON +
+          '</button>'
+        )
+      }
+
+      function syncActivityLineTails() {
+        mainBodyEl.querySelectorAll('[data-tail-anchor]').forEach((node) => {
+          if (node.getAttribute('data-tail-anchor') === 'tool') {
+            node.scrollLeft = 0
+            return
+          }
+          node.scrollLeft = node.scrollWidth
+        })
+      }
+
+      function hideDelayedTooltip() {
+        if (delayedTooltipTimer) {
+          clearTimeout(delayedTooltipTimer)
+          delayedTooltipTimer = null
+        }
+        delayedTooltipTarget = null
+        if (!delayedTooltipEl) return
+        delayedTooltipEl.classList.remove('is-visible')
+        delayedTooltipEl.setAttribute('aria-hidden', 'true')
+      }
+
+      function positionDelayedTooltip(target) {
+        if (!delayedTooltipEl || !target) return
+        const rect = target.getBoundingClientRect()
+        const tooltipRect = delayedTooltipEl.getBoundingClientRect()
+        const left = Math.min(
+          window.innerWidth - tooltipRect.width - 16,
+          Math.max(16, rect.left)
+        )
+        const top = rect.top - tooltipRect.height - 10 >= 16
+          ? rect.top - tooltipRect.height - 10
+          : rect.bottom + 10
+        delayedTooltipEl.style.left = left + 'px'
+        delayedTooltipEl.style.top = top + 'px'
+      }
+
+      function scheduleDelayedTooltip(target) {
+        const text = target?.getAttribute('data-hover-tooltip') || ''
+        if (!text) return
+        hideDelayedTooltip()
+        delayedTooltipTarget = target
+        delayedTooltipTimer = setTimeout(() => {
+          if (!delayedTooltipEl || delayedTooltipTarget !== target) return
+          delayedTooltipEl.textContent = text
+          delayedTooltipEl.classList.add('is-visible')
+          delayedTooltipEl.setAttribute('aria-hidden', 'false')
+          positionDelayedTooltip(target)
+        }, 2000)
+      }
+
+      function renderMessages(options) {
+        const shouldFollowBottom = Boolean(options && options.followBottom)
+        const wasNearBottom = isNearBottom()
+        const messages = state.messages.length ? state.messages : []
+        hideDelayedTooltip()
+        mainBodyEl.innerHTML = messages.map((message) => {
+          const displayType = message.displayType || (message.role === 'user' ? 'user' : 'assistant')
+          if (displayType === 'user') {
+            const userText = String(message.content || '').trim() || (message.hasImageAttachment ? t('imageTitle') : '')
+            return (
+              '<section class="message-card user">' +
+                '<div class="message-shell">' +
+                  '<div class="message-bubble">' +
+                    '<div class="assistant-prose"><p>' + escapeHtml(userText) + '</p></div>' +
+                  '</div>' +
+                  renderBubbleCopyButton({ ...message, content: userText }, 'user') +
+                '</div>' +
+              '</section>'
+            )
+          }
+
+          if (displayType === 'reasoning' || displayType === 'tool_call') {
+            return renderActivityMessage(message)
+          }
+
+          return (
+            '<section class="message-card assistant">' +
+              '<div class="message-shell">' +
+                '<div class="message-bubble">' +
+                  '<div class="assistant-prose">' + renderAssistantContent(message.content) + '</div>' +
+                '</div>' +
+                renderBubbleCopyButton(message, 'assistant') +
+              '</div>' +
+            '</section>'
+          )
+        }).join('')
+
+        syncActivityLineTails()
+        if (shouldFollowBottom || shouldStickToBottom || wasNearBottom) {
+          mainBodyEl.scrollTop = mainBodyEl.scrollHeight
+          shouldStickToBottom = true
+        }
+        updateScrollButton()
+      }
+
+      async function persistSession(sessionId) {
+        if (!sessionId || !agentApi || typeof agentApi.upsertSession !== 'function') return
+        const current = state.sessions.find((item) => item.id === sessionId) ||
+          await agentApi.getSession(sessionId).catch(() => null)
+        const snapshot = {
+          id: sessionId,
+          title: deriveSessionTitle(state.messages),
+          createdAt: parseTimestamp(current?.createdAt || current?.created_at),
+          updatedAt: Date.now(),
+          messages: state.messages.map(serializeMessage),
+        }
+        const updated = await agentApi.upsertSession(snapshot).catch(() => null)
+        if (!updated) return
+        const session = mapSession(updated)
+        const index = state.sessions.findIndex((item) => item.id === session.id)
+        if (index >= 0) {
+          state.sessions[index] = session
+        } else {
+          state.sessions.unshift(session)
+        }
+        state.sessions.sort((a, b) => b.updatedAt - a.updatedAt)
+        renderSessionList()
+      }
+
+      function setSendButtonMode(mode) {
+        sendButtonEl.innerHTML = mode === 'stop' ? STOP_ICON : SEND_ICON
+      }
+
+      function updateComposerState() {
+        const hasText = composerInputEl.value.trim().length > 0
+        const hasAttachments = state.composerAttachments.length > 0
+        sendButtonEl.classList.toggle('is-ready', !state.sessionExpired && (hasText || hasAttachments || state.isLoading))
+        sendButtonEl.disabled = state.sessionExpired || (!hasText && !hasAttachments && !state.isLoading)
+        composerInputEl.disabled = state.sessionExpired
+        composerImageInputEl.disabled = state.sessionExpired
+        attachButtonEl.disabled = state.sessionExpired || !canAttachImages()
+      }
+
+      function resizeComposer() {
+        composerInputEl.style.height = '28px'
+        composerInputEl.style.height = Math.min(Math.max(composerInputEl.scrollHeight, 28), 220) + 'px'
+      }
+
+      function isSessionExpiredError(errorMessage) {
+        const normalized = String(errorMessage || '').toLowerCase()
+        return normalized.includes('session expired') ||
+          normalized.includes('session timeout') ||
+          normalized.includes('session not found') ||
+          normalized.includes('invalid session') ||
+          normalized.includes('会话过期') ||
+          normalized.includes('会话已过期')
+      }
+
+      async function copyText(value) {
+        try {
+          await navigator.clipboard.writeText(value)
+          return true
+        } catch {}
+        return false
+      }
+
+      function showBubbleCopySuccess(button) {
+        if (!button) return
+        button.classList.add('is-copied')
+        button.innerHTML = CHECK_ICON
+        window.setTimeout(() => {
+          if (!button.isConnected) return
+          button.classList.remove('is-copied')
+          button.innerHTML = COPY_ICON
+        }, 1200)
+      }
+
+      function scrollToBottom(smooth) {
+        mainBodyEl.scrollTo({
+          top: mainBodyEl.scrollHeight,
+          behavior: smooth ? 'smooth' : 'auto',
+        })
+      }
+
+      function updateScrollButton() {
+        const hidden = mainBodyEl.scrollHeight - mainBodyEl.scrollTop - mainBodyEl.clientHeight < 240
+        scrollButtonEl.classList.toggle('is-visible', !hidden)
+      }
+
+      function removePendingProcessingBubble() {
+        const processingText = t('processing')
+        const nextMessages = state.messages.filter((message) => {
+          if ((message.displayType || '') !== 'reasoning') return true
+          return String(message.content || '').trim() !== processingText
+        })
+        const changed = nextMessages.length !== state.messages.length
+        if (changed) {
+          state.messages = nextMessages
+        }
+        return changed
+      }
+
+      async function loadModels() {
+        if (!agentApi || typeof agentApi.listModels !== 'function') {
+          state.models = []
+          state.selectedModelId = null
+          persistSelectedModelId(null)
+          syncComposerUi()
+          return
+        }
+
+        const models = await agentApi.listModels().catch(() => [])
+        state.models = Array.isArray(models)
+          ? models.filter((model) => model && model.id)
+          : []
+        const storedSelectedModelId = readStoredSelectedModelId()
+        const hasStoredModel = storedSelectedModelId && state.models.some((model) => model.id === storedSelectedModelId)
+        state.selectedModelId = hasStoredModel ? storedSelectedModelId : null
+        if (!hasStoredModel) {
+          persistSelectedModelId(null)
+        }
+        syncComposerUi()
+      }
+
+      async function refreshSessions(preferredSessionId) {
+        if (!agentApi || typeof agentApi.listSessions !== 'function') {
+          state.sessions = []
+          state.activeSessionId = null
+          state.messages = []
+          persistActiveView()
+          renderSessionList()
+          renderMessages()
+          return
+        }
+
+        const rawSessions = await agentApi.listSessions().catch(() => [])
+        state.sessions = rawSessions
+          .map(mapSession)
+          .sort((a, b) => b.updatedAt - a.updatedAt)
+
+        const nextActiveId = preferredSessionId !== undefined
+          ? preferredSessionId
+          : state.isDraftSessionView
+            ? null
+            : state.activeSessionId || (state.sessions[0] && state.sessions[0].id) || null
+        state.activeSessionId = nextActiveId
+        const active = state.sessions.find((session) => session.id === nextActiveId) || null
+        state.messages = active ? active.messages.slice() : []
+
+        persistActiveView()
+        renderSessionList()
+        renderMessages()
+        restoreScrollPosition(nextActiveId)
+      }
+
+      async function activateSession(sessionId) {
+        if (!agentApi || typeof agentApi.getSession !== 'function') return
+        saveCurrentDraft()
+        saveCurrentScrollPosition()
+        const raw = await agentApi.getSession(sessionId).catch(() => null)
+        if (!raw) return
+        state.sessionExpired = false
+        state.isDraftSessionView = false
+        const session = mapSession(raw)
+        state.activeSessionId = session.id
+        state.messages = session.messages.slice()
+        const index = state.sessions.findIndex((item) => item.id === session.id)
+        if (index >= 0) {
+          state.sessions[index] = session
+        } else {
+          state.sessions.unshift(session)
+        }
+        state.sessions.sort((a, b) => b.updatedAt - a.updatedAt)
+        persistActiveView()
+        renderSessionList()
+        renderMessages()
+        restoreDraft(session.id)
+        restoreScrollPosition(session.id)
+      }
+
+      async function ensureSession() {
+        if (state.activeSessionId) return state.activeSessionId
+        if (!agentApi || typeof agentApi.createSession !== 'function') return null
+        const created = await agentApi.createSession().catch(() => null)
+        if (!created || !created.id) return null
+        state.sessionExpired = false
+        state.isDraftSessionView = false
+        persistActiveView()
+        await refreshSessions(created.id)
+        return created.id
+      }
+
+      function cleanupStream() {
+        if (typeof state.streamCleanup === 'function') {
+          state.streamCleanup()
+        }
+        state.streamCleanup = null
+        state.activeRunId = null
+      }
+
+      async function stopRun() {
+        if (!state.activeRunId || !agentApi || typeof agentApi.stopRun !== 'function') return
+        await agentApi.stopRun(state.activeRunId).catch(() => null)
+        cleanupStream()
+        state.isLoading = false
+        removePendingProcessingBubble()
+        renderMessages()
+        if (state.activeSessionId) {
+          void persistSession(state.activeSessionId)
+          void refreshSessions(state.activeSessionId)
+        }
+        syncComposerUi()
+        setSendButtonMode('send')
+        updateComposerState()
+      }
+
+      async function sendMessage() {
+        const content = composerInputEl.value.trim()
+        const attachments = state.composerAttachments.slice()
+        if (state.sessionExpired) return
+        if (!content && !attachments.length) return
+        if (!agentApi || typeof agentApi.startRun !== 'function') {
+          state.messages = [{
+            id: 'unavailable',
+            role: 'assistant',
+            content: '当前页面没有拿到 agentAPI，无法启动对话。请重启应用后重试。',
+            timestamp: Date.now(),
+          }]
+          renderMessages({ followBottom: true })
+          return
+        }
+
+        saveCurrentDraft()
+        const sessionId = await ensureSession()
+        if (!sessionId) return
+
+        cleanupStream()
+        state.isLoading = true
+        state.lastUsageTotalTokens = null
+
+        const userMessage = {
+          id: 'local-user-' + Date.now(),
+          role: 'user',
+          displayType: 'user',
+          content: content || '',
+          hasImageAttachment: attachments.length > 0,
+          timestamp: Date.now(),
+        }
+
+        let reasoningMessage = null
+        let assistantMessage = null
+
+        state.messages = state.messages.concat([userMessage])
+        shouldStickToBottom = true
+        renderMessages({ followBottom: true })
+        void persistSession(sessionId)
+
+        composerInputEl.value = ''
+        state.composerAttachments = []
+        state.previewAttachmentId = null
+        clearDraft(NEW_SESSION_KEY)
+        clearDraft(sessionId)
+        resizeComposer()
+        syncComposerUi()
+
+        const runResult = await agentApi.startRun({
+          sessionId,
+          message: content,
+          modelId: state.selectedModelId || undefined,
+          attachments: attachments.map((item) => ({
+            name: item.name,
+            mimeType: item.mimeType,
+            dataUrl: item.dataUrl,
+          })),
+          contexts: [],
+        }).catch(() => null)
+
+        if (!runResult || !runResult.runId) {
+          assistantMessage = {
+            id: 'local-assistant-error-' + Date.now(),
+            role: 'assistant',
+            displayType: 'assistant',
+            content: '任务启动失败，请稍后重试。',
+            timestamp: Date.now(),
+          }
+          state.messages = state.messages.concat([assistantMessage])
+          state.isLoading = false
+          setSendButtonMode('send')
+          renderMessages({ followBottom: true })
+          updateComposerState()
+          void persistSession(sessionId)
+          return
+        }
+
+        state.activeRunId = runResult.runId
+        setSendButtonMode('stop')
+
+        state.streamCleanup = agentApi.onStreamEvent((payload) => {
+          if (!payload || payload.runId !== state.activeRunId) return
+          const chunk = payload.chunk || {}
+          const finishTask = (errorText) => {
+            if (removePendingProcessingBubble()) {
+              reasoningMessage = null
+            }
+            cleanupStream()
+            state.isLoading = false
+            if (errorText && errorText !== '__agent_aborted__') {
+              if (!assistantMessage) {
+                assistantMessage = {
+                  id: 'local-assistant-error-' + Date.now(),
+                  role: 'assistant',
+                  displayType: 'assistant',
+                  content: '执行失败：' + errorText,
+                  timestamp: Date.now(),
+                }
+                state.messages = state.messages.concat([assistantMessage])
+              } else if (!assistantMessage.content.trim()) {
+                assistantMessage.content = '执行失败：' + errorText
+                assistantMessage.timestamp = Date.now()
+              }
+            }
+            if (errorText && isSessionExpiredError(errorText)) {
+              state.sessionExpired = true
+            }
+            renderMessages({ followBottom: shouldStickToBottom })
+            syncComposerUi()
+            updateComposerState()
+            setSendButtonMode('send')
+            void persistSession(sessionId)
+            void refreshSessions(sessionId)
+          }
+
+          const appendAssistantMessage = (displayType, nextContent) => {
+            if (!nextContent) return null
+            if (displayType === 'reasoning') {
+              if (!reasoningMessage) {
+                reasoningMessage = {
+                  id: 'local-reasoning-' + Date.now(),
+                  role: 'assistant',
+                  displayType: 'reasoning',
+                  content: '',
+                  timestamp: Date.now(),
+                }
+                state.messages = state.messages.concat([reasoningMessage])
+              }
+              const processingText = t('processing')
+              const current = String(reasoningMessage.content || '')
+              if (!current || current === processingText) {
+                reasoningMessage.content = nextContent
+              } else {
+                reasoningMessage.content += nextContent
+              }
+              reasoningMessage.timestamp = Date.now()
+              return reasoningMessage
+            }
+
+            if (!assistantMessage) {
+              assistantMessage = {
+                id: 'local-assistant-' + Date.now(),
+                role: 'assistant',
+                displayType: 'assistant',
+                content: '',
+                timestamp: Date.now(),
+              }
+              state.messages = state.messages.concat([assistantMessage])
+            }
+            assistantMessage.content += nextContent
+            assistantMessage.timestamp = Date.now()
+            return assistantMessage
+          }
+
+          if (chunk.type === 'task_status') {
+            const status = String(chunk.status || '').toLowerCase()
+            if (status === 'start') {
+              if (!reasoningMessage) {
+                reasoningMessage = {
+                  id: 'local-reasoning-' + Date.now(),
+                  role: 'assistant',
+                  displayType: 'reasoning',
+                  content: t('processing'),
+                  timestamp: Date.now(),
+                }
+                state.messages = state.messages.concat([reasoningMessage])
+              } else if (!String(reasoningMessage.content || '').trim()) {
+                reasoningMessage.content = t('processing')
+                reasoningMessage.timestamp = Date.now()
+              }
+              renderMessages({ followBottom: shouldStickToBottom })
+              void persistSession(sessionId)
+              return
+            }
+
+            if (status === 'done') {
+              finishTask('')
+              return
+            }
+
+            if (status === 'error' || status === 'exception' || status === 'stop') {
+              finishTask(String(chunk.error || '任务执行失败'))
+              return
+            }
+          }
+
+          if (chunk.type === 'message') {
+            const nextContent = typeof chunk.content === 'string' ? chunk.content : ''
+            if (!nextContent || isInternalAgentText(nextContent)) return
+            appendAssistantMessage('assistant', nextContent)
+            renderMessages({ followBottom: shouldStickToBottom })
+            void persistSession(sessionId)
+            return
+          }
+
+          if (chunk.type === 'reasoning') {
+            const nextContent = typeof chunk.content === 'string' ? chunk.content : ''
+            if (!nextContent || isInternalAgentText(nextContent)) return
+            appendAssistantMessage('reasoning', nextContent)
+            renderMessages({ followBottom: shouldStickToBottom })
+            void persistSession(sessionId)
+            return
+          }
+
+          if (chunk.type === 'tool_call') {
+            const activityText =
+              typeof chunk.activity?.text === 'string' && chunk.activity.text.trim()
+                ? chunk.activity.text.trim()
+                : ''
+            if (!activityText) return
+            const existingToolMessage = state.messages.find((message) => message.displayType === 'tool_call')
+            if (existingToolMessage) {
+              existingToolMessage.content = existingToolMessage.content
+                ? existingToolMessage.content + '\n' + activityText
+                : activityText
+              existingToolMessage.timestamp = Date.now()
+            } else {
+              state.messages = state.messages.concat([{
+                id: 'local-tool-call-' + Date.now() + '-' + Math.random().toString(16).slice(2),
+                role: 'assistant',
+                displayType: 'tool_call',
+                content: activityText,
+                timestamp: Date.now(),
+              }])
+            }
+            renderMessages({ followBottom: shouldStickToBottom })
+            void persistSession(sessionId)
+            return
+          }
+
+          if (chunk.type === 'usage') {
+            state.lastUsageTotalTokens =
+              chunk.usage && typeof chunk.usage.totalTokens === 'number'
+                ? chunk.usage.totalTokens
+                : null
+            renderModelButton()
+            return
+          }
+
+          if (chunk.type === 'error') {
+            finishTask(String(chunk.error || '未知错误'))
+            return
+          }
+
+          if (chunk.type === 'done') {
+            finishTask('')
+          }
+        })
+      }
+
+      searchInputEl.addEventListener('input', (event) => {
+        state.searchQuery = event.target.value || ''
+        renderSessionList()
+      })
+
+      async function handleCreateSession() {
+        cleanupStream()
+        saveCurrentDraft()
+        saveCurrentScrollPosition()
+        state.isLoading = false
+        state.sessionExpired = false
+        state.isDraftSessionView = true
+        state.lastUsageTotalTokens = null
+        state.activeSessionId = null
+        state.messages = []
+        persistActiveView()
+        renderSessionList()
+        renderMessages()
+        restoreDraft(null)
+        restoreScrollPosition(null)
+      }
+
+      async function handleLaunchRequest(launchRequest) {
+        clearLaunchRequestFromUrl()
+        if (launchRequest.newSession) {
+          await handleCreateSession()
+        }
+        composerInputEl.value = launchRequest.prompt
+        state.composerAttachments = []
+        state.previewAttachmentId = null
+        resizeComposer()
+        syncComposerUi()
+        saveCurrentDraft()
+        if (launchRequest.autoSend) {
+          await sendMessage()
+        }
+      }
+
+      newSessionButtonEl.addEventListener('click', handleCreateSession)
+      mainNewSessionButtonEl.addEventListener('click', handleCreateSession)
+
+      toggleSidebarButtonEl.addEventListener('click', () => {
+        if (isNarrowLayout()) return
+        isSidebarManuallyHidden = true
+        applySidebarLayout()
+      })
+
+      restoreSidebarButtonEl.addEventListener('click', () => {
+        if (isNarrowLayout()) return
+        isSidebarManuallyHidden = false
+        applySidebarLayout()
+      })
+
+      runtimeWindow.addEventListener('resize', applySidebarLayout)
+
+      sessionListEl.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-session-id]')
+        if (!button) return
+        const sessionId = button.getAttribute('data-session-id')
+        if (!sessionId || sessionId === state.activeSessionId) return
+        void activateSession(sessionId)
+      })
+
+      sessionListEl.addEventListener('contextmenu', (event) => {
+        const button = event.target.closest('[data-session-id]')
+        if (!button) return
+        event.preventDefault()
+        const sessionId = button.getAttribute('data-session-id')
+        if (!sessionId) return
+        openSessionContextMenu(sessionId, event.clientX, event.clientY)
+      })
+
+      mainBodyEl.addEventListener('click', (event) => {
+        const bubbleCopyButton = event.target.closest('[data-bubble-copy]')
+        if (bubbleCopyButton) {
+          const text = bubbleCopyButton.getAttribute('data-bubble-copy') || ''
+          void copyText(text).then((ok) => {
+            if (ok) showBubbleCopySuccess(bubbleCopyButton)
+          })
+          return
+        }
+
+        const button = event.target.closest('[data-copy]')
+        if (!button) return
+        const text = button.getAttribute('data-copy') || ''
+        void copyText(text)
+      })
+
+      composerAttachmentsEl.addEventListener('click', (event) => {
+        const removeButton = event.target.closest('[data-remove-attachment-id]')
+        if (removeButton) {
+          removeAttachment(removeButton.getAttribute('data-remove-attachment-id'))
+          return
+        }
+
+        const previewButton = event.target.closest('[data-preview-attachment-id]')
+        if (!previewButton) return
+        state.previewAttachmentId = previewButton.getAttribute('data-preview-attachment-id')
+        renderImagePreviewModal()
+      })
+
+      attachButtonEl.addEventListener('click', () => {
+        if (state.sessionExpired || !canAttachImages()) return
+        composerImageInputEl.click()
+      })
+
+      composerImageInputEl.addEventListener('change', async (event) => {
+        const nextFiles = event.target.files
+        if (!nextFiles || !nextFiles.length) return
+        const nextAttachments = await readFilesAsAttachments(nextFiles).catch(() => [])
+        if (nextAttachments.length) {
+          state.composerAttachments = state.composerAttachments.concat(nextAttachments)
+          syncComposerUi()
+          saveCurrentDraft()
+        }
+        composerImageInputEl.value = ''
+      })
+
+      composerInputEl.addEventListener('paste', async (event) => {
+        if (state.sessionExpired) return
+        const nextAttachments = await readClipboardImages(event.clipboardData).catch(() => [])
+        if (!nextAttachments.length) return
+        event.preventDefault()
+        state.composerAttachments = state.composerAttachments.concat(nextAttachments)
+        syncComposerUi()
+        saveCurrentDraft()
+      })
+
+      modeButtonEl.addEventListener('click', (event) => {
+        event.stopPropagation()
+        toggleModelMenu()
+      })
+
+      modelMenuListEl.addEventListener('click', (event) => {
+        const option = event.target.closest('[data-model-id]')
+        if (!option) return
+        const modelId = option.getAttribute('data-model-id')
+        setSelectedModelId(modelId === '__auto__' ? null : modelId)
+      })
+
+      imagePreviewCloseEl.addEventListener('click', () => {
+        state.previewAttachmentId = null
+        renderImagePreviewModal()
+      })
+
+      imagePreviewModalEl.addEventListener('click', (event) => {
+        if (event.target !== imagePreviewModalEl) return
+        state.previewAttachmentId = null
+        renderImagePreviewModal()
+      })
+
+      composerInputEl.addEventListener('input', () => {
+        resizeComposer()
+        updateComposerState()
+        saveCurrentDraft()
+      })
+
+      composerFormEl.addEventListener('dragover', (event) => {
+        if (state.sessionExpired) return
+        const hasFiles = Array.from(event.dataTransfer?.items || []).some((item) => item.kind === 'file')
+        if (!hasFiles) return
+        event.preventDefault()
+        composerShellEl?.classList.add('is-drop-target')
+      })
+
+      composerFormEl.addEventListener('dragleave', (event) => {
+        if (!composerShellEl) return
+        if (composerFormEl.contains(event.relatedTarget)) return
+        composerShellEl.classList.remove('is-drop-target')
+      })
+
+      composerFormEl.addEventListener('drop', async (event) => {
+        if (state.sessionExpired) return
+        event.preventDefault()
+        composerShellEl?.classList.remove('is-drop-target')
+        const nextAttachments = await readFilesAsAttachments(event.dataTransfer?.files || []).catch(() => [])
+        if (!nextAttachments.length) return
+        state.composerAttachments = state.composerAttachments.concat(nextAttachments)
+        syncComposerUi()
+        saveCurrentDraft()
+      })
+
+      composerInputEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault()
+          if (state.isLoading) {
+            void stopRun()
+            return
+          }
+          void sendMessage()
+        }
+      })
+
+      composerFormEl.addEventListener('submit', (event) => {
+        event.preventDefault()
+        if (state.isLoading) {
+          void stopRun()
+          return
+        }
+        void sendMessage()
+      })
+
+      document.addEventListener('click', (event) => {
+        if (sessionContextMenuEl && !sessionContextMenuEl.hidden && !event.target.closest('#sessionContextMenu')) {
+          closeSessionContextMenu()
+        }
+        if (!state.isModelMenuOpen) return
+        if (event.target.closest('.mode-picker')) return
+        closeModelMenu()
+      })
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          hideDelayedTooltip()
+          closeSessionContextMenu()
+          if (sessionDialogState) {
+            closeSessionDialog()
+            return
+          }
+          if (state.previewAttachmentId) {
+            state.previewAttachmentId = null
+            renderImagePreviewModal()
+            return
+          }
+          if (state.isModelMenuOpen) {
+            closeModelMenu()
+          }
+        }
+      })
+
+      mainBodyEl.addEventListener('scroll', () => {
+        shouldStickToBottom = isNearBottom()
+        updateScrollButton()
+        saveCurrentScrollPosition()
+      })
+      mainBodyEl.addEventListener('mouseover', (event) => {
+        const target = event.target.closest('[data-hover-tooltip]')
+        if (!target) return
+        if (target === delayedTooltipTarget) return
+        scheduleDelayedTooltip(target)
+      })
+      mainBodyEl.addEventListener('mouseout', (event) => {
+        const current = event.target.closest('[data-hover-tooltip]')
+        if (!current) return
+        const related = event.relatedTarget?.closest ? event.relatedTarget.closest('[data-hover-tooltip]') : null
+        if (current === related) return
+        hideDelayedTooltip()
+      })
+      mainBodyEl.addEventListener('scroll', hideDelayedTooltip)
+      scrollButtonEl.addEventListener('click', () => {
+        shouldStickToBottom = true
+        scrollToBottom(true)
+      })
+      sessionRenameActionEl.addEventListener('click', () => {
+        const sessionId = sessionContextMenuTargetId
+        closeSessionContextMenu()
+        if (!sessionId) return
+        openRenameDialog(sessionId)
+      })
+      sessionDeleteActionEl.addEventListener('click', () => {
+        const sessionId = sessionContextMenuTargetId
+        closeSessionContextMenu()
+        if (!sessionId) return
+        openDeleteDialog(sessionId)
+      })
+      sessionDialogCancelEl.addEventListener('click', closeSessionDialog)
+      sessionDialogEl.addEventListener('click', (event) => {
+        if (event.target === sessionDialogEl) {
+          closeSessionDialog()
+        }
+      })
+      sessionDialogConfirmEl.addEventListener('click', async () => {
+        if (!sessionDialogState) return
+        const current = sessionDialogState
+        closeSessionDialog()
+        if (current.type === 'rename') {
+          await renameSession(current.sessionId, sessionDialogInputEl.value)
+          return
+        }
+        if (current.type === 'delete') {
+          await deleteSession(current.sessionId)
+        }
+      })
+      sessionDialogInputEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          sessionDialogConfirmEl.click()
+        }
+      })
+
+      resizeComposer()
+      setSendButtonMode('send')
+      applySidebarLayout()
+      applyTranslations()
+      syncComposerUi()
+      renderSessionList()
+      renderMessages()
+      void loadModels()
+      const launchRequest = readLaunchRequest()
+      if (launchRequest) {
+        void handleLaunchRequest(launchRequest)
+      } else {
+        const initialActiveView = readActiveView()
+        if (initialActiveView) {
+          state.activeSessionId = initialActiveView.activeSessionId
+          state.isDraftSessionView = initialActiveView.isDraftSessionView
+        }
+        void refreshSessions(initialActiveView ? initialActiveView.activeSessionId : null)
+      }
+    </script>
+  </body>
+</html>

@@ -241,7 +241,7 @@ export class AuthManager {
         Buffer.from(parts[1], 'base64').toString('utf-8')
       )
 
-      if (!payload.exp) {
+      if (typeof payload.exp !== 'number') {
         return false
       }
 

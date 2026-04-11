@@ -6,55 +6,39 @@
     <title>新标签页</title>
     <style>
       :root {
-        /* DESIGN-B: 极简现代 Minimal Modern */
-        --color-bg: #FFFFFF;
-        --color-surface: #FFFFFF;
-        --color-surfaceAlt: #F8F9FA;
-        --color-surfaceHover: #F1F3F5;
-
+        --color-bg: #ffffff;
+        --color-surface: #ffffff;
+        --color-surfaceAlt: #f8f9fa;
+        --color-surfaceHover: #f1f3f5;
         --color-text: #212121;
-        --color-textSecondary: #6C757D;
-        --color-textMuted: #ADB5BD;
-
-        --color-primary: #228BE6;
-        --color-primaryHover: #1C7ED6;
-        --color-primaryLight: #E7F5FF;
-        --color-accent: #12B886;
-
-        --color-border: #DEE2E6;
-        --color-borderFocus: #228BE6;
-
+        --color-textSecondary: #6c757d;
+        --color-textMuted: #adb5bd;
+        --color-primary: #228be6;
+        --color-border: #dee2e6;
+        --color-borderFocus: #228be6;
         --radius-sm: 4px;
         --radius-md: 6px;
         --radius-lg: 8px;
-
         --shadow-sm: none;
-        --shadow-md: 0 1px 3px rgba(0,0,0,0.04);
-        --shadow-lg: 0 2px 8px rgba(0,0,0,0.06);
-
+        --shadow-md: 0 1px 3px rgba(0, 0, 0, 0.04);
+        --shadow-lg: 0 2px 8px rgba(0, 0, 0, 0.06);
+        --shortcut-size: 112px;
+        --shortcut-gap: 12px;
+        --columns: 3;
         --font-main: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       }
 
-      /* Dark Theme */
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --color-bg: #1a1a1a;
-          --color-surface: #242424;
-          --color-surfaceAlt: #2d2d2d;
-          --color-surfaceHover: #333333;
-
-          --color-text: #e8e8e8;
-          --color-textSecondary: #a0a0a0;
-          --color-textMuted: #6c6c6c;
-
-          --color-primary: #4da3f0;
-          --color-primaryHover: #6bb3f3;
-          --color-primaryLight: #1e3a50;
-          --color-accent: #2dd4a0;
-
-          --color-border: #404040;
-          --color-borderFocus: #4da3f0;
-        }
+      :root[data-theme='dark'] {
+        --color-bg: #1a1a1a;
+        --color-surface: #242424;
+        --color-surfaceAlt: #2d2d2d;
+        --color-surfaceHover: #333333;
+        --color-text: #e8e8e8;
+        --color-textSecondary: #a0a0a0;
+        --color-textMuted: #6c6c6c;
+        --color-primary: #4da3f0;
+        --color-border: #404040;
+        --color-borderFocus: #4da3f0;
       }
 
       * {
@@ -65,8 +49,8 @@
 
       html, body {
         height: 100%;
-        background: var(--color-bg);
         font-family: var(--font-main);
+        background: var(--color-bg);
         color: var(--color-text);
         overflow: hidden;
       }
@@ -75,78 +59,69 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
+        justify-content: flex-start;
         padding: 24px;
         min-height: 100vh;
+        position: relative;
       }
 
       .container {
         width: 100%;
         max-width: 800px;
+        min-height: calc(100vh - 120px);
         display: flex;
         flex-direction: column;
         align-items: center;
-        margin-top: -100px;
+        justify-content: center;
+        padding: 0 0 160px;
         animation: fadeIn 0.6s ease-out;
       }
 
       @keyframes fadeIn {
-        from { opacity: 0; transform: translateY(10px); }
-        to { opacity: 1; transform: translateY(0); }
+        from {
+          opacity: 0;
+          transform: translateY(12px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
       }
 
-      /* Logo */
-      .logo {
-        margin-bottom: 24px;
-        transition: transform 0.15s;
-      }
-      .logo:hover {
-        transform: scale(1.02);
-      }
-      .logo img {
-        width: 64px;
-        height: 64px;
-        object-fit: contain;
+      .brand {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        margin-bottom: 44px;
       }
 
-      /* Greeting & Time */
-      .header-info {
-        text-align: center;
-        margin-bottom: 40px;
-      }
-
-      .greeting {
-        font-size: 32px;
-        font-weight: 600;
+      .brand-text {
+        font-size: 46px;
+        line-height: 1;
+        font-weight: 500;
+        letter-spacing: -0.04em;
         color: var(--color-text);
-        letter-spacing: -0.5px;
-        margin-bottom: 8px;
       }
 
-      .date-info {
-        font-size: 14px;
-        color: var(--color-textSecondary);
-        font-weight: 400;
-      }
-
-      /* Search Box */
       .search-container {
         width: 100%;
         max-width: 584px;
         position: relative;
-        margin-bottom: 48px;
+        margin-bottom: 0;
         z-index: 10;
       }
 
       .search-wrapper {
         display: flex;
         align-items: center;
-        background: var(--color-surfaceAlt);
+        gap: 14px;
+        background: var(--color-surface);
         border: 1px solid var(--color-border);
-        border-radius: var(--radius-lg);
-        padding: 0 20px;
-        height: 48px;
+        border-radius: 22px;
+        padding: 16px 20px;
+        min-height: 56px;
         transition: all 0.15s;
+        box-shadow: var(--shadow-md);
       }
 
       .search-wrapper:hover {
@@ -157,122 +132,171 @@
       .search-wrapper:focus-within {
         background: var(--color-surface);
         border-color: var(--color-borderFocus);
-        box-shadow: var(--shadow-focus, 0 0 0 2px rgba(34,139,230,0.2));
+        box-shadow: 0 0 0 2px rgba(34, 139, 230, 0.2);
       }
 
       .search-icon {
-        color: var(--color-textMuted);
-        margin-right: 14px;
+        width: 22px;
+        height: 22px;
         display: flex;
         align-items: center;
-        transition: color 0.15s;
-      }
-
-      .search-wrapper:focus-within .search-icon {
-        color: var(--color-primary);
+        justify-content: center;
+        color: var(--color-textMuted);
+        flex: 0 0 auto;
+        margin-top: 0;
       }
 
       .search-icon svg {
-        width: 20px;
-        height: 20px;
+        width: 100%;
+        height: 100%;
+        display: block;
       }
 
       .search-input {
         flex: 1;
-        background: transparent;
         border: none;
         outline: none;
+        background: transparent;
+        font: inherit;
         font-size: 16px;
+        line-height: 24px;
         color: var(--color-text);
-        font-family: inherit;
+        resize: none;
+        height: 24px;
+        min-height: 24px;
+        max-height: 144px;
+        overflow-y: auto;
+        padding: 0;
+        white-space: pre-wrap;
+        margin: 0;
+        vertical-align: top;
+        display: block;
+        box-sizing: border-box;
       }
 
       .search-input::placeholder {
         color: var(--color-textMuted);
-        transition: opacity 0.15s;
-      }
-      
-      .search-input:focus::placeholder {
-        opacity: 0.5;
+        line-height: 24px;
       }
 
-      /* Shortcuts Grid */
+      .shortcuts-shell {
+        position: fixed;
+        left: 50%;
+        bottom: 78px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transform: translateX(-50%);
+        z-index: 4;
+      }
+
       .shortcuts {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-        gap: 12px;
-        width: 100%;
-        max-width: 600px;
+        grid-template-columns: repeat(var(--columns), var(--shortcut-size));
+        gap: var(--shortcut-gap);
+        justify-content: center;
+        align-content: start;
+        width: fit-content;
+        max-width: 100%;
       }
 
       .shortcut-item {
+        width: var(--shortcut-size);
         display: flex;
         flex-direction: column;
         align-items: center;
         padding: 16px 8px;
+        border: none;
+        background: transparent;
+        color: inherit;
         border-radius: var(--radius-md);
         cursor: pointer;
         transition: all 0.15s;
-        text-decoration: none;
-        color: inherit;
-        position: relative;
-        opacity: 0;
-        animation: slideUp 0.5s ease forwards;
-      }
-
-      @keyframes slideUp {
-        from { opacity: 0; transform: translateY(20px); }
-        to { opacity: 1; transform: translateY(0); }
       }
 
       .shortcut-item:hover {
         background: var(--color-surfaceHover);
       }
 
+      .shortcut-item:focus-visible,
+      .menu-item:focus-visible,
+      .dialog-button:focus-visible,
+      .dialog-input:focus-visible {
+        outline: 2px solid rgba(34, 139, 230, 0.35);
+        outline-offset: 2px;
+      }
+
       .shortcut-icon-wrapper {
         width: 48px;
         height: 48px;
-        border-radius: var(--radius-md);
+        border-radius: 14px;
+        border: 1px solid var(--color-border);
         background: var(--color-surfaceAlt);
         display: flex;
         align-items: center;
         justify-content: center;
+        overflow: hidden;
         margin-bottom: 12px;
         transition: all 0.15s;
-        border: 1px solid var(--color-border);
+      }
+
+      .shortcut-icon-wrapper img,
+      .shortcut-icon-wrapper svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
       }
 
       .shortcut-item:hover .shortcut-icon-wrapper {
         background: var(--color-surface);
-        border-color: var(--color-borderFocus);
       }
 
-      .shortcut-icon-wrapper img, 
-      .shortcut-icon-wrapper svg {
-        width: 24px;
-        height: 24px;
-        object-fit: contain;
+      .shortcut-fallback {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #ffffff;
+      }
+
+      .shortcut-item--add .shortcut-icon-wrapper {
+        background: var(--color-surfaceAlt);
+        border-style: dashed;
+      }
+
+      .shortcut-item--add .shortcut-fallback {
+        color: var(--color-textSecondary);
+        background: transparent;
+        font-size: 28px;
+        font-weight: 400;
       }
 
       .shortcut-title {
+        width: 100%;
         font-size: 12px;
         font-weight: 500;
-        color: var(--color-text);
         text-align: center;
-        width: 100%;
+        color: var(--color-text);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
 
-      /* Footer */
       .footer {
         position: fixed;
+        left: 50%;
         bottom: 24px;
         display: flex;
         gap: 24px;
         color: var(--color-textMuted);
         font-size: 12px;
+        transform: translateX(-50%);
+        z-index: 5;
       }
 
       .footer-link {
@@ -288,230 +312,817 @@
         background: var(--color-surfaceHover);
       }
 
-      /* Custom animations for shortcut items delay */
-      .shortcuts > a:nth-child(1) { animation-delay: 0.1s; }
-      .shortcuts > a:nth-child(2) { animation-delay: 0.15s; }
-      .shortcuts > a:nth-child(3) { animation-delay: 0.2s; }
-      .shortcuts > a:nth-child(4) { animation-delay: 0.25s; }
-      .shortcuts > a:nth-child(5) { animation-delay: 0.3s; }
-
-      :root {
-        --bg: #f3f5f8;
-        --surface: #ffffff;
-        --surface-alt: #f7f9fc;
-        --surface-soft: #eef3fa;
-        --text: #172033;
-        --text-soft: #51607a;
-        --text-faint: #7f8aa3;
-        --line: #d7ddea;
-        --primary: #1f6feb;
-        --shadow: 0 14px 40px rgba(16, 24, 40, 0.08);
+      .menu {
+        position: fixed;
+        min-width: 148px;
+        padding: 8px;
+        border-radius: 12px;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        box-shadow: var(--shadow-lg);
+        z-index: 40;
       }
 
-      html, body {
-        background:
-          radial-gradient(circle at top right, rgba(31, 111, 235, 0.12), transparent 22%),
-          linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
-        color: var(--text);
+      .menu[hidden] {
+        display: none;
       }
 
-      .container {
-        max-width: 980px;
-        padding: 28px 28px 20px;
-        border-radius: 30px;
-        border: 1px solid rgba(255, 255, 255, 0.76);
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(247, 250, 255, 0.96));
-        box-shadow: var(--shadow);
-        margin-top: -60px;
+      .menu-item {
+        width: 100%;
+        padding: 10px 12px;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: #c1382d;
+        text-align: left;
+        font: inherit;
+        cursor: pointer;
       }
 
-      .search-wrapper,
-      .shortcut-icon-wrapper {
-        border-color: var(--line);
+      .menu-item:hover {
+        background: rgba(193, 56, 45, 0.08);
+      }
+
+      .modal {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: rgba(255, 255, 255, 0.06);
+        z-index: 50;
+      }
+
+      .modal[hidden] {
+        display: none;
+      }
+
+      .dialog {
+        width: min(100%, 320px);
+        padding: 16px;
         border-radius: 18px;
-        background: rgba(255, 255, 255, 0.86);
+        background: var(--color-surface);
+        border: 1px solid color-mix(in srgb, var(--color-surface) 72%, white 10%);
+        box-shadow: 0 20px 48px rgba(15, 23, 42, 0.18);
       }
 
-      .search-wrapper:hover,
-      .search-wrapper:focus-within {
-        background: white;
+      .dialog h2 {
+        font-size: 15px;
+        line-height: 1.2;
+        font-weight: 600;
+        letter-spacing: 0;
+        margin-bottom: 12px;
+        color: var(--color-text);
       }
 
-      .shortcut-item:hover {
-        background: rgba(238, 243, 250, 0.72);
-        border-radius: 18px;
+      .dialog p {
+        color: var(--color-textSecondary);
+        line-height: 1.5;
+        margin-bottom: 12px;
+      }
+
+      .dialog-form {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .dialog-label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--color-textSecondary);
+      }
+
+      .dialog-input {
+        width: 100%;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: 12px;
+        border: 1px solid var(--line, var(--color-border));
+        background: var(--color-surfaceAlt);
+        font: inherit;
+        font-size: 14px;
+        color: var(--color-text);
+        outline: none;
+        box-shadow: none;
+      }
+
+      .dialog-input:focus {
+        border-color: rgba(32, 93, 234, 0.5);
+      }
+
+      .dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 4px;
+      }
+
+      .dialog-button {
+        min-width: 0;
+        height: 36px;
+        padding: 0 16px;
+        border-radius: 10px;
+        border: none;
+        background: transparent;
+        color: var(--color-textSecondary);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .dialog-button:hover {
+        background: rgba(15, 23, 42, 0.06);
+      }
+
+      .dialog-button--primary {
+        background: rgba(32, 93, 234, 0.12);
+        color: rgba(32, 93, 234, 1);
+      }
+
+      .dialog-button--primary:hover {
+        background: rgba(32, 93, 234, 0.18);
+      }
+
+      .dialog-error {
+        min-height: 20px;
+        color: #c1382d;
+        font-size: 13px;
+      }
+
+      @media (max-width: 720px) {
+        body {
+          overflow: auto;
+          padding: 16px;
+        }
+
+        .container {
+          min-height: calc(100vh - 96px);
+          padding-bottom: 148px;
+        }
+
+        .brand {
+          margin-bottom: 38px;
+        }
+
+        .brand-text {
+          font-size: 40px;
+        }
+
+        .search-container {
+          margin-bottom: 0;
+        }
+
+        .shortcuts-shell {
+          bottom: 92px;
+        }
+
+        .shortcuts {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          width: 100%;
+          max-width: 360px;
+          gap: 14px;
+        }
+
+        .shortcut-item {
+          width: 100%;
+        }
+
+        .footer {
+          flex-wrap: wrap;
+        }
       }
     </style>
   </head>
   <body>
     <div class="container">
-      <!-- Logo -->
-      <div class="logo">
-        <img src="icon.png" alt="Bret Browser">
-      </div>
+      <header class="brand" aria-label="Bret">
+        <div class="brand-text">Bret</div>
+      </header>
 
-      <!-- Header Info -->
-      <div class="header-info">
-        <h1 class="greeting" id="greeting">你好</h1>
-        <div class="date-info" id="dateInfo"></div>
-      </div>
-
-      <!-- Search Box -->
       <div class="search-container">
         <div class="search-wrapper">
-          <span class="search-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="8"/>
-              <path d="M21 21l-4.35-4.35"/>
+          <span class="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M3 12h18"></path>
+              <path d="M12 3a15.5 15.5 0 0 1 0 18"></path>
+              <path d="M12 3a15.5 15.5 0 0 0 0 18"></path>
+              <path d="M5.2 7.5h13.6"></path>
+              <path d="M5.2 16.5h13.6"></path>
             </svg>
           </span>
-          <input 
-            type="text" 
-            class="search-input" 
+          <textarea
             id="searchInput"
-            placeholder="搜索或输入网址" 
+            class="search-input"
             spellcheck="false"
             autocomplete="off"
-          />
+            placeholder="Press Enter to open or search · Press Ctrl+Enter to ask Bret"
+            rows="1"
+          ></textarea>
         </div>
       </div>
 
-      <!-- Shortcuts -->
-      <div class="shortcuts" id="shortcuts">
-        <a href="https://www.google.com" class="shortcut-item">
-          <div class="shortcut-icon-wrapper">
-             <svg viewBox="0 0 24 24" width="24" height="24">
-               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-               <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-               <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-               <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 12-4.53z"/>
-             </svg>
-          </div>
-          <span class="shortcut-title">Google</span>
-        </a>
+    </div>
 
-        <a href="https://github.com" class="shortcut-item">
-          <div class="shortcut-icon-wrapper">
-            <svg viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
-            </svg>
-          </div>
-          <span class="shortcut-title">GitHub</span>
-        </a>
-
-        <a href="https://www.youtube.com" class="shortcut-item">
-          <div class="shortcut-icon-wrapper">
-            <svg viewBox="0 0 24 24" fill="#FF0000">
-              <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-            </svg>
-          </div>
-          <span class="shortcut-title">YouTube</span>
-        </a>
-
-        <a href="https://www.zhihu.com" class="shortcut-item">
-          <div class="shortcut-icon-wrapper">
-             <svg viewBox="0 0 24 24" fill="#0066FF">
-               <path d="M5.721 0C2.251 0 0 2.25 0 5.719V18.28C0 21.751 2.252 24 5.721 24h12.56C21.751 24 24 21.75 24 18.281V5.72C24 2.249 21.75 0 18.281 0zm1.964 4.078c-.271.73-.272.73-.27 1.33h4.16c0-.599-.002-.6-.268-1.33zm-.726 2.657c.105.692.09 1.41-.014 2.127h4.601c-.104-.72-.12-1.436-.014-2.127zm-.53 3.458c-.357.917-.96 1.68-1.755 2.287-.795.608-1.737.998-2.734 1.133v1.172c1.142-.14 2.224-.562 3.148-1.227.925-.664 1.642-1.55 2.089-2.587.447-1.036.604-2.168.458-3.292H4.43v1.172h2.61c-.145.463-.339.907-.581 1.33v.012zm4.33-1.33h-2.64c.243-.428.437-.878.579-1.342h2.06V4.078h-4.16v1.33h2.1c.147.463.342.906.582 1.327h-2.682v3.458h4.16zm.004 2.657c-.357.918-.959 1.68-1.753 2.288-.793.608-1.736.998-2.733 1.133v1.172c1.142-.14 2.223-.562 3.147-1.227.925-.664 1.642-1.55 2.089-2.587.447-1.036.604-2.168.458-3.292h-1.208v2.513zm8.023 4.9h-1.08l-.242-.803c-.424.375-.934.647-1.495.798-.56.151-1.149.177-1.72.075-.571-.1-1.106-.326-1.564-.66-.459-.335-.828-.769-1.08-1.272-.252-.503-.38-1.06-.374-1.623.007-.562.151-1.116.42-1.612.27-.496.658-.923 1.132-1.246.474-.324 1.024-.535 1.602-.616.578-.082 1.168-.032 1.721.145.554.176 1.055.476 1.466.875v-1.42h1.215v7.359zm-1.216-3.667c.004-.522-.173-1.03-.504-1.448-.33-.417-.792-.721-1.316-.865-.523-.144-1.08-.122-1.589.065-.51.187-.942.52-1.234.953-.292.432-.432.944-.4 1.463.032.52.233 1.011.573 1.401.34.39.8.664 1.314.782.514.119 1.054.077 1.542-.12.488-.195.898-.544 1.17-.993.273-.45.42-.97.444-1.238z"/>
-             </svg>
-          </div>
-          <span class="shortcut-title">知乎</span>
-        </a>
-      </div>
+    <div class="shortcuts-shell">
+      <div class="shortcuts" id="shortcuts" aria-label="快捷入口"></div>
     </div>
 
     <div class="footer">
-      <a href="bret://settings" class="footer-link">设置</a>
-      <a href="bret://history" class="footer-link">历史记录</a>
-      <a href="bret://downloads" class="footer-link">下载</a>
+      <a id="settingsLink" href="bret://settings" class="footer-link">设置</a>
+      <a id="historyLink" href="bret://history" class="footer-link">历史记录</a>
+      <a id="downloadsLink" href="bret://downloads" class="footer-link">下载</a>
+    </div>
+
+    <div id="shortcutMenu" class="menu" hidden>
+      <button id="deleteShortcutButton" class="menu-item" type="button">删除</button>
+    </div>
+
+    <div id="addModal" class="modal" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="addDialogTitle">
+        <h2 id="addDialogTitle">新增</h2>
+        <p>填写名称和链接后，会添加到快捷入口末尾。</p>
+        <form id="addShortcutForm" class="dialog-form">
+          <label class="dialog-label">
+            <span id="shortcutNameLabel">名称</span>
+            <input id="shortcutNameInput" class="dialog-input" type="text" maxlength="32" required />
+          </label>
+          <label class="dialog-label">
+            <span id="shortcutUrlLabel">链接</span>
+            <input id="shortcutUrlInput" class="dialog-input" type="text" maxlength="2048" placeholder="https://example.com" required />
+          </label>
+          <div id="addDialogError" class="dialog-error" aria-live="polite"></div>
+          <div class="dialog-actions">
+            <button id="cancelAddButton" class="dialog-button" type="button">取消</button>
+            <button class="dialog-button dialog-button--primary" type="submit">确认</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="deleteModal" class="modal" hidden>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="deleteDialogTitle">
+        <h2 id="deleteDialogTitle">删除快捷入口</h2>
+        <p id="deleteDialogText"></p>
+        <div class="dialog-actions">
+          <button id="cancelDeleteButton" class="dialog-button" type="button">取消</button>
+          <button id="confirmDeleteButton" class="dialog-button dialog-button--primary" type="button">删除</button>
+        </div>
+      </div>
     </div>
 
     <script>
-      // 问候语和日期
-      function updateClock() {
-        const now = new Date();
-        const hour = now.getHours();
-        
-        let greeting = '你好';
-        if (hour >= 5 && hour < 12) greeting = '早上好';
-        else if (hour >= 12 && hour < 14) greeting = '中午好';
-        else if (hour >= 14 && hour < 18) greeting = '下午好';
-        else if (hour >= 18 && hour < 22) greeting = '晚上好';
-        else greeting = '夜深了';
-        
-        document.getElementById('greeting').textContent = greeting;
-        
-        const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-        document.getElementById('dateInfo').textContent = now.toLocaleDateString('zh-CN', options);
+      const DEFAULT_SETTINGS = {
+        searchEngine: 'google',
+        language: 'system',
+        theme: 'system',
+        newTabShortcuts: [
+          { id: 'agentos', name: 'AgentOS', url: 'https://www.agent-os.net' },
+          { id: 'bret', name: 'Bret', url: 'bret://agent' },
+        ],
       }
-      
-      updateClock();
-      setInterval(updateClock, 60000);
 
-      // 搜索配置 (与 Omnibox 同步)
       const SEARCH_ENGINE_URLS = {
         google: 'https://www.google.com/search?q=',
         bing: 'https://www.bing.com/search?q=',
         baidu: 'https://www.baidu.com/s?wd=',
-      };
-      
-      const SEARCH_ENGINE_LABELS = {
-        google: 'Google',
-        bing: 'Bing',
-        baidu: '百度',
-      };
-      
-      let currentSearchEngine = 'google';
+      }
+
+      const COPY = {
+        'zh-CN': {
+          settings: '设置',
+          history: '历史记录',
+          downloads: '下载',
+          addTitle: 'Add',
+          addDescription: '',
+          nameLabel: '名称',
+          urlLabel: 'Address',
+          urlPlaceholder: 'https://example.com',
+          cancel: '取消',
+          confirm: '确认',
+          delete: '删除',
+          deleteTitle: '删除快捷入口',
+          deleteMessage: '确认删除“{name}”吗？删除后不可恢复。',
+          placeholder: 'Press Enter to open or search · Press Ctrl+Enter to ask Bret',
+          addShortcut: '新增快捷入口',
+          shortcutErrorName: '请输入名称。',
+          shortcutErrorUrl: '请输入有效链接。',
+          shortcutErrorLimit: '最多只能添加 10 个快捷入口。',
+        },
+        en: {
+          settings: 'Settings',
+          history: 'History',
+          downloads: 'Downloads',
+          addTitle: 'Add',
+          addDescription: '',
+          nameLabel: 'Name',
+          urlLabel: 'Address',
+          urlPlaceholder: 'https://example.com',
+          cancel: 'Cancel',
+          confirm: 'Confirm',
+          delete: 'Delete',
+          deleteTitle: 'Delete Shortcut',
+          deleteMessage: 'Delete "{name}"? This action cannot be undone.',
+          placeholder: 'Press Enter to open or search · Press Ctrl+Enter to ask Bret',
+          addShortcut: 'Add shortcut',
+          shortcutErrorName: 'Enter a name.',
+          shortcutErrorUrl: 'Enter a valid URL.',
+          shortcutErrorLimit: 'You can add up to 10 shortcuts.',
+        },
+      }
+
+      const MAX_SHORTCUTS = 10
+
+      let currentSettings = { ...DEFAULT_SETTINGS }
+      let currentSearchEngine = 'google'
+      let shortcuts = []
+      let pendingDeleteId = null
+      let menuShortcutId = null
+
+      const searchInput = document.getElementById('searchInput')
+      const shortcutsEl = document.getElementById('shortcuts')
+      const shortcutMenu = document.getElementById('shortcutMenu')
+      const deleteShortcutButton = document.getElementById('deleteShortcutButton')
+      const addModal = document.getElementById('addModal')
+      const addShortcutForm = document.getElementById('addShortcutForm')
+      const shortcutNameInput = document.getElementById('shortcutNameInput')
+      const shortcutUrlInput = document.getElementById('shortcutUrlInput')
+      const shortcutNameLabel = document.getElementById('shortcutNameLabel')
+      const shortcutUrlLabel = document.getElementById('shortcutUrlLabel')
+      const addDialogError = document.getElementById('addDialogError')
+      const cancelAddButton = document.getElementById('cancelAddButton')
+      const deleteModal = document.getElementById('deleteModal')
+      const deleteDialogText = document.getElementById('deleteDialogText')
+      const confirmDeleteButton = document.getElementById('confirmDeleteButton')
+      const cancelDeleteButton = document.getElementById('cancelDeleteButton')
+
+      const getResolvedLanguage = () => {
+        if (currentSettings.language === 'en' || currentSettings.language === 'zh-CN') return currentSettings.language
+        return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+      }
+
+      const getResolvedTheme = () => {
+        if (currentSettings.theme === 'light' || currentSettings.theme === 'dark') return currentSettings.theme
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      }
+
+      const t = (key, params) => {
+        const locale = getResolvedLanguage()
+        const value = COPY[locale] && COPY[locale][key]
+        const template = typeof value === 'string' ? value : ''
+        return template.replace(/\{(\w+)\}/g, (_match, token) => String(params && params[token] != null ? params[token] : ''))
+      }
+
+      const applyTheme = () => {
+        const theme = getResolvedTheme()
+        document.documentElement.lang = getResolvedLanguage()
+        document.documentElement.dataset.theme = theme
+        document.documentElement.style.colorScheme = theme
+      }
+
+      const renderFooter = () => {
+        document.getElementById('settingsLink').textContent = t('settings')
+        document.getElementById('historyLink').textContent = t('history')
+        document.getElementById('downloadsLink').textContent = t('downloads')
+      }
+
+      const updateTexts = () => {
+        document.getElementById('addDialogTitle').textContent = t('addTitle')
+        document.querySelector('#addModal p').textContent = t('addDescription')
+        document.querySelector('#addModal p').style.display = t('addDescription') ? 'block' : 'none'
+        shortcutNameLabel.textContent = t('nameLabel')
+        shortcutUrlLabel.textContent = t('urlLabel')
+        shortcutUrlInput.placeholder = t('urlPlaceholder')
+        cancelAddButton.textContent = t('cancel')
+        addShortcutForm.querySelector('button[type="submit"]').textContent = t('confirm')
+        document.getElementById('deleteDialogTitle').textContent = t('deleteTitle')
+        cancelDeleteButton.textContent = t('cancel')
+        confirmDeleteButton.textContent = t('delete')
+        deleteShortcutButton.textContent = t('delete')
+        searchInput.placeholder = t('placeholder')
+      }
+
+      const resizeSearchInput = () => {
+        searchInput.style.height = '24px'
+        const nextHeight = Math.min(searchInput.scrollHeight, 144)
+        searchInput.style.height = `${Math.max(24, nextHeight)}px`
+        searchInput.style.overflowY = nextHeight >= 144 ? 'auto' : 'hidden'
+      }
+
+      const isLikelyUrl = (value) => {
+        if (/^https?:\/\//i.test(value) || /^file:\/\//i.test(value) || /^bret:\/\//i.test(value)) return true
+        if (/\s/.test(value)) return false
+        if (value.includes('.')) return true
+        if (/^localhost(:\d+)?(\/|$)/i.test(value)) return true
+        if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/|$)/.test(value)) return true
+        return false
+      }
+
+      const normalizeUrl = (value) => {
+        if (/^https?:\/\//i.test(value) || /^file:\/\//i.test(value) || /^bret:\/\//i.test(value)) return value
+        return `https://${value}`
+      }
+
+      const createShortcutId = () => {
+        return `shortcut-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      }
+
+      const normalizeShortcut = (item) => {
+        if (!item || typeof item !== 'object') return null
+        const name = typeof item.name === 'string' ? item.name.trim() : ''
+        const url = typeof item.url === 'string' ? item.url.trim() : ''
+        const favicon = typeof item.favicon === 'string' ? item.favicon.trim() : ''
+        if (!name || !url) return null
+        const normalized = {
+          id: typeof item.id === 'string' && item.id ? item.id : createShortcutId(),
+          name: name.slice(0, 32),
+          url,
+        }
+        if (favicon) normalized.favicon = favicon
+        return normalized
+      }
+
+      const getDefaultShortcuts = () => DEFAULT_SETTINGS.newTabShortcuts.map((item) => ({ ...item }))
+
+      const getShortcutsFromSettings = (settings) => {
+        const normalized = Array.isArray(settings && settings.newTabShortcuts)
+          ? settings.newTabShortcuts.map(normalizeShortcut).filter(Boolean).slice(0, MAX_SHORTCUTS)
+          : []
+        return normalized.length ? normalized : getDefaultShortcuts()
+      }
+
+      const areShortcutListsEquivalent = (left, right) => {
+        if (!Array.isArray(left) || !Array.isArray(right)) return false
+        if (left.length !== right.length) return false
+        return left.every((item, index) => {
+          const other = right[index]
+          return item && other &&
+            item.id === other.id &&
+            item.name === other.name &&
+            item.url === other.url &&
+            (item.favicon || '') === (other.favicon || '')
+        })
+      }
+
+      const persistShortcuts = async (nextShortcuts) => {
+        const normalized = nextShortcuts.map(normalizeShortcut).filter(Boolean).slice(0, MAX_SHORTCUTS)
+        shortcuts = normalized
+        currentSettings = { ...currentSettings, newTabShortcuts: normalized }
+        renderShortcuts()
+
+        if (!window.browserAPI || typeof window.browserAPI.updateSettings !== 'function') return
+
+        try {
+          const result = await window.browserAPI.updateSettings({ newTabShortcuts: normalized })
+          if (result && Array.isArray(result.newTabShortcuts)) {
+            applySettings(result)
+          }
+        } catch (_error) {
+          // ignore persistence failures and keep current page interactive
+        }
+      }
+
+      const toSearchUrl = (query) => {
+        const prefix = SEARCH_ENGINE_URLS[currentSearchEngine] || SEARCH_ENGINE_URLS.google
+        return `${prefix}${encodeURIComponent(query)}`
+      }
+
+      const getInitials = (name) => {
+        const source = String(name || '').trim()
+        if (!source) return '?'
+        const parts = source.split(/\s+/).slice(0, 2)
+        return parts.map((part) => part[0]).join('').toUpperCase()
+      }
+
+      const getColorFromSeed = (seed) => {
+        let hash = 0
+        for (let index = 0; index < seed.length; index += 1) {
+          hash = seed.charCodeAt(index) + ((hash << 5) - hash)
+        }
+        const hue = Math.abs(hash % 360)
+        return `hsl(${hue} 60% 48%)`
+      }
+
+      const createFallbackIcon = (shortcut, isAddButton) => {
+        const fallback = document.createElement('div')
+        fallback.className = 'shortcut-fallback'
+        if (isAddButton) {
+          fallback.textContent = '+'
+          return fallback
+        }
+        fallback.textContent = getInitials(shortcut.name)
+        fallback.style.background = getColorFromSeed(shortcut.name + shortcut.url)
+        return fallback
+      }
+
+      const getFaviconCandidates = (shortcut) => {
+        if (!shortcut || /^bret:\/\//i.test(shortcut.url)) return []
+        try {
+          const url = new URL(normalizeUrl(shortcut.url))
+          if (url.protocol !== 'http:' && url.protocol !== 'https:') return []
+          return [
+            `${url.origin}/favicon.ico`,
+            `https://www.google.com/s2/favicons?domain=${encodeURIComponent(url.hostname)}&sz=64`,
+          ]
+        } catch (_error) {
+          return []
+        }
+      }
+
+      const createIconNode = (shortcut, isAddButton) => {
+        const wrapper = document.createElement('div')
+        wrapper.className = 'shortcut-icon-wrapper'
+
+        if (isAddButton) {
+          wrapper.appendChild(createFallbackIcon(null, true))
+          return wrapper
+        }
+
+        if (/^bret:\/\//i.test(shortcut.url)) {
+          const icon = document.createElement('img')
+          icon.src = 'icon.png'
+          icon.alt = shortcut.name
+          wrapper.appendChild(icon)
+          return wrapper
+        }
+
+        const fallback = createFallbackIcon(shortcut, false)
+        wrapper.appendChild(fallback)
+
+        const candidates = shortcut.favicon ? [shortcut.favicon, ...getFaviconCandidates(shortcut)] : getFaviconCandidates(shortcut)
+        if (!candidates.length) return wrapper
+
+        const icon = document.createElement('img')
+        icon.alt = shortcut.name
+
+        let index = 0
+        const tryNext = () => {
+          if (index >= candidates.length) return
+          icon.src = candidates[index]
+          index += 1
+        }
+
+        icon.addEventListener('load', () => {
+          if (wrapper.contains(fallback)) wrapper.replaceChild(icon, fallback)
+        })
+
+        icon.addEventListener('error', () => {
+          tryNext()
+        })
+
+        tryNext()
+        return wrapper
+      }
+
+      const closeMenu = () => {
+        shortcutMenu.hidden = true
+        menuShortcutId = null
+      }
+
+      const openMenu = (event, shortcutId) => {
+        const menuWidth = 148
+        const menuHeight = 56
+        const left = Math.min(event.clientX, window.innerWidth - menuWidth - 12)
+        const top = Math.min(event.clientY, window.innerHeight - menuHeight - 12)
+        shortcutMenu.style.left = `${Math.max(12, left)}px`
+        shortcutMenu.style.top = `${Math.max(12, top)}px`
+        shortcutMenu.hidden = false
+        menuShortcutId = shortcutId
+      }
+
+      const closeAddModal = () => {
+        addModal.hidden = true
+        addShortcutForm.reset()
+        addDialogError.textContent = ''
+      }
+
+      const openAddModal = () => {
+        closeMenu()
+        if (shortcuts.length >= MAX_SHORTCUTS) {
+          addDialogError.textContent = t('shortcutErrorLimit')
+          addModal.hidden = false
+          return
+        }
+        addModal.hidden = false
+        addDialogError.textContent = ''
+        window.setTimeout(() => shortcutNameInput.focus(), 0)
+      }
+
+      const closeDeleteModal = () => {
+        deleteModal.hidden = true
+        pendingDeleteId = null
+      }
+
+      const openDeleteModal = (shortcutId) => {
+        const shortcut = shortcuts.find((item) => item.id === shortcutId)
+        if (!shortcut) return
+        pendingDeleteId = shortcutId
+        deleteDialogText.textContent = t('deleteMessage', { name: shortcut.name })
+        deleteModal.hidden = false
+      }
+
+      const renderShortcuts = () => {
+        shortcutsEl.innerHTML = ''
+        const items = shortcuts.slice(0, MAX_SHORTCUTS)
+        const displayCount = items.length < MAX_SHORTCUTS ? items.length + 1 : items.length
+        const columns = Math.min(5, Math.max(1, displayCount))
+        shortcutsEl.style.setProperty('--columns', String(columns))
+
+        items.forEach((shortcut, index) => {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'shortcut-item'
+          button.dataset.shortcutId = shortcut.id
+          button.style.animationDelay = `${0.06 * index}s`
+          button.appendChild(createIconNode(shortcut, false))
+
+          const title = document.createElement('span')
+          title.className = 'shortcut-title'
+          title.textContent = shortcut.name
+          button.appendChild(title)
+
+          button.addEventListener('click', () => {
+            window.location.href = shortcut.url
+          })
+
+          button.addEventListener('contextmenu', (event) => {
+            event.preventDefault()
+            openMenu(event, shortcut.id)
+          })
+
+          shortcutsEl.appendChild(button)
+        })
+
+        if (items.length < MAX_SHORTCUTS) {
+          const addButton = document.createElement('button')
+          addButton.type = 'button'
+          addButton.className = 'shortcut-item shortcut-item--add'
+          addButton.setAttribute('aria-label', t('addShortcut'))
+          addButton.style.animationDelay = `${0.06 * items.length}s`
+          addButton.appendChild(createIconNode(null, true))
+
+          addButton.addEventListener('click', openAddModal)
+          shortcutsEl.appendChild(addButton)
+        }
+      }
 
       const applySettings = (settings) => {
-        const engine = settings && typeof settings.searchEngine === 'string' ? settings.searchEngine : '';
-        if (SEARCH_ENGINE_URLS[engine]) {
-          currentSearchEngine = engine;
-        }
-        document.getElementById('searchInput').placeholder = `${SEARCH_ENGINE_LABELS[currentSearchEngine]} 搜索或输入网址`;
-      };
+        currentSettings = { ...currentSettings, ...(settings || {}) }
+        const engine = settings && typeof settings.searchEngine === 'string' ? settings.searchEngine : ''
+        if (SEARCH_ENGINE_URLS[engine]) currentSearchEngine = engine
+        shortcuts = getShortcutsFromSettings(currentSettings)
+        applyTheme()
+        renderFooter()
+        updateTexts()
+        renderShortcuts()
+      }
 
-      // 监听设置更新
+      const handleEnter = (value) => {
+        const input = value.trim()
+        if (!input) return
+        if (isLikelyUrl(input)) {
+          window.location.href = normalizeUrl(input)
+          return
+        }
+        window.location.href = toSearchUrl(input)
+      }
+
+      const buildAgentLaunchUrl = (value) => {
+        const input = value.trim()
+        if (!input) return 'bret://agent'
+        const params = new URLSearchParams({
+          prompt: input,
+          newSession: '1',
+          autoSend: '1',
+        })
+        return 'bret://agent?' + params.toString()
+      }
+
+      applySettings(window.__BRET_SETTINGS__ || {})
+
+      try {
+        const legacyRaw = window.localStorage.getItem('bret:new-tab-shortcuts')
+        if (legacyRaw) {
+          const parsed = JSON.parse(legacyRaw)
+          const normalizedLegacy = Array.isArray(parsed) ? parsed.map(normalizeShortcut).filter(Boolean).slice(0, MAX_SHORTCUTS) : []
+          if (
+            normalizedLegacy.length &&
+            areShortcutListsEquivalent(shortcuts, getDefaultShortcuts()) &&
+            !areShortcutListsEquivalent(normalizedLegacy, shortcuts)
+          ) {
+            void persistShortcuts(normalizedLegacy)
+          }
+          window.localStorage.removeItem('bret:new-tab-shortcuts')
+        }
+      } catch (_error) {
+        // ignore migration failures
+      }
+
       window.addEventListener('bret:settings:update', (event) => {
-        applySettings(event.detail);
-      });
-      
-      // 初始加载设置
-      if (window.__BRET_SETTINGS__) {
-        applySettings(window.__BRET_SETTINGS__);
-      }
+        applySettings(event.detail)
+      })
 
-      // 搜索功能
-      const searchInput = document.getElementById('searchInput');
-      
-      function navigate(value) {
-        const val = value.trim();
-        if (!val) return;
-        
-        // 检测是否为 URL
-        const isUrl = /^(https?:\/\/)?([\da-z.-]+)\.([a-z.]{2,6})([/\w .-]*)*\/?$/.test(val) || 
-                      (val.includes('.') && !val.includes(' ')) ||
-                      val.startsWith('localhost') || 
-                      val.startsWith('bret://');
-                      
-        if (isUrl) {
-          const url = (val.includes('://') || val.startsWith('bret://')) ? val : 'https://' + val;
-          window.location.href = url;
-        } else {
-          const prefix = SEARCH_ENGINE_URLS[currentSearchEngine] || SEARCH_ENGINE_URLS.google;
-          window.location.href = prefix + encodeURIComponent(val);
-        }
-      }
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (currentSettings.theme === 'system') applyTheme()
+      })
 
-      searchInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          navigate(searchInput.value);
+      searchInput.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return
+        if (event.shiftKey) {
+          window.setTimeout(resizeSearchInput, 0)
+          return
         }
-      });
-      
-      // 让搜索框在点击时自动选中
+        event.preventDefault()
+        if (event.ctrlKey) {
+          const input = searchInput.value.trim()
+          if (!input) return
+          window.location.href = buildAgentLaunchUrl(input)
+          return
+        }
+        handleEnter(searchInput.value)
+      })
+
+      searchInput.addEventListener('input', () => {
+        resizeSearchInput()
+      })
+
       searchInput.addEventListener('focus', () => {
-        setTimeout(() => searchInput.select(), 0);
-      });
+        window.setTimeout(() => searchInput.select(), 0)
+      })
+
+      deleteShortcutButton.addEventListener('click', () => {
+        if (!menuShortcutId) return
+        closeMenu()
+        openDeleteModal(menuShortcutId)
+      })
+
+      document.addEventListener('click', (event) => {
+        if (!shortcutMenu.hidden && !shortcutMenu.contains(event.target)) closeMenu()
+      })
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          closeMenu()
+          closeAddModal()
+          closeDeleteModal()
+        }
+      })
+
+      addShortcutForm.addEventListener('submit', (event) => {
+        event.preventDefault()
+        const name = shortcutNameInput.value.trim()
+        const rawUrl = shortcutUrlInput.value.trim()
+
+        if (!name) {
+          addDialogError.textContent = t('shortcutErrorName')
+          shortcutNameInput.focus()
+          return
+        }
+
+        if (!rawUrl || !isLikelyUrl(rawUrl)) {
+          addDialogError.textContent = t('shortcutErrorUrl')
+          shortcutUrlInput.focus()
+          return
+        }
+
+        if (shortcuts.length >= MAX_SHORTCUTS) {
+          addDialogError.textContent = t('shortcutErrorLimit')
+          return
+        }
+
+        const nextShortcuts = shortcuts.concat({
+          id: createShortcutId(),
+          name: name.slice(0, 32),
+          url: normalizeUrl(rawUrl),
+        }).slice(0, MAX_SHORTCUTS)
+
+        void persistShortcuts(nextShortcuts)
+        closeAddModal()
+      })
+
+      cancelAddButton.addEventListener('click', closeAddModal)
+      addModal.addEventListener('click', (event) => {
+        if (event.target === addModal) closeAddModal()
+      })
+
+      confirmDeleteButton.addEventListener('click', () => {
+        if (!pendingDeleteId) return
+        const nextShortcuts = shortcuts.filter((shortcut) => shortcut.id !== pendingDeleteId)
+        void persistShortcuts(nextShortcuts)
+        closeDeleteModal()
+      })
+
+      cancelDeleteButton.addEventListener('click', closeDeleteModal)
+      deleteModal.addEventListener('click', (event) => {
+        if (event.target === deleteModal) closeDeleteModal()
+      })
+
+      resizeSearchInput()
     </script>
   </body>
 </html>

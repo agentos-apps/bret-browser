@@ -12,10 +12,16 @@ const mocks = vi.hoisted(() => {
     askBeforeDownload: false,
     sendDoNotTrack: false,
     blockThirdPartyCookies: false,
+    language: 'system',
+    theme: 'system',
+    bookmarksBarMode: 'always',
+    newTabShortcuts: [],
   }))
   const saveSettingsToDiskMock = vi.fn()
   const loadHistoryFromDiskMock = vi.fn(() => [])
   const saveHistoryToDiskMock = vi.fn()
+  const loadBookmarksFromDiskMock = vi.fn(() => [])
+  const saveBookmarksToDiskMock = vi.fn()
   const loadDownloadsFromDiskMock = vi.fn(() => [])
   const saveDownloadsToDiskMock = vi.fn()
   const bindStandardEditShortcutsMock = vi.fn()
@@ -75,6 +81,8 @@ const mocks = vi.hoisted(() => {
     saveSettingsToDiskMock,
     loadHistoryFromDiskMock,
     saveHistoryToDiskMock,
+    loadBookmarksFromDiskMock,
+    saveBookmarksToDiskMock,
     loadDownloadsFromDiskMock,
     saveDownloadsToDiskMock,
     bindStandardEditShortcutsMock,
@@ -97,6 +105,7 @@ vi.mock('electron', async () => {
     ...actual,
     app: {
       getPath: mocks.appGetPathMock,
+      getLocale: vi.fn(() => 'en-US'),
     },
     shell: {
       openExternal: mocks.shellOpenExternalMock,
@@ -109,6 +118,9 @@ vi.mock('electron', async () => {
           onErrorOccurred: mocks.webRequestOnErrorOccurredMock,
         },
       },
+    },
+    nativeTheme: {
+      themeSource: 'system',
     },
     WebContentsView: mocks.MockWebContentsView,
   }
@@ -129,7 +141,13 @@ vi.mock('../../main/managers/tab-manager/browserSettings', () => ({
     askBeforeDownload: false,
     sendDoNotTrack: false,
     blockThirdPartyCookies: false,
+    language: 'system',
+    theme: 'system',
+    bookmarksBarMode: 'always',
+    newTabShortcuts: [],
   },
+  isBrowserLanguage: vi.fn((value: string | null) => value === 'system' || value === 'en' || value === 'zh-CN'),
+  isBrowserTheme: vi.fn((value: string | null) => value === 'system' || value === 'light' || value === 'dark'),
   isSearchEngineKey: vi.fn(() => true),
   loadSettingsFromDisk: mocks.loadSettingsFromDiskMock,
   parseBooleanParam: vi.fn((_value: string | null, fallback: boolean) => fallback),
@@ -137,8 +155,10 @@ vi.mock('../../main/managers/tab-manager/browserSettings', () => ({
 }))
 
 vi.mock('../../main/managers/tab-manager/persistence', () => ({
+  loadBookmarksFromDisk: mocks.loadBookmarksFromDiskMock,
   loadDownloadsFromDisk: mocks.loadDownloadsFromDiskMock,
   loadHistoryFromDisk: mocks.loadHistoryFromDiskMock,
+  saveBookmarksToDisk: mocks.saveBookmarksToDiskMock,
   saveDownloadsToDisk: mocks.saveDownloadsToDiskMock,
   saveHistoryToDisk: mocks.saveHistoryToDiskMock,
 }))
@@ -184,6 +204,7 @@ describe('TabManager', () => {
     const layoutManager = {
       applyToPageView: vi.fn(),
       refreshWindowSize: vi.fn(),
+      updateMetrics: vi.fn(),
     }
 
     const broadcastToUI = vi.fn()
@@ -203,6 +224,7 @@ describe('TabManager', () => {
     manager.setBrowserShortcutActions({
       createTab: vi.fn(),
       closeActiveTab: vi.fn(),
+      showFindInPage: vi.fn(),
       focusOmnibox: vi.fn(),
       goBackActiveTab: vi.fn(),
       goForwardActiveTab: vi.fn(),
@@ -316,5 +338,21 @@ describe('TabManager', () => {
     expect(window.contentView.removeChildView).not.toHaveBeenCalled()
     expect(manager.listTabs()).toEqual([])
     expect(manager.getActiveTabId()).toBeNull()
+  })
+
+  it('页面进入和退出 html 全屏时隐藏并恢复 chrome', () => {
+    const { manager, layoutManager } = createManager()
+
+    const tab = manager.createTab('https://video.example')
+    vi.clearAllMocks()
+
+    tab.view.webContents.emit('enter-html-full-screen')
+    expect(layoutManager.updateMetrics).toHaveBeenCalledWith({ chromeHidden: true })
+    expect(layoutManager.applyToPageView).toHaveBeenCalledWith(tab.view)
+
+    vi.clearAllMocks()
+    tab.view.webContents.emit('leave-html-full-screen')
+    expect(layoutManager.updateMetrics).toHaveBeenCalledWith({ chromeHidden: false })
+    expect(layoutManager.applyToPageView).toHaveBeenCalledWith(tab.view)
   })
 })

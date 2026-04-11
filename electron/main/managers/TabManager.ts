@@ -1,4 +1,5 @@
-import { app, BrowserWindow, DownloadItem, WebContentsView, shell, session } from 'electron'
+import { app, BrowserWindow, DownloadItem, WebContentsView, nativeTheme, shell, session } from 'electron'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -9,14 +10,27 @@ import { DEFAULT_BROWSER_SETTINGS, INTERNAL_PAGE_FILE_MAP } from './tab-manager/
 import { TabContextMenuService } from './tab-manager/TabContextMenuService'
 import { NavigationErrorRenderer } from './tab-manager/NavigationErrorRenderer'
 import { PRELOAD_PATH } from '../constants'
-import { isSearchEngineKey, loadSettingsFromDisk, parseBooleanParam, saveSettingsToDisk } from './tab-manager/browserSettings'
 import {
+  isBookmarksBarMode,
+  isBrowserLanguage,
+  isBrowserTheme,
+  isSearchEngineKey,
+  loadSettingsFromDisk,
+  parseBooleanParam,
+  saveSettingsToDisk,
+} from './tab-manager/browserSettings'
+import {
+  loadBookmarksFromDisk,
   loadDownloadsFromDisk,
   loadHistoryFromDisk,
+  saveBookmarksToDisk,
   saveDownloadsToDisk,
   saveHistoryToDisk,
 } from './tab-manager/persistence'
 import type {
+  BookmarkFolder,
+  BookmarkItem,
+  BookmarkLink,
   BrowserSettings,
   ConsoleMessageEntry,
   DownloadRecord,
@@ -24,9 +38,18 @@ import type {
   InternalPageName,
   NetworkRequestEntry,
   Tab,
+  TabSecurityLevel,
 } from './tab-manager/types'
 
 export type { ConsoleMessageEntry, NetworkRequestEntry, Tab } from './tab-manager/types'
+
+type NewTabShortcut = BrowserSettings['newTabShortcuts'][number]
+type FindInPageState = {
+  rect: { x: number; y: number; width: number; height: number } | null
+  query: string
+  matches: number
+  activeMatchOrdinal: number
+}
 
 export class TabManager {
   private tabs: Map<number, Tab> = new Map()
@@ -42,21 +65,31 @@ export class TabManager {
   private webContentsIdToTabId: Map<number, number> = new Map()
   private downloadRecords: DownloadRecord[] = []
   private historyRecords: HistoryRecord[] = []
+  private bookmarkItems: BookmarkItem[] = []
   private nextDownloadRecordId = 1
   private nextHistoryRecordId = 1
+  private nextBookmarkRecordId = 1
   private networkHooked = false
   private downloadsHooked = false
   private contextMenuService: TabContextMenuService
   private navigationErrorRenderer: NavigationErrorRenderer
   private settingsStoragePath: string
   private historyStoragePath: string
+  private bookmarksStoragePath: string
   private downloadsStoragePath: string
+  private faviconCacheDir: string
   private browserSettings: BrowserSettings
   private getBackendBaseUrl: () => string
   private readonly maxLogEntries = 200
   private readonly maxDownloadRecords = 200
   private readonly maxHistoryRecords = 500
+  private readonly defaultBookmarkFavicon = '/logo_pure.png'
+  private pendingBookmarkFaviconUpdates: Map<number, string> = new Map()
   private browserShortcutActions: BrowserShortcutActionContext | null = null
+  private onBrowserSettingsUpdated?: (settings: BrowserSettings) => void
+  private findInPageStateByTabId: Map<number, FindInPageState> = new Map()
+  private findInPageVisible = false
+  private htmlFullscreenTabId: number | null = null
 
   constructor(
     window: BrowserWindow,
@@ -64,6 +97,7 @@ export class TabManager {
     publicPath: string,
     broadcastToUI?: (channel: string, payload?: any) => void,
     getBackendBaseUrl?: () => string,
+    onBrowserSettingsUpdated?: (settings: BrowserSettings) => void,
   ) {
     this.window = window
     this.layoutManager = layoutManager
@@ -71,6 +105,7 @@ export class TabManager {
     this.newTabUrl = this.resolvePublicFileUrl('new-tab.html')
     this.broadcastToUI = broadcastToUI
     this.getBackendBaseUrl = getBackendBaseUrl || (() => process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080')
+    this.onBrowserSettingsUpdated = onBrowserSettingsUpdated
     this.contextMenuService = new TabContextMenuService(this.window, (url) => {
       this.createTab(url)
     })
@@ -79,17 +114,29 @@ export class TabManager {
     const userDataPath = app.getPath('userData')
     this.settingsStoragePath = path.join(userDataPath, 'browser-settings.json')
     this.historyStoragePath = path.join(userDataPath, 'browser-history.json')
+    this.bookmarksStoragePath = path.join(userDataPath, 'browser-bookmarks.json')
     this.downloadsStoragePath = path.join(userDataPath, 'browser-downloads.json')
+    this.faviconCacheDir = path.join(userDataPath, 'favicon-cache')
+    fs.mkdirSync(this.faviconCacheDir, { recursive: true })
     
     this.browserSettings = loadSettingsFromDisk(this.settingsStoragePath)
     this.historyRecords = loadHistoryFromDisk(this.historyStoragePath)
+    this.bookmarkItems = loadBookmarksFromDisk(this.bookmarksStoragePath)
     this.downloadRecords = loadDownloadsFromDisk(this.downloadsStoragePath)
     
     this.nextHistoryRecordId = this.deriveNextId(this.historyRecords, 'history')
+    this.nextBookmarkRecordId = this.deriveNextBookmarkId(this.bookmarkItems)
     this.nextDownloadRecordId = this.deriveNextId(this.downloadRecords, 'download')
+    this.applyNativeThemeSource()
+    this.applyWindowBackgroundColor()
     
     this.ensureDownloadTracking()
+    this.sendToUI('browser:downloads:active-update', this.getActiveDownloadIndicator())
     this.sendToUI('browser:history:update', this.getHistoryRecords())
+    this.sendToUI('browser:bookmarks:update', this.getBookmarks())
+    this.sendToUI('browser:settings:update', this.getBrowserSettings())
+    void this.migratePersistedBookmarkFavicons()
+    void this.migratePersistedNewTabFavicons()
   }
 
   private deriveNextId(records: Array<{ id: string }>, prefix: string): number {
@@ -98,6 +145,20 @@ export class TabManager {
       const parts = r.id.split(`${prefix}-`)
       return parts.length > 1 ? parseInt(parts[1], 10) : 0
     }).filter(id => !isNaN(id))
+    return ids.length ? Math.max(...ids) + 1 : 1
+  }
+
+  private deriveNextBookmarkId(items: BookmarkItem[]): number {
+    const ids: number[] = []
+    const collect = (nodes: BookmarkItem[]) => {
+      nodes.forEach((node) => {
+        const parts = node.id.split('bookmark-')
+        const value = parts.length > 1 ? parseInt(parts[1], 10) : 0
+        if (!Number.isNaN(value)) ids.push(value)
+        if (node.type === 'folder') collect(node.children)
+      })
+    }
+    collect(items)
     return ids.length ? Math.max(...ids) + 1 : 1
   }
 
@@ -118,8 +179,109 @@ export class TabManager {
     }
   }
 
+  private getResolvedBackgroundColor() {
+    return this.getResolvedBrowserTheme() === 'dark' ? '#1a1a1a' : '#f8fafc'
+  }
+
+  private getSecurityLevelForUrl(url: string): TabSecurityLevel {
+    const normalized = String(url || '').trim()
+    if (!normalized) return 'unknown'
+    if (this.isBretInternalUrl(normalized) || this.isNewTabPageUrl(normalized)) return 'internal'
+
+    try {
+      const parsed = new URL(normalized)
+      if (parsed.protocol === 'https:') return 'secure'
+      if (parsed.protocol === 'http:') return 'insecure'
+      return 'internal'
+    } catch {
+      return 'unknown'
+    }
+  }
+
+  private applyWindowBackgroundColor() {
+    if (this.isWindowDestroyed()) return
+    if (typeof (this.window as unknown as { setBackgroundColor?: (color: string) => void }).setBackgroundColor === 'function') {
+      ;(this.window as unknown as { setBackgroundColor: (color: string) => void }).setBackgroundColor(this.getResolvedBackgroundColor())
+    }
+  }
+
+  private applyNativeThemeSource() {
+    nativeTheme.themeSource = this.browserSettings.theme
+  }
+
   setBrowserShortcutActions(actions: BrowserShortcutActionContext) {
     this.browserShortcutActions = actions
+  }
+
+  private applyViewBackgroundColor(view: WebContentsView) {
+    const backgroundColor = this.getResolvedBackgroundColor()
+    if (typeof (view as unknown as { setBackgroundColor?: (color: string) => void }).setBackgroundColor === 'function') {
+      ;(view as unknown as { setBackgroundColor: (color: string) => void }).setBackgroundColor(backgroundColor)
+      return
+    }
+    if (typeof (view.webContents as unknown as { setBackgroundColor?: (color: string) => void }).setBackgroundColor === 'function') {
+      ;(view.webContents as unknown as { setBackgroundColor: (color: string) => void }).setBackgroundColor(backgroundColor)
+    }
+  }
+
+  private getFindInPageState(tabId: number): FindInPageState {
+    const existing = this.findInPageStateByTabId.get(tabId)
+    if (existing) return existing
+    const nextState: FindInPageState = {
+      rect: null,
+      query: '',
+      matches: 0,
+      activeMatchOrdinal: 0,
+    }
+    this.findInPageStateByTabId.set(tabId, nextState)
+    return nextState
+  }
+
+  private updateFindInPageState(tabId: number, patch: Partial<FindInPageState>) {
+    const nextState: FindInPageState = {
+      ...this.getFindInPageState(tabId),
+      ...patch,
+    }
+    this.findInPageStateByTabId.set(tabId, nextState)
+    return nextState
+  }
+
+  private emitFindInPageState(channel: 'overlay:find:show' | 'overlay:find:update') {
+    const activeState = typeof this.activeTabId === 'number'
+      ? this.getFindInPageState(this.activeTabId)
+      : { rect: { x: 0, y: 0, width: 420, height: 48 }, query: '', matches: 0, activeMatchOrdinal: 0 }
+    this.sendToUI(channel, activeState)
+  }
+
+  private syncFindInPageOverlay() {
+    if (!this.findInPageVisible) return
+    this.emitFindInPageState('overlay:find:show')
+  }
+
+  private syncChromeVisibility() {
+    const shouldHideChrome = this.activeTabId !== null && this.activeTabId === this.htmlFullscreenTabId
+    this.layoutManager.updateMetrics({ chromeHidden: shouldHideChrome })
+    this.refreshLayout()
+  }
+
+  setTabHtmlFullscreenByWebContentsId(webContentsId: number, fullscreen: boolean) {
+    const tabId = this.webContentsIdToTabId.get(webContentsId)
+    if (typeof tabId !== 'number') return
+    this.htmlFullscreenTabId = fullscreen ? tabId : (this.htmlFullscreenTabId === tabId ? null : this.htmlFullscreenTabId)
+    if (this.activeTabId === tabId || !fullscreen) {
+      this.syncChromeVisibility()
+    }
+  }
+
+  private shouldOpenInPopup(details: { disposition?: string; features?: string }) {
+    const disposition = (details.disposition || '').toLowerCase()
+    const features = (details.features || '').toLowerCase()
+
+    if (disposition === 'new-window') return true
+    if (features.includes('popup')) return true
+    if (features.includes('width=')) return true
+    if (features.includes('height=')) return true
+    return false
   }
 
   createTab(url?: string) {
@@ -138,10 +300,15 @@ export class TabManager {
     if (this.browserShortcutActions) {
       bindBrowserShortcuts(view.webContents, this.browserShortcutActions)
     }
+    this.applyViewBackgroundColor(view)
 
     // Handle new windows
-    view.webContents.setWindowOpenHandler(({ url }) => {
+    view.webContents.setWindowOpenHandler((details) => {
+      const { url } = details
       if (this.isSupportedNavigationUrl(url)) {
+        if (this.shouldOpenInPopup(details)) {
+          return { action: 'allow' }
+        }
         this.createTab(url)
       } else {
         // External protocols (mailto, tel, etc.)
@@ -151,17 +318,25 @@ export class TabManager {
     })
 
     const id = this.nextTabId++
+    const initialTitle = this.getInternalPageTitle(resolvedTarget.displayUrl) || '新标签页'
     const tab: Tab = {
       id,
       view,
-      title: '新标签页',
-      url: resolvedTarget.displayUrl
+      title: initialTitle,
+      url: resolvedTarget.displayUrl,
+      securityLevel: this.getSecurityLevelForUrl(resolvedTarget.displayUrl),
     }
 
     this.tabs.set(id, tab)
     this.consoleLogs.set(id, [])
     this.networkLogs.set(id, [])
     this.webContentsIdToTabId.set(view.webContents.id, id)
+    this.findInPageStateByTabId.set(id, {
+      rect: null,
+      query: '',
+      matches: 0,
+      activeMatchOrdinal: 0,
+    })
     this.ensureNetworkLogging()
 
     // 在页面内跳转 bret:// 时转到内部页面
@@ -176,31 +351,39 @@ export class TabManager {
     
     // Listen for title updates
     view.webContents.on('page-title-updated', (_, title) => {
-      tab.title = title
-      this.sendToUI('tab:updated', { id, change: { title } })
-      this.updateHistoryTitle(tab.url, title)
+      const nextTitle = this.getInternalPageTitle(tab.url) || title
+      tab.title = nextTitle
+      this.sendToUI('tab:updated', { id, change: { title: nextTitle } })
+      this.updateHistoryTitle(tab.url, nextTitle, tab.favicon)
     })
 
     // Listen for URL updates (navigation)
     view.webContents.on('did-navigate', (_, newUrl) => {
       const displayUrl = this.toDisplayUrl(newUrl)
       tab.url = displayUrl
-      this.sendToUI('tab:updated', { id, change: { url: displayUrl } })
-      this.recordHistoryEntry(displayUrl, tab.title)
+      tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
+      this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel } })
+      this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
     })
     
     view.webContents.on('did-navigate-in-page', (_, newUrl) => {
       const displayUrl = this.toDisplayUrl(newUrl)
       tab.url = displayUrl
-      this.sendToUI('tab:updated', { id, change: { url: displayUrl } })
-      this.recordHistoryEntry(displayUrl, tab.title)
+      tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
+      this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel } })
+      this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
     })
 
     view.webContents.on('did-finish-load', () => {
+      this.updateFindInPageState(id, { matches: 0, activeMatchOrdinal: 0 })
       this.syncDownloadsToTab(tab)
       this.syncHistoryToTab(tab)
       this.syncSettingsToTab(tab)
       this.syncToolsConfigToTab(tab)
+      void this.resolveTabFavicon(tab)
+      if (this.activeTabId === id) {
+        this.syncFindInPageOverlay()
+      }
       if (this.isNewTabPageUrl(tab.url)) {
         this.sendToUI('tab:new-tab:did-finish-load', { id })
       }
@@ -218,15 +401,19 @@ export class TabManager {
 
       const displayUrl = this.toDisplayUrl(validatedURL)
       tab.url = displayUrl
-      tab.title = '无法访问此网站'
-      this.sendToUI('tab:updated', { id, change: { url: displayUrl, title: tab.title } })
-      this.recordHistoryEntry(displayUrl, tab.title)
+      tab.title = this.getNavigationErrorTitle('network')
+      tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
+      this.sendToUI('tab:updated', { id, change: { url: displayUrl, title: tab.title, securityLevel: tab.securityLevel } })
+      this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
 
       void this.navigationErrorRenderer.render(tab, {
         kind: 'network',
         url: validatedURL,
         errorCode,
         errorDescription,
+      }, {
+        language: this.getResolvedBrowserLanguage(),
+        theme: this.getResolvedBrowserTheme(),
       })
     })
 
@@ -239,8 +426,38 @@ export class TabManager {
     view.webContents.on('page-favicon-updated', (_, favicons) => {
       // favicons 是一个数组，通常取第一个（最高分辨率的）
       if (favicons && favicons.length > 0) {
-        tab.favicon = favicons[0]
-        this.sendToUI('tab:updated', { id, change: { favicon: favicons[0] } })
+        const normalizedFavicon = this.normalizeFaviconUrl(favicons[0], tab.url)
+        if (!normalizedFavicon) return
+        void this.updateTabFavicon(tab, normalizedFavicon)
+        this.refreshPendingBookmarkFavicon(id, normalizedFavicon)
+        this.refreshBookmarkFavicon(tab.url, normalizedFavicon)
+        this.refreshNewTabShortcutFavicon(tab.url, normalizedFavicon)
+      }
+    })
+
+    view.webContents.on('found-in-page', (_event, result: any) => {
+      const matches = typeof result?.matches === 'number' ? result.matches : 0
+      const activeMatchOrdinal = typeof result?.activeMatchOrdinal === 'number'
+        ? result.activeMatchOrdinal
+        : 0
+      this.updateFindInPageState(id, { matches, activeMatchOrdinal })
+      if (this.findInPageVisible && this.activeTabId === id) {
+        this.emitFindInPageState('overlay:find:update')
+      }
+    })
+
+    view.webContents.on('enter-html-full-screen', () => {
+      this.htmlFullscreenTabId = id
+      if (this.activeTabId === id) {
+        this.syncChromeVisibility()
+      }
+    })
+
+    view.webContents.on('leave-html-full-screen', () => {
+      if (this.htmlFullscreenTabId !== id) return
+      this.htmlFullscreenTabId = null
+      if (this.activeTabId === id) {
+        this.syncChromeVisibility()
       }
     })
 
@@ -262,7 +479,7 @@ export class TabManager {
     })
 
     // 通知 Renderer 创建了新标签页
-    this.sendToUI('tab:created', { id, title: tab.title, url: tab.url, favicon: tab.favicon })
+    this.sendToUI('tab:created', { id, title: tab.title, url: tab.url, favicon: tab.favicon, securityLevel: tab.securityLevel })
     
     // 始终激活新创建的标签页
     this.setActiveTab(id)
@@ -276,8 +493,15 @@ export class TabManager {
     const previousTabId = this.activeTabId
     const newTab = this.tabs.get(id)!
 
-    // 1. Remove previous view from window (if any)
-    // Note: In Electron's WebContentsView API, we manage visibility or add/remove from contentView
+    // 1. Add the new page view first so the window background never leaks through during tab switches.
+    if (this.canMutateWindowContentView()) {
+      this.window.contentView.addChildView(newTab.view, 0)
+    }
+    
+    // 2. Size the new view before detaching the previous one.
+    this.layoutManager.applyToPageView(newTab.view)
+
+    // 3. Remove previous view from window (if any)
     if (previousTabId !== null && previousTabId !== id) {
       const prevTab = this.tabs.get(previousTabId)
       if (prevTab && this.canMutateWindowContentView()) {
@@ -285,17 +509,11 @@ export class TabManager {
       }
     }
 
-    // 2. Add new view below the main renderer layer
-    if (this.canMutateWindowContentView()) {
-      this.window.contentView.addChildView(newTab.view, 0)
-    }
-    
-    // 3. Update bounds
-    this.layoutManager.applyToPageView(newTab.view)
-
     this.activeTabId = id
     this.sendToUI('tab:active', { id })
     this.syncToolsConfigToTab(newTab)
+    this.syncChromeVisibility()
+    this.syncFindInPageOverlay()
   }
 
   getActiveTab(): Tab | undefined {
@@ -311,12 +529,13 @@ export class TabManager {
     return this.tabs.get(id)
   }
 
-  listTabs(): Array<{ id: number; title: string; url: string; favicon?: string; active: boolean }> {
+  listTabs(): Array<{ id: number; title: string; url: string; favicon?: string; securityLevel: TabSecurityLevel; active: boolean }> {
     return Array.from(this.tabs.values()).map((tab) => ({
       id: tab.id,
       title: tab.title,
       url: tab.url,
       favicon: tab.favicon,
+      securityLevel: tab.securityLevel,
       active: tab.id === this.activeTabId,
     }))
   }
@@ -328,7 +547,14 @@ export class TabManager {
 
     const resolved = this.resolveTargetUrl(url)
     tab.url = resolved.displayUrl
-    this.sendToUI('tab:updated', { id, change: { url: resolved.displayUrl } })
+    tab.securityLevel = this.getSecurityLevelForUrl(resolved.displayUrl)
+    const internalTitle = this.getInternalPageTitle(resolved.displayUrl)
+    if (internalTitle) {
+      tab.title = internalTitle
+      this.sendToUI('tab:updated', { id, change: { url: resolved.displayUrl, title: internalTitle, securityLevel: tab.securityLevel } })
+    } else {
+      this.sendToUI('tab:updated', { id, change: { url: resolved.displayUrl, securityLevel: tab.securityLevel } })
+    }
     tab.view.webContents.loadURL(resolved.loadUrl)
   }
 
@@ -356,8 +582,15 @@ export class TabManager {
     this.consoleLogs.delete(id)
     this.networkLogs.delete(id)
     this.webContentsIdToTabId.delete(tabToClose.view.webContents.id)
+    this.findInPageStateByTabId.delete(id)
+    if (this.htmlFullscreenTabId === id) {
+      this.htmlFullscreenTabId = null
+      this.layoutManager.updateMetrics({ chromeHidden: false })
+    }
 
     if (this.tabs.size === 0) {
+      this.findInPageVisible = false
+      this.sendToUI('overlay:find:hide')
       this.sendToUI('tab:destroyed', { id })
       this.window.close()
       return
@@ -400,7 +633,11 @@ export class TabManager {
     this.consoleLogs.clear()
     this.networkLogs.clear()
     this.webContentsIdToTabId.clear()
+    this.findInPageStateByTabId.clear()
     this.activeTabId = null
+    this.findInPageVisible = false
+    this.htmlFullscreenTabId = null
+    this.layoutManager.updateMetrics({ chromeHidden: false })
   }
 
   reload(id: number) {
@@ -413,6 +650,74 @@ export class TabManager {
 
   goForward(id: number) {
     this.tabs.get(id)?.view.webContents.goForward()
+  }
+
+  showFindInPage(rect?: { x?: number; y?: number; width?: number; height?: number }) {
+    const activeTab = this.getActiveTab()
+    if (!activeTab) return
+    this.findInPageVisible = true
+    if (rect) {
+      this.updateFindInPageState(activeTab.id, {
+        rect: {
+          x: typeof rect.x === 'number' ? rect.x : 0,
+          y: typeof rect.y === 'number' ? rect.y : 0,
+          width: typeof rect.width === 'number' ? rect.width : 420,
+          height: typeof rect.height === 'number' ? rect.height : 48,
+        },
+      })
+    } else {
+      this.sendToUI('find:request-open')
+      return
+    }
+    this.emitFindInPageState('overlay:find:show')
+  }
+
+  hideFindInPage() {
+    const activeTab = this.getActiveTab()
+    if (activeTab && !activeTab.view.webContents.isDestroyed()) {
+      activeTab.view.webContents.stopFindInPage('clearSelection')
+      activeTab.view.webContents.focus()
+      this.updateFindInPageState(activeTab.id, { matches: 0, activeMatchOrdinal: 0 })
+    }
+    this.findInPageVisible = false
+    this.sendToUI('overlay:find:hide')
+  }
+
+  updateFindInPageQuery(query: string) {
+    const activeTab = this.getActiveTab()
+    if (!activeTab) return
+
+    this.updateFindInPageState(activeTab.id, {
+      query,
+      matches: 0,
+      activeMatchOrdinal: 0,
+    })
+
+    if (!query.trim()) {
+      activeTab.view.webContents.stopFindInPage('clearSelection')
+      if (this.findInPageVisible) {
+        this.emitFindInPageState('overlay:find:update')
+      }
+      return
+    }
+
+    activeTab.view.webContents.findInPage(query, {
+      findNext: false,
+      forward: true,
+      matchCase: false,
+    })
+  }
+
+  findInPage(forward: boolean) {
+    const activeTab = this.getActiveTab()
+    if (!activeTab) return
+    const state = this.getFindInPageState(activeTab.id)
+    if (!state.query.trim()) return
+    activeTab.view.webContents.findInPage(state.query, {
+      findNext: true,
+      forward,
+      matchCase: false,
+    })
   }
 
   // Called when layout metrics change (window resize, sidebar toggle)
@@ -452,12 +757,605 @@ export class TabManager {
     return this.downloadRecords.slice(0, safeLimit).map((item) => ({ ...item }))
   }
 
+  getActiveDownloadIndicator() {
+    const active = this.downloadRecords.find((item) => item.state === 'in_progress')
+    if (!active) return null
+    return {
+      id: active.id,
+      filename: active.filename,
+      receivedBytes: active.receivedBytes,
+      totalBytes: active.totalBytes,
+      progress: active.totalBytes > 0 ? Math.max(0, Math.min(1, active.receivedBytes / active.totalBytes)) : null,
+    }
+  }
+
   getBrowserSettings(): BrowserSettings {
-    return { ...this.browserSettings }
+    return {
+      ...this.browserSettings,
+      newTabShortcuts: this.browserSettings.newTabShortcuts.map((item) => ({ ...item })),
+    }
+  }
+
+  updateBrowserSettings(patch: Partial<BrowserSettings>) {
+    const previousResolvedLanguage = this.getResolvedBrowserLanguage()
+    const next: BrowserSettings = { ...this.browserSettings }
+
+    if (typeof patch.searchEngine === 'string' && isSearchEngineKey(patch.searchEngine)) {
+      next.searchEngine = patch.searchEngine
+    }
+    if (typeof patch.homePage === 'string') {
+      const trimmed = patch.homePage.trim()
+      next.homePage = trimmed || DEFAULT_BROWSER_SETTINGS.homePage
+    }
+    if (typeof patch.askBeforeDownload === 'boolean') {
+      next.askBeforeDownload = patch.askBeforeDownload
+    }
+    if (typeof patch.sendDoNotTrack === 'boolean') {
+      next.sendDoNotTrack = patch.sendDoNotTrack
+    }
+    if (typeof patch.blockThirdPartyCookies === 'boolean') {
+      next.blockThirdPartyCookies = patch.blockThirdPartyCookies
+    }
+    if (typeof patch.language === 'string' && isBrowserLanguage(patch.language)) {
+      next.language = patch.language
+    }
+    if (typeof patch.theme === 'string' && isBrowserTheme(patch.theme)) {
+      next.theme = patch.theme
+    }
+    if (typeof patch.bookmarksBarMode === 'string' && isBookmarksBarMode(patch.bookmarksBarMode)) {
+      next.bookmarksBarMode = patch.bookmarksBarMode
+    }
+    if (Array.isArray(patch.newTabShortcuts)) {
+      next.newTabShortcuts = this.normalizeNewTabShortcuts(patch.newTabShortcuts)
+    }
+
+    this.browserSettings = next
+    this.applyNativeThemeSource()
+    saveSettingsToDisk(this.settingsStoragePath, this.browserSettings)
+    if (previousResolvedLanguage !== this.getResolvedBrowserLanguage()) {
+      this.refreshInternalTabTitles()
+    }
+    this.onBrowserSettingsUpdated?.(this.getBrowserSettings())
+    this.broadcastSettingsUpdate()
+    if (Array.isArray(patch.newTabShortcuts)) {
+      void this.migratePersistedNewTabFavicons()
+    }
+    return this.getBrowserSettings()
   }
 
   getHistoryRecords(): HistoryRecord[] {
     return this.historyRecords.map((item) => ({ ...item }))
+  }
+
+  getBookmarks(): BookmarkItem[] {
+    return JSON.parse(JSON.stringify(this.bookmarkItems))
+  }
+
+  addBookmark(input: { title: string; url: string; favicon?: string; folderId?: string | null; sourceTabId?: number | null }): BookmarkLink {
+    const now = Date.now()
+    const item: BookmarkLink = {
+      id: `bookmark-${this.nextBookmarkRecordId++}`,
+      type: 'bookmark',
+      title: input.title || input.url,
+      url: input.url,
+      favicon: input.favicon,
+      createdAt: now,
+      updatedAt: now,
+    }
+    this.insertBookmarkItem(item, input.folderId ?? null)
+    if (typeof input.sourceTabId === 'number' && Number.isFinite(input.sourceTabId)) {
+      this.pendingBookmarkFaviconUpdates.set(input.sourceTabId, item.id)
+    }
+    this.persistBookmarks()
+    if (item.favicon) {
+      void this.cacheBookmarkFaviconForItem(item.id, item.favicon)
+    }
+    return item
+  }
+
+  addBookmarkFolder(input: { title: string; folderId?: string | null }): BookmarkFolder {
+    const now = Date.now()
+    const item: BookmarkFolder = {
+      id: `bookmark-${this.nextBookmarkRecordId++}`,
+      type: 'folder',
+      title: input.title || '新文件夹',
+      createdAt: now,
+      updatedAt: now,
+      children: [],
+    }
+    this.insertBookmarkItem(item, input.folderId ?? null)
+    this.persistBookmarks()
+    return item
+  }
+
+  updateBookmark(id: string, patch: { title?: string; url?: string; favicon?: string }) {
+    const updated = this.updateBookmarkItem(this.bookmarkItems, id, patch)
+    if (updated) {
+      this.persistBookmarks()
+      if (updated.type === 'bookmark' && patch.favicon) {
+        void this.cacheBookmarkFaviconForItem(updated.id, patch.favicon)
+      }
+    }
+    return updated
+  }
+
+  moveBookmark(id: string, target: { folderId?: string | null; index?: number | null }) {
+    if (!id) return null
+    const extracted = this.extractBookmarkItem(this.bookmarkItems, id)
+    if (!extracted) return null
+
+    const folderId = target.folderId ?? null
+    const targetIndex = typeof target.index === 'number' ? target.index : null
+
+    if (folderId && extracted.item.type === 'folder') {
+      const destination = this.findBookmarkById(extracted.item.children, folderId)
+      if (destination) {
+        this.insertBookmarkItem(extracted.item, extracted.parentId, extracted.index)
+        return null
+      }
+    }
+
+    const inserted = this.insertBookmarkItem(extracted.item, folderId, targetIndex)
+    if (!inserted) {
+      this.insertBookmarkItem(extracted.item, extracted.parentId, extracted.index)
+      return null
+    }
+
+    this.persistBookmarks()
+    return extracted.item
+  }
+
+  deleteBookmark(id: string) {
+    const removed = this.removeBookmarkItem(this.bookmarkItems, id)
+    if (removed) {
+      this.persistBookmarks()
+    }
+    return removed
+  }
+
+  toggleBookmark(input: { title: string; url: string; favicon?: string; sourceTabId?: number | null }) {
+    const existing = this.findBookmarkByUrl(this.bookmarkItems, input.url)
+    if (existing) {
+      this.deleteBookmark(existing.id)
+      if (typeof input.sourceTabId === 'number' && Number.isFinite(input.sourceTabId)) {
+        this.pendingBookmarkFaviconUpdates.delete(input.sourceTabId)
+      }
+      return { bookmarked: false as const, item: null }
+    }
+    const item = this.addBookmark(input)
+    return { bookmarked: true as const, item }
+  }
+
+  isBookmarked(url: string) {
+    return Boolean(this.findBookmarkByUrl(this.bookmarkItems, url))
+  }
+
+  private insertBookmarkItem(item: BookmarkItem, folderId: string | null, index?: number | null) {
+    const insertIntoList = (list: BookmarkItem[]) => {
+      if (typeof index === 'number' && Number.isFinite(index)) {
+        const normalizedIndex = Math.max(0, Math.min(index, list.length))
+        list.splice(normalizedIndex, 0, item)
+      } else {
+        list.push(item)
+      }
+    }
+
+    if (!folderId) {
+      insertIntoList(this.bookmarkItems)
+      return true
+    }
+    const target = this.findBookmarkById(this.bookmarkItems, folderId)
+    if (target?.type === 'folder') {
+      insertIntoList(target.children)
+      target.updatedAt = Date.now()
+      return true
+    }
+    return false
+  }
+
+  private updateBookmarkItem(items: BookmarkItem[], id: string, patch: { title?: string; url?: string; favicon?: string }): BookmarkItem | null {
+    for (const item of items) {
+      if (item.id === id) {
+        item.title = patch.title ?? item.title
+        item.updatedAt = Date.now()
+        if (item.type === 'bookmark') {
+          item.url = patch.url ?? item.url
+          item.favicon = patch.favicon ?? item.favicon
+        }
+        return item
+      }
+      if (item.type === 'folder') {
+        const nested = this.updateBookmarkItem(item.children, id, patch)
+        if (nested) {
+          item.updatedAt = Date.now()
+          return nested
+        }
+      }
+    }
+    return null
+  }
+
+  private removeBookmarkItem(items: BookmarkItem[], id: string): boolean {
+    const index = items.findIndex((item) => item.id === id)
+    if (index >= 0) {
+      items.splice(index, 1)
+      return true
+    }
+    return items.some((item) => item.type === 'folder' && this.removeBookmarkItem(item.children, id))
+  }
+
+  private extractBookmarkItem(
+    items: BookmarkItem[],
+    id: string,
+    parentId: string | null = null,
+  ): { item: BookmarkItem; index: number; parentId: string | null } | null {
+    const index = items.findIndex((item) => item.id === id)
+    if (index >= 0) {
+      const [item] = items.splice(index, 1)
+      return { item, index, parentId }
+    }
+
+    for (const item of items) {
+      if (item.type !== 'folder') continue
+      const nested = this.extractBookmarkItem(item.children, id, item.id)
+      if (nested) {
+        item.updatedAt = Date.now()
+        return nested
+      }
+    }
+
+    return null
+  }
+
+  private findBookmarkById(items: BookmarkItem[], id: string): BookmarkItem | null {
+    for (const item of items) {
+      if (item.id === id) return item
+      if (item.type === 'folder') {
+        const nested = this.findBookmarkById(item.children, id)
+        if (nested) return nested
+      }
+    }
+    return null
+  }
+
+  private findBookmarkByUrl(items: BookmarkItem[], url: string): BookmarkLink | null {
+    for (const item of items) {
+      if (item.type === 'bookmark' && item.url === url) return item
+      if (item.type === 'folder') {
+        const nested = this.findBookmarkByUrl(item.children, url)
+        if (nested) return nested
+      }
+    }
+    return null
+  }
+
+  private refreshBookmarkFavicon(url: string, favicon: string) {
+    const normalizedUrl = String(url || '').trim()
+    const normalizedFavicon = String(favicon || '').trim()
+    if (!normalizedUrl || !normalizedFavicon) return
+
+    void this.cacheBookmarkFaviconByUrl(normalizedUrl, normalizedFavicon)
+  }
+
+  private normalizeShortcutUrl(url: string) {
+    const normalized = String(url || '').trim()
+    if (!normalized) return null
+    if (/^bret:\/\//i.test(normalized)) return normalized.toLowerCase()
+    try {
+      const parsed = new URL(normalized)
+      if (!/^https?:$/i.test(parsed.protocol)) return normalized
+      const host = parsed.hostname.replace(/^www\./i, '').toLowerCase()
+      const pathname = (parsed.pathname || '/').replace(/\/+$/, '') || '/'
+      return `${parsed.protocol.toLowerCase()}//${host}${pathname}`
+    } catch {
+      return normalized
+    }
+  }
+
+  private normalizeNewTabShortcuts(shortcuts: BrowserSettings['newTabShortcuts']): BrowserSettings['newTabShortcuts'] {
+    const normalized = shortcuts
+      .map((item) => {
+        const id = typeof item?.id === 'string' ? item.id.trim() : ''
+        const name = typeof item?.name === 'string' ? item.name.trim() : ''
+        const url = typeof item?.url === 'string' ? item.url.trim() : ''
+        const favicon = typeof item?.favicon === 'string' ? item.favicon.trim() : ''
+        if (!id || !name || !url) return null
+        const nextItem: NewTabShortcut = { id, name, url }
+        if (favicon) nextItem.favicon = favicon
+        return nextItem
+      })
+      .filter((item): item is NewTabShortcut => Boolean(item))
+      .slice(0, 10)
+
+    return normalized.length ? normalized : DEFAULT_BROWSER_SETTINGS.newTabShortcuts.map((item) => ({ ...item }))
+  }
+
+  private refreshNewTabShortcutFavicon(url: string, favicon: string) {
+    const normalizedUrl = this.normalizeShortcutUrl(url)
+    const normalizedFavicon = String(favicon || '').trim()
+    if (!normalizedUrl || !normalizedFavicon) return
+
+    void this.cacheNewTabShortcutFavicon(normalizedUrl, normalizedFavicon)
+  }
+
+  private async cacheNewTabShortcutFavicon(normalizedUrl: string, favicon: string) {
+    const cachedFavicon = await this.cacheFaviconToLocalUrl(favicon)
+    if (!cachedFavicon) return
+
+    let changed = false
+    const nextShortcuts = this.browserSettings.newTabShortcuts.map((item) => {
+      if (this.normalizeShortcutUrl(item.url) !== normalizedUrl) return item
+      if (item.favicon === cachedFavicon) return item
+      changed = true
+      return { ...item, favicon: cachedFavicon }
+    })
+
+    if (!changed) return
+
+    this.browserSettings = {
+      ...this.browserSettings,
+      newTabShortcuts: nextShortcuts,
+    }
+    saveSettingsToDisk(this.settingsStoragePath, this.browserSettings)
+    this.onBrowserSettingsUpdated?.(this.getBrowserSettings())
+    this.broadcastSettingsUpdate()
+  }
+
+  private refreshPendingBookmarkFavicon(tabId: number, favicon: string) {
+    const bookmarkId = this.pendingBookmarkFaviconUpdates.get(tabId)
+    const normalizedFavicon = String(favicon || '').trim()
+    if (!bookmarkId || !normalizedFavicon) return
+    void this.cacheBookmarkFaviconForItem(bookmarkId, normalizedFavicon)
+    this.pendingBookmarkFaviconUpdates.delete(tabId)
+  }
+
+  private normalizeFaviconUrl(rawFavicon: string, pageUrl: string) {
+    const raw = String(rawFavicon || '').trim()
+    const base = String(pageUrl || '').trim()
+    if (!raw) return ''
+    if (/^data:/i.test(raw) || /^blob:/i.test(raw)) return raw
+    try {
+      return new URL(raw, base).toString()
+    } catch {
+      return raw
+    }
+  }
+
+  private async cacheBookmarkFaviconByUrl(url: string, favicon: string) {
+    const cachedFavicon = await this.cacheFaviconToLocalUrl(favicon)
+    if (!cachedFavicon) return
+    const updated = this.updateBookmarkFaviconByUrl(this.bookmarkItems, url, cachedFavicon)
+    if (updated) {
+      this.persistBookmarks()
+    }
+  }
+
+  private async cacheBookmarkFaviconForItem(bookmarkId: string, favicon: string) {
+    const cachedFavicon = await this.cacheFaviconToLocalUrl(favicon)
+    if (!cachedFavicon) return
+    const updated = this.updateBookmarkItem(this.bookmarkItems, bookmarkId, { favicon: cachedFavicon })
+    if (updated) {
+      this.persistBookmarks()
+    }
+  }
+
+  private async cacheFaviconToLocalUrl(favicon: string) {
+    const normalizedFavicon = String(favicon || '').trim()
+    if (!normalizedFavicon) return ''
+    if (normalizedFavicon.startsWith('file://')) {
+      try {
+        const filePath = fileURLToPath(normalizedFavicon)
+        const buffer = fs.readFileSync(filePath)
+        const mimeType = this.inferImageMimeType(filePath) || 'image/png'
+        return this.toDataUrl(buffer, mimeType)
+      } catch {
+        return normalizedFavicon
+      }
+    }
+    if (normalizedFavicon.startsWith('/')) return normalizedFavicon
+
+    try {
+      if (normalizedFavicon.startsWith('data:image/')) {
+        const match = normalizedFavicon.match(/^data:([^;,]+)?(?:;charset=[^;,]+)?;base64,(.+)$/i)
+        if (!match) return normalizedFavicon
+        const mimeType = match[1] || 'image/png'
+        const buffer = Buffer.from(match[2], 'base64')
+        return this.writeFaviconCache(buffer, mimeType)
+      }
+
+      const response = await fetch(normalizedFavicon)
+      if (!response.ok) return normalizedFavicon
+      const arrayBuffer = await response.arrayBuffer()
+      const buffer = Buffer.from(arrayBuffer)
+      const mimeType = response.headers.get('content-type') || this.inferImageMimeType(normalizedFavicon) || 'image/png'
+      return this.writeFaviconCache(buffer, mimeType)
+    } catch {
+      return normalizedFavicon
+    }
+  }
+
+  private writeFaviconCache(buffer: Buffer, mimeType: string) {
+    const extension = this.getImageExtension(mimeType)
+    const digest = createHash('sha256').update(buffer).digest('hex')
+    const filePath = path.join(this.faviconCacheDir, `${digest}${extension}`)
+    if (!fs.existsSync(filePath)) {
+      fs.writeFileSync(filePath, buffer)
+    }
+    return this.toDataUrl(buffer, mimeType)
+  }
+
+  private toDataUrl(buffer: Buffer, mimeType: string) {
+    return `data:${mimeType};base64,${buffer.toString('base64')}`
+  }
+
+  private getImageExtension(mimeType: string) {
+    const normalized = String(mimeType || '').toLowerCase()
+    if (normalized.includes('png')) return '.png'
+    if (normalized.includes('jpeg') || normalized.includes('jpg')) return '.jpg'
+    if (normalized.includes('webp')) return '.webp'
+    if (normalized.includes('gif')) return '.gif'
+    if (normalized.includes('svg')) return '.svg'
+    if (normalized.includes('x-icon') || normalized.includes('ico') || normalized.includes('icon')) return '.ico'
+    return '.img'
+  }
+
+  private inferImageMimeType(url: string) {
+    const lowered = String(url || '').toLowerCase()
+    if (lowered.endsWith('.png')) return 'image/png'
+    if (lowered.endsWith('.jpg') || lowered.endsWith('.jpeg')) return 'image/jpeg'
+    if (lowered.endsWith('.webp')) return 'image/webp'
+    if (lowered.endsWith('.gif')) return 'image/gif'
+    if (lowered.endsWith('.svg')) return 'image/svg+xml'
+    if (lowered.endsWith('.ico')) return 'image/x-icon'
+    return null
+  }
+
+  private async migratePersistedBookmarkFavicons() {
+    const bookmarkEntries = this.collectBookmarkLinks(this.bookmarkItems)
+    let changed = false
+
+    for (const bookmark of bookmarkEntries) {
+      const favicon = String(bookmark.favicon || '').trim()
+      if (!favicon || favicon.startsWith('file://') || favicon.startsWith('/')) continue
+      const cached = await this.cacheFaviconToLocalUrl(favicon)
+      if (!cached || cached === favicon) continue
+      bookmark.favicon = cached
+      bookmark.updatedAt = Date.now()
+      changed = true
+    }
+
+    if (changed) {
+      this.persistBookmarks()
+    }
+  }
+
+  private collectBookmarkLinks(items: BookmarkItem[]): BookmarkLink[] {
+    const links: BookmarkLink[] = []
+    for (const item of items) {
+      if (item.type === 'bookmark') {
+        links.push(item)
+        continue
+      }
+      links.push(...this.collectBookmarkLinks(item.children))
+    }
+    return links
+  }
+
+  private async migratePersistedNewTabFavicons() {
+    let changed = false
+    const nextShortcuts: BrowserSettings['newTabShortcuts'] = []
+
+    for (const shortcut of this.browserSettings.newTabShortcuts) {
+      const favicon = String(shortcut.favicon || '').trim()
+      if (!favicon || favicon.startsWith('file://') || favicon.startsWith('/')) {
+        nextShortcuts.push(shortcut)
+        continue
+      }
+      const cached = await this.cacheFaviconToLocalUrl(favicon)
+      if (!cached || cached === favicon) {
+        nextShortcuts.push(shortcut)
+        continue
+      }
+      nextShortcuts.push({ ...shortcut, favicon: cached })
+      changed = true
+    }
+
+    if (!changed) return
+
+    this.browserSettings = {
+      ...this.browserSettings,
+      newTabShortcuts: nextShortcuts,
+    }
+    saveSettingsToDisk(this.settingsStoragePath, this.browserSettings)
+    this.onBrowserSettingsUpdated?.(this.getBrowserSettings())
+    this.broadcastSettingsUpdate()
+  }
+
+  private toComparableBookmarkUrl(url: string) {
+    try {
+      const parsed = new URL(url)
+      if (!/^https?:$/i.test(parsed.protocol)) return null
+      const host = parsed.hostname.replace(/^www\./i, '').toLowerCase()
+      const pathname = (parsed.pathname || '/').replace(/\/+$/, '') || '/'
+      return `${host}${pathname}`
+    } catch {
+      return null
+    }
+  }
+
+  private async resolveTabFavicon(tab: Tab) {
+    if (!this.isHttpLikeUrl(tab.url)) return
+    if (tab.view.webContents.isDestroyed()) return
+
+    try {
+      const favicon = await tab.view.webContents.executeJavaScript(`
+        (() => {
+          const links = Array.from(document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]'))
+            .map((link) => link.getAttribute('href'))
+            .filter(Boolean)
+          const candidate = links[0]
+          if (candidate) {
+            return new URL(candidate, window.location.href).toString()
+          }
+          return new URL('/favicon.ico', window.location.origin).toString()
+        })()
+      `, true)
+
+      const normalizedFavicon = this.normalizeFaviconUrl(String(favicon || '').trim(), tab.url)
+      if (!normalizedFavicon) return
+      await this.updateTabFavicon(tab, normalizedFavicon)
+      this.refreshPendingBookmarkFavicon(tab.id, normalizedFavicon)
+      this.refreshBookmarkFavicon(tab.url, normalizedFavicon)
+      this.refreshNewTabShortcutFavicon(tab.url, normalizedFavicon)
+    } catch {
+      // Ignore pages that block script execution or haven't finished exposing the DOM yet.
+    }
+  }
+
+  private async updateTabFavicon(tab: Tab, favicon: string) {
+    const nextFavicon = await this.cacheFaviconToLocalUrl(favicon) || favicon
+    if (tab.favicon === nextFavicon) return
+    tab.favicon = nextFavicon
+    this.sendToUI('tab:updated', { id: tab.id, change: { favicon: nextFavicon } })
+    this.updateHistoryFavicon(tab.url, nextFavicon)
+  }
+
+  private updateHistoryFavicon(url: string, favicon: string) {
+    if (!url || !favicon || !this.shouldTrackHistory(url)) return
+    const existing = this.historyRecords.find((item) => item.url === url)
+    if (!existing || existing.favicon === favicon) return
+    existing.favicon = favicon
+    saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
+    this.broadcastHistoryUpdate()
+  }
+
+  private updateBookmarkFaviconByUrl(items: BookmarkItem[], url: string, favicon: string): boolean {
+    const comparableUrl = this.toComparableBookmarkUrl(url)
+    let changed = false
+    for (const item of items) {
+      if (item.type === 'bookmark') {
+        const sameExactUrl = item.url === url
+        const sameComparableUrl = comparableUrl !== null && this.toComparableBookmarkUrl(item.url) === comparableUrl
+        if (!sameExactUrl && !sameComparableUrl) continue
+        if (item.favicon === favicon) continue
+        if (item.favicon && item.favicon !== this.defaultBookmarkFavicon) continue
+        item.favicon = favicon
+        item.updatedAt = Date.now()
+        changed = true
+        continue
+      }
+
+      if (this.updateBookmarkFaviconByUrl(item.children, url, favicon)) {
+        item.updatedAt = Date.now()
+        changed = true
+      }
+    }
+    return changed
+  }
+
+  private persistBookmarks() {
+    saveBookmarksToDisk(this.bookmarksStoragePath, this.bookmarkItems)
+    this.sendToUI('browser:bookmarks:update', this.getBookmarks())
   }
 
   private resolvePublicFileUrl(fileName: string) {
@@ -516,6 +1414,14 @@ export class TabManager {
     return url.toLowerCase().startsWith('bret://tools')
   }
 
+  private isAgentPageUrl(url: string) {
+    return url.toLowerCase().startsWith('bret://agent')
+  }
+
+  private isErrorPageUrl(url: string) {
+    return url.toLowerCase().endsWith('/bret-error.html')
+  }
+
   private isNewTabPageUrl(url: string) {
     return url.toLowerCase().endsWith('/new-tab.html') || url.toLowerCase().startsWith('bret://newtab')
   }
@@ -524,6 +1430,50 @@ export class TabManager {
     if (!url) return false
     const lower = url.toLowerCase()
     return lower.startsWith('http://') || lower.startsWith('https://')
+  }
+
+  private getResolvedBrowserLanguage(): 'en' | 'zh-CN' {
+    if (this.browserSettings.language === 'en' || this.browserSettings.language === 'zh-CN') {
+      return this.browserSettings.language
+    }
+    return app.getLocale().toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+  }
+
+  private getResolvedBrowserTheme(): 'light' | 'dark' {
+    if (this.browserSettings.theme === 'light' || this.browserSettings.theme === 'dark') {
+      return this.browserSettings.theme
+    }
+    return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  }
+
+  private getNavigationErrorTitle(kind: 'http' | 'network') {
+    const language = this.getResolvedBrowserLanguage()
+    if (kind === 'http') {
+      return language === 'en' ? 'This page is not working' : '该网页无法正常运作'
+    }
+    return language === 'en' ? "This site can't be reached" : '无法访问此网站'
+  }
+
+  private getInternalPageTitle(url: string) {
+    const lower = url.toLowerCase()
+    const language = this.getResolvedBrowserLanguage()
+    if (lower.startsWith('bret://downloads')) return language === 'en' ? 'Downloads' : '下载管理'
+    if (lower.startsWith('bret://settings')) return language === 'en' ? 'Settings' : '设置'
+    if (lower.startsWith('bret://history')) return language === 'en' ? 'History' : '历史记录'
+    if (lower.startsWith('bret://tools')) return language === 'en' ? 'Tools' : '工具管理'
+    if (this.isAgentPageUrl(lower)) return language === 'en' ? 'Bret Agent' : 'Bret 助手'
+    if (this.isNewTabPageUrl(lower)) return language === 'en' ? 'New Tab' : '新标签页'
+    return null
+  }
+
+  private refreshInternalTabTitles() {
+    for (const [id, tab] of this.tabs.entries()) {
+      const internalTitle = this.getInternalPageTitle(tab.url)
+      if (!internalTitle || internalTitle === tab.title) continue
+      tab.title = internalTitle
+      this.sendToUI('tab:updated', { id, change: { title: internalTitle } })
+      this.updateHistoryTitle(tab.url, internalTitle, tab.favicon)
+    }
   }
 
   private resolveTargetUrl(inputUrl: string): { loadUrl: string; displayUrl: string } {
@@ -625,13 +1575,11 @@ export class TabManager {
     if (!action) return
 
     if (action === 'reset') {
-      this.browserSettings = { ...DEFAULT_BROWSER_SETTINGS }
-      saveSettingsToDisk(this.settingsStoragePath, this.browserSettings)
-      this.broadcastSettingsUpdate()
+      this.updateBrowserSettings({ ...DEFAULT_BROWSER_SETTINGS })
     }
 
     if (action === 'set') {
-      const next: BrowserSettings = { ...this.browserSettings }
+      const next: Partial<BrowserSettings> = {}
       const searchEngine = params.get('searchEngine')
       if (isSearchEngineKey(searchEngine)) {
         next.searchEngine = searchEngine
@@ -639,20 +1587,29 @@ export class TabManager {
 
       const homePage = params.get('homePage')
       if (typeof homePage === 'string') {
-        const trimmed = homePage.trim()
-        next.homePage = trimmed || DEFAULT_BROWSER_SETTINGS.homePage
+        next.homePage = homePage
       }
 
-      next.askBeforeDownload = parseBooleanParam(params.get('askBeforeDownload'), next.askBeforeDownload)
-      next.sendDoNotTrack = parseBooleanParam(params.get('sendDoNotTrack'), next.sendDoNotTrack)
+      next.askBeforeDownload = parseBooleanParam(params.get('askBeforeDownload'), this.browserSettings.askBeforeDownload)
+      next.sendDoNotTrack = parseBooleanParam(params.get('sendDoNotTrack'), this.browserSettings.sendDoNotTrack)
       next.blockThirdPartyCookies = parseBooleanParam(
         params.get('blockThirdPartyCookies'),
-        next.blockThirdPartyCookies,
+        this.browserSettings.blockThirdPartyCookies,
       )
+      const language = params.get('language')
+      if (isBrowserLanguage(language)) {
+        next.language = language
+      }
+      const theme = params.get('theme')
+      if (isBrowserTheme(theme)) {
+        next.theme = theme
+      }
+      const bookmarksBarMode = params.get('bookmarksBarMode')
+      if (isBookmarksBarMode(bookmarksBarMode)) {
+        next.bookmarksBarMode = bookmarksBarMode
+      }
 
-      this.browserSettings = next
-      saveSettingsToDisk(this.settingsStoragePath, this.browserSettings)
-      this.broadcastSettingsUpdate()
+      this.updateBrowserSettings(next)
     }
 
     params.delete('action')
@@ -661,9 +1618,12 @@ export class TabManager {
     params.delete('askBeforeDownload')
     params.delete('sendDoNotTrack')
     params.delete('blockThirdPartyCookies')
+    params.delete('language')
+    params.delete('theme')
+    params.delete('bookmarksBarMode')
   }
 
-  private recordHistoryEntry(url: string, title?: string) {
+  private recordHistoryEntry(url: string, title?: string, favicon?: string) {
     if (!this.shouldTrackHistory(url)) return
 
     const now = Date.now()
@@ -675,6 +1635,9 @@ export class TabManager {
       existing.visitCount += 1
       if (title) {
         existing.title = title
+      }
+      if (favicon) {
+        existing.favicon = favicon
       }
       this.historyRecords = [
         existing,
@@ -689,6 +1652,7 @@ export class TabManager {
       id: `history-${this.nextHistoryRecordId++}`,
       url: normalizedUrl,
       title: title || normalizedUrl,
+      favicon,
       lastVisited: now,
       visitCount: 1,
     }
@@ -701,11 +1665,14 @@ export class TabManager {
     this.broadcastHistoryUpdate()
   }
 
-  private updateHistoryTitle(url: string, title: string) {
+  private updateHistoryTitle(url: string, title: string, favicon?: string) {
     if (!title || !this.shouldTrackHistory(url)) return
     const existing = this.historyRecords.find((item) => item.url === url)
     if (!existing) return
     existing.title = title
+    if (favicon) {
+      existing.favicon = favicon
+    }
     saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
     this.broadcastHistoryUpdate()
   }
@@ -810,6 +1777,7 @@ export class TabManager {
   }
 
   private broadcastDownloadsUpdate() {
+    this.sendToUI('browser:downloads:active-update', this.getActiveDownloadIndicator())
     for (const tab of this.tabs.values()) {
       this.syncDownloadsToTab(tab)
     }
@@ -851,14 +1819,24 @@ export class TabManager {
   }
 
   private broadcastSettingsUpdate() {
+    this.applyWindowBackgroundColor()
     this.sendToUI('browser:settings:update', this.browserSettings)
     for (const tab of this.tabs.values()) {
+      this.applyViewBackgroundColor(tab.view)
       this.syncSettingsToTab(tab)
     }
   }
 
   private syncSettingsToTab(tab: Tab) {
-    if (!this.isSettingsPageUrl(tab.url) && !this.isNewTabPageUrl(tab.url)) return
+    if (
+      !this.isSettingsPageUrl(tab.url) &&
+      !this.isNewTabPageUrl(tab.url) &&
+      !this.isDownloadsPageUrl(tab.url) &&
+      !this.isHistoryPageUrl(tab.url) &&
+      !this.isToolsPageUrl(tab.url) &&
+      !this.isAgentPageUrl(tab.url) &&
+      !this.isErrorPageUrl(tab.url)
+    ) return
 
     const payload = JSON.stringify(this.browserSettings).replace(/</g, '\\u003c')
     const settingsConfigPayload = JSON.stringify({
@@ -934,6 +1912,9 @@ export class TabManager {
           url: details.url,
           statusCode: details.statusCode,
           statusText,
+        }, {
+          language: this.getResolvedBrowserLanguage(),
+          theme: this.getResolvedBrowserTheme(),
         })
       }
     })

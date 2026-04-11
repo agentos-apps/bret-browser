@@ -15,10 +15,42 @@ export function registerAgentHandlers(context: ManagerContext) {
     return await context.agentExecutor?.executeTool(toolCall)
   })
 
-  // 确保 Agent Bridge 已注册
-  ipcMain.handle('agent:ensure-bridge', async (_, token?: string | null) => {
-    if (!context.backendBridge) return false
-    await context.backendBridge.ensureRegistered(token)
+  ipcMain.handle('agent:session:create', async () => {
+    return context.localAgentService?.createSession() || null
+  })
+
+  ipcMain.handle('agent:session:list', async () => {
+    return context.localAgentService?.listSessions() || []
+  })
+
+  ipcMain.handle('agent:session:get', async (_, sessionId: string) => {
+    if (!sessionId) return null
+    return context.localAgentService?.getSession(sessionId) || null
+  })
+
+  ipcMain.handle('agent:model:list', async () => {
+    return await context.localAgentService?.listModels() || []
+  })
+
+  ipcMain.handle('agent:session:upsert', async (_, snapshot) => {
+    if (!snapshot) return null
+    return context.localAgentService?.upsertSession(snapshot) || null
+  })
+
+  ipcMain.handle('agent:session:delete', async (_, sessionId: string) => {
+    if (!sessionId) return false
+    context.localAgentService?.deleteSession(sessionId)
     return true
+  })
+
+  ipcMain.handle('agent:run:start', async (event, payload) => {
+    if (!context.localAgentService) {
+      throw new Error('LocalAgentService not initialized')
+    }
+    return await context.localAgentService.startRun(event.sender, payload)
+  })
+
+  ipcMain.handle('agent:run:stop', async (_, runId?: string) => {
+    return context.localAgentService?.stopRun(runId) || { ok: true, stopped: false, runId: null }
   })
 }

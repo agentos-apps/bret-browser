@@ -1,11 +1,29 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Sidebar } from '@/components/Browser/Sidebar';
+import { AgentSidebarFrame } from '@/components/Browser/AgentSidebarFrame';
+import { useBrowserPreferences } from '@/settings/browserPreferences';
+
+const SIDEBAR_WIDTH_STORAGE_KEY = 'bret-sidebar-width';
+const DEFAULT_SIDEBAR_WIDTH = 620;
+
+function readStoredSidebarWidth() {
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 340) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage failures
+  }
+  return DEFAULT_SIDEBAR_WIDTH;
+}
 
 export const SideViewApp: React.FC = () => {
-  const [sidebarWidth, setSidebarWidth] = useState(620);
+  const [sidebarWidth, setSidebarWidth] = useState(() => readStoredSidebarWidth());
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [windowWidth, setWindowWidth] = useState<number | null>(null);
   const rafRef = useRef<number | null>(null);
+  const { theme } = useBrowserPreferences();
 
   const updateLayout = useCallback(() => {
     window.browserAPI?.updateLayout({
@@ -26,6 +44,20 @@ export const SideViewApp: React.FC = () => {
   useEffect(() => {
     scheduleLayoutUpdate();
   }, [scheduleLayoutUpdate, sidebarWidth, isSidebarOpen]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth));
+    } catch {
+      // ignore storage failures
+    }
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    if (!windowWidth) return;
+    const limit = windowWidth * 0.5;
+    setSidebarWidth((currentWidth) => Math.max(340, Math.min(limit, currentWidth)));
+  }, [windowWidth]);
 
   useEffect(() => {
     const removeToggle = window.shellEventAPI.onSidebarToggle(() => {
@@ -56,11 +88,12 @@ export const SideViewApp: React.FC = () => {
 
   return (
     <div className="w-screen h-screen bg-transparent bret-app-shell">
-      <Sidebar
+      <AgentSidebarFrame
         width={sidebarWidth}
         isOpen={isSidebarOpen}
         onResize={setSidebarWidth}
         maxWidth={windowWidth ? windowWidth * 0.5 : undefined}
+        theme={theme}
       />
     </div>
   );

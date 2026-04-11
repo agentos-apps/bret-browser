@@ -1,14 +1,14 @@
-import { app, dialog, Menu } from 'electron'
+import { app, Menu } from 'electron'
 import path from 'node:path'
 import { registerAllHandlers } from '../ipc'
 import { createDevToolsMenu } from '../menus/devtools.menu'
+import { AgentOSAppService } from '../managers/AgentOSAppService'
 import { AppWindow } from '../managers/AppWindow'
 import { AuthManager } from '../managers/AuthManager'
 import { BackendProcessManager } from '../managers/BackendProcessManager'
 import type { ManagerContext } from '../types'
 import { VITE_PUBLIC } from '../constants'
 import { update } from '../update'
-import { logMainError } from '../utils/logger'
 import { AuthModeRuntime } from './AuthModeRuntime'
 import { BrowserModeRuntime } from './BrowserModeRuntime'
 import { registerAppLifecycleHandlers } from './lifecycle'
@@ -28,6 +28,7 @@ export class AppBootstrap {
     backendProcessManager: null,
     recordingCoordinator: null,
     recordingStatePublisher: null,
+    localAgentService: null,
     appWindow: null,
   }
 
@@ -38,7 +39,10 @@ export class AppBootstrap {
     },
     getManagerContext: () => this.getManagerContext(),
     getBackendBaseUrl: () => this.getBackendBaseUrl(),
+    getAgentOSAppService: () => this.agentOSAppService,
   })
+
+  private readonly agentOSAppService = new AgentOSAppService()
 
   private readonly authModeRuntime = new AuthModeRuntime({
     getWindow: () => this.state.win,
@@ -50,13 +54,15 @@ export class AppBootstrap {
   async start(): Promise<void> {
     this.configureAppShell()
     this.registerLifecycleHandlers()
-    await this.initializeBackend()
-    this.initializeAuth()
     registerAllHandlers(this.getManagerContext())
+    this.agentOSAppService.onConnectionSnapshot((snapshot) => {
+      this.state.shellViewManager?.broadcast('agentos:connection:update', snapshot)
+    })
 
     const appMenu = createDevToolsMenu(this.getManagerContext())
     Menu.setApplicationMenu(appMenu)
 
+    await this.agentOSAppService.start()
     await this.createWindow()
   }
 
@@ -68,7 +74,7 @@ export class AppBootstrap {
     update(win)
 
     win.webContents.once('did-finish-load', () => {
-      void this.authModeRuntime.handleHostLoaded()
+      void this.enterBrowserMode()
     })
   }
 
@@ -78,12 +84,12 @@ export class AppBootstrap {
 
   async exitBrowserMode(): Promise<void> {
     await this.browserModeRuntime.exit()
-    this.authModeRuntime.showNeedLogin()
+    await this.enterBrowserMode()
   }
 
   async cleanup(): Promise<void> {
     await this.browserModeRuntime.cleanup()
-    await this.state.backendProcessManager?.stop()
+    await this.agentOSAppService.stop()
   }
 
   clearWindowReference(): void {
@@ -102,7 +108,7 @@ export class AppBootstrap {
 
   private configureAppShell(): void {
     if (process.platform === 'darwin') {
-      app.dock?.setIcon(path.join(VITE_PUBLIC, 'icon_mac.png'))
+      app.dock?.setIcon(path.join(VITE_PUBLIC, 'logo.png'))
     }
   }
 
@@ -115,29 +121,6 @@ export class AppBootstrap {
     })
   }
 
-  private async initializeBackend(): Promise<void> {
-    const backendProcessManager = new BackendProcessManager({
-      defaultBaseUrl: this.getBackendBaseUrl(),
-    })
-
-    this.patchState({ backendProcessManager })
-
-    try {
-      await backendProcessManager.start()
-    } catch (error) {
-      logMainError('AppBootstrap', 'Backend 启动失败', error)
-      dialog.showErrorBox('Bret 启动失败', error instanceof Error ? error.message : '内置 backend 启动失败。')
-      app.quit()
-      throw error
-    }
-  }
-
-  private initializeAuth(): void {
-    const backendURL = this.state.backendProcessManager?.getBaseUrl() || this.getBackendBaseUrl()
-    const authManager = new AuthManager({ backendURL })
-    this.patchState({ authManager })
-  }
-
   private getBackendBaseUrl(): string {
     return this.state.backendProcessManager?.getBaseUrl()
       || process.env.BRET_BROWSER_BACKEND_URL
@@ -146,6 +129,7 @@ export class AppBootstrap {
 
   private getManagerContext(): ManagerContext {
     const getState = () => this.state
+    const agentOSAppService = this.agentOSAppService
 
     return {
       get win() { return getState().win },
@@ -158,6 +142,8 @@ export class AppBootstrap {
       get backendProcessManager() { return getState().backendProcessManager },
       get recordingCoordinator() { return getState().recordingCoordinator },
       get recordingStatePublisher() { return getState().recordingStatePublisher },
+      get localAgentService() { return getState().localAgentService },
+      get agentOSAppService() { return agentOSAppService },
       enterBrowserMode: () => this.enterBrowserMode(),
       exitBrowserMode: () => this.exitBrowserMode(),
     }

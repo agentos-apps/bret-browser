@@ -1,4 +1,7 @@
 import type { WebContentsView } from 'electron'
+import type { BrowserSettings, SearchEngineKey } from '../../../../shared/contracts/browserSettings'
+
+export type { BrowserSettings, SearchEngineKey } from '../../../../shared/contracts/browserSettings'
 
 export interface Tab {
   id: number
@@ -6,7 +9,10 @@ export interface Tab {
   title: string
   url: string
   favicon?: string
+  securityLevel: TabSecurityLevel
 }
+
+export type TabSecurityLevel = 'secure' | 'insecure' | 'internal' | 'unknown'
 
 export type ConsoleMessageEntry = {
   level: 'debug' | 'info' | 'warning' | 'error'
@@ -26,7 +32,7 @@ export type NetworkRequestEntry = {
   timestamp: number
 }
 
-export type InternalPageName = 'downloads' | 'settings' | 'history' | 'tools'
+export type InternalPageName = 'downloads' | 'settings' | 'history' | 'tools' | 'agent'
 
 export type DownloadRecordState = 'in_progress' | 'paused' | 'completed' | 'cancelled' | 'interrupted'
 
@@ -46,19 +52,31 @@ export type HistoryRecord = {
   id: string
   url: string
   title: string
+  favicon?: string
   lastVisited: number
   visitCount: number
 }
 
-export type SearchEngineKey = 'google' | 'bing' | 'baidu'
-
-export type BrowserSettings = {
-  searchEngine: SearchEngineKey
-  homePage: string
-  askBeforeDownload: boolean
-  sendDoNotTrack: boolean
-  blockThirdPartyCookies: boolean
+export type BookmarkFolder = {
+  id: string
+  type: 'folder'
+  title: string
+  createdAt: number
+  updatedAt: number
+  children: BookmarkItem[]
 }
+
+export type BookmarkLink = {
+  id: string
+  type: 'bookmark'
+  title: string
+  url: string
+  favicon?: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type BookmarkItem = BookmarkFolder | BookmarkLink
 
 export type NavigationErrorPayload = {
   kind: 'http' | 'network'

@@ -93,6 +93,7 @@ describe('ShellViewManager', () => {
     manager.setBrowserShortcutActions({
       createTab: vi.fn(),
       closeActiveTab: vi.fn(),
+      showFindInPage: vi.fn(),
       focusOmnibox: vi.fn(),
       goBackActiveTab: vi.fn(),
       goForwardActiveTab: vi.fn(),

@@ -1,6 +1,13 @@
 import { ipcMain } from 'electron'
 import type { ManagerContext } from '../types'
 
+function isAssistantDisabledUrl(url: string | undefined | null) {
+  if (typeof url !== 'string' || !url) return false
+  const lower = url.toLowerCase()
+  if (lower.startsWith('bret://')) return true
+  return /\/(?:new-tab|bret-(?:settings|history|downloads|tools|agent|error))\.html(?:$|[?#])/.test(lower)
+}
+
 /**
  * 注册布局相关的 IPC 处理器
  */
@@ -23,6 +30,7 @@ export function registerLayoutHandlers(context: ManagerContext) {
         title: tab.title,
         url: tab.url,
         favicon: tab.favicon,
+        securityLevel: tab.securityLevel,
       })),
       activeTabId: context.tabManager.getActiveTabId(),
     })
@@ -34,10 +42,20 @@ export function registerLayoutHandlers(context: ManagerContext) {
     event.sender.send('browser:settings:update', context.tabManager.getBrowserSettings())
   })
 
+  ipcMain.handle('browser:settings:update', async (_event, patch) => {
+    if (!context.tabManager || !patch || typeof patch !== 'object') return null
+    return context.tabManager.updateBrowserSettings(patch)
+  })
+
   // 同步浏览器历史
   ipcMain.on('shell:history:sync:request', (event) => {
     if (!context.tabManager) return
     event.sender.send('browser:history:update', context.tabManager.getHistoryRecords())
+  })
+
+  ipcMain.on('shell:downloads:active:sync:request', (event) => {
+    if (!context.tabManager) return
+    event.sender.send('browser:downloads:active-update', context.tabManager.getActiveDownloadIndicator())
   })
 
   // 请求窗口尺寸
@@ -61,7 +79,8 @@ export function registerLayoutHandlers(context: ManagerContext) {
       return
     }
     const metrics = context.viewLayoutManager.getMetrics()
-    const nextOpen = !metrics.sidebarOpen
+    const currentUrl = context.tabManager?.getActiveTab()?.url
+    const nextOpen = metrics.sidebarOpen ? false : !isAssistantDisabledUrl(currentUrl)
     context.viewLayoutManager.updateMetrics({ sidebarOpen: nextOpen })
     context.tabManager?.refreshLayout()
     context.shellViewManager?.refreshLayout()

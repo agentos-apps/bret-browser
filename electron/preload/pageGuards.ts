@@ -51,3 +51,8 @@ export function isSettingsPage(url: URL) {
   if (url.protocol !== 'file:') return false
   return getFileNameFromUrl(url) === 'bret-settings.html'
 }
+
+export function isAgentPage(url: URL) {
+  if (url.protocol !== 'file:') return false
+  return getFileNameFromUrl(url) === 'bret-agent.html'
+}

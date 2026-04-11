@@ -4,6 +4,70 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Bret://settings</title>
+    <script>
+      const BRET_BOOTSTRAP_THEME_STYLE_ID = 'bret-bootstrap-theme'
+      const BRET_THEME_VAR_KEYS = ['--bg','--surface','--surface-alt','--surface-soft','--text','--text-soft','--text-faint','--line','--line-strong','--primary-soft','--success-soft','--danger-soft','--shadow','--color-bg','--color-surface','--color-surfaceAlt','--color-surfaceHover','--color-text','--color-textSecondary','--color-textMuted','--color-primary','--color-primaryHover','--color-primaryLight','--color-accent','--color-border','--color-borderFocus','--danger','--success']
+      try {
+        const storedTheme = window.localStorage.getItem('bret-resolved-theme')
+        const initialTheme = storedTheme === 'light' || storedTheme === 'dark'
+          ? storedTheme
+          : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        document.documentElement.dataset.theme = initialTheme
+        document.documentElement.style.colorScheme = initialTheme
+        if (initialTheme === 'dark') {
+          document.documentElement.style.setProperty('--bg', '#1a1a1a')
+          document.documentElement.style.setProperty('--surface', '#242424')
+          document.documentElement.style.setProperty('--surface-alt', '#2d2d2d')
+          document.documentElement.style.setProperty('--surface-soft', '#333333')
+          document.documentElement.style.setProperty('--text', '#e8e8e8')
+          document.documentElement.style.setProperty('--text-soft', '#a0a0a0')
+          document.documentElement.style.setProperty('--text-faint', '#6c6c6c')
+          document.documentElement.style.setProperty('--line', '#404040')
+          document.documentElement.style.setProperty('--line-strong', '#525252')
+          document.documentElement.style.setProperty('--primary-soft', 'rgba(77, 163, 240, 0.18)')
+          document.documentElement.style.setProperty('--success-soft', 'rgba(101, 205, 179, 0.16)')
+          document.documentElement.style.setProperty('--danger-soft', 'rgba(255, 139, 139, 0.16)')
+          document.documentElement.style.setProperty('--shadow', '0 18px 40px rgba(0, 0, 0, 0.3)')
+          document.documentElement.style.setProperty('--color-bg', '#1a1a1a')
+          document.documentElement.style.setProperty('--color-surface', '#242424')
+          document.documentElement.style.setProperty('--color-surfaceAlt', '#2d2d2d')
+          document.documentElement.style.setProperty('--color-surfaceHover', '#333333')
+          document.documentElement.style.setProperty('--color-text', '#e8e8e8')
+          document.documentElement.style.setProperty('--color-textSecondary', '#a0a0a0')
+          document.documentElement.style.setProperty('--color-textMuted', '#6c6c6c')
+          document.documentElement.style.setProperty('--color-primary', '#4da3f0')
+          document.documentElement.style.setProperty('--color-primaryHover', '#67b2f4')
+          document.documentElement.style.setProperty('--color-primaryLight', 'rgba(77, 163, 240, 0.18)')
+          document.documentElement.style.setProperty('--color-accent', '#65cdb3')
+          document.documentElement.style.setProperty('--color-border', '#404040')
+          document.documentElement.style.setProperty('--color-borderFocus', '#4da3f0')
+          document.documentElement.style.setProperty('--danger', '#ff8b8b')
+          document.documentElement.style.setProperty('--success', '#65cdb3')
+          document.documentElement.style.background = '#1a1a1a'
+          document.documentElement.style.color = '#e8e8e8'
+          const style = document.createElement('style')
+          style.id = BRET_BOOTSTRAP_THEME_STYLE_ID
+          style.textContent = `
+            html,body{background:#1a1a1a !important;color:#e8e8e8 !important;}
+            .header,.group,.llm-item,.llm-empty{
+              border-color:rgba(64,64,64,0.8) !important;
+              background:linear-gradient(135deg, rgba(36,36,36,0.96), rgba(45,45,45,0.98)) !important;
+              color:#e8e8e8 !important;
+            }
+            button,.input,.select,textarea{
+              background:#242424 !important;
+              border-color:#404040 !important;
+              color:#e8e8e8 !important;
+            }
+            button:hover{background:#2d2d2d !important;border-color:#525252 !important;}
+            .tag.default{background:rgba(77,163,240,0.18) !important;}
+            .tag.active{background:rgba(101,205,179,0.16) !important;}
+            .tag.inactive{background:rgba(255,139,139,0.16) !important;}
+          `
+          document.head.appendChild(style)
+        }
+      } catch {}
+    </script>
     <style>
       :root {
         /* DESIGN-B: 极简现代 */
@@ -472,29 +536,74 @@
       .tag.default { background: var(--primary-soft); color: var(--primary); }
       .tag.active { background: var(--success-soft); color: #12805c; }
       .tag.inactive { background: var(--danger-soft); color: #c93a2f; }
+
+      :root[data-theme='dark'] {
+        --bg: #1a1a1a;
+        --surface: #242424;
+        --surface-alt: #2d2d2d;
+        --surface-soft: #333333;
+        --text: #e8e8e8;
+        --text-soft: #a0a0a0;
+        --text-faint: #6c6c6c;
+        --color-bg: #1a1a1a;
+        --color-surface: #242424;
+        --color-surfaceAlt: #2d2d2d;
+        --color-surfaceHover: #333333;
+        --color-text: #e8e8e8;
+        --color-textSecondary: #a0a0a0;
+        --color-textMuted: #6c6c6c;
+        --color-border: #404040;
+        --color-borderFocus: #4da3f0;
+        --line: #404040;
+        --line-strong: #525252;
+        --primary: #4da3f0;
+        --primary-hover: #67b2f4;
+        --primary-soft: rgba(77, 163, 240, 0.18);
+        --success-soft: rgba(101, 205, 179, 0.16);
+        --danger-soft: rgba(255, 139, 139, 0.16);
+        --shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+      }
+
+      :root[data-theme='dark'] html,
+      :root[data-theme='dark'] body {
+        background: #1a1a1a;
+      }
+
+      :root[data-theme='dark'] .header,
+      :root[data-theme='dark'] .group,
+      :root[data-theme='dark'] .llm-item,
+      :root[data-theme='dark'] .llm-empty {
+        border-color: rgba(64, 64, 64, 0.8);
+        background: linear-gradient(135deg, rgba(36, 36, 36, 0.96), rgba(45, 45, 45, 0.98));
+      }
+
+      :root[data-theme='dark'] .checkbox-label,
+      :root[data-theme='dark'] .field-label {
+        color: var(--text);
+      }
     </style>
   </head>
   <body>
     <main class="page">
       <header class="header">
         <div class="title-group">
-          <h1>浏览器设置</h1>
+          <h1 id="pageTitle">浏览器设置</h1>
           <div class="subtitle">bret://settings</div>
         </div>
         <div class="actions">
-          <button type="button" data-action="reload">刷新</button>
-          <button type="button" data-action="reset">恢复默认</button>
+          <button id="reloadBtn" type="button" data-action="reload">刷新</button>
+          <button id="resetBtn" type="button" data-action="reset">恢复默认</button>
         </div>
       </header>
 
       <div class="section">
-        <h2 class="section-title">通用设置</h2>
+        <h2 id="generalSectionTitle" class="section-title">通用设置</h2>
         <div class="group">
           <article class="row">
             <div class="row-header">
               <div>
-                <div class="row-title">搜索引擎</div>
-                <div class="row-desc">在地址栏中搜索时使用的引擎。</div>
+                <div id="searchEngineTitle" class="row-title">搜索引擎</div>
+                <div id="searchEngineDesc" class="row-desc">在地址栏中搜索时使用的引擎。</div>
               </div>
             </div>
             <div class="input-wrapper">
@@ -509,8 +618,8 @@
           <article class="row">
             <div class="row-header">
               <div>
-                <div class="row-title">主页地址</div>
-                <div class="row-desc">打开新标签页或点击主页按钮时跳转的地址。</div>
+                <div id="homePageTitle" class="row-title">主页地址</div>
+                <div id="homePageDesc" class="row-desc">打开新标签页或点击主页按钮时跳转的地址。</div>
               </div>
             </div>
             <div class="input-wrapper">
@@ -521,21 +630,73 @@
       </div>
 
       <div class="section">
-        <h2 class="section-title">隐私与下载</h2>
+        <h2 id="appearanceSectionTitle" class="section-title">外观</h2>
+        <div class="group">
+          <article class="row">
+            <div class="row-header">
+              <div>
+                <div id="languageTitle" class="row-title">语言</div>
+                <div id="languageDesc" class="row-desc">设置内置页面与浏览器界面的显示语言。</div>
+              </div>
+            </div>
+            <div class="input-wrapper">
+              <select id="language" class="select">
+                <option value="system">跟随系统</option>
+                <option value="en">English</option>
+                <option value="zh-CN">中文</option>
+              </select>
+            </div>
+          </article>
+
+          <article class="row">
+            <div class="row-header">
+              <div>
+                <div id="themeTitle" class="row-title">主题</div>
+                <div id="themeDesc" class="row-desc">在浅色、深色和系统主题之间切换。</div>
+              </div>
+            </div>
+            <div class="input-wrapper">
+              <select id="theme" class="select">
+                <option value="system">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </select>
+            </div>
+          </article>
+
+          <article class="row">
+            <div class="row-header">
+              <div>
+                <div id="bookmarksBarTitle" class="row-title">收藏栏</div>
+                <div id="bookmarksBarDesc" class="row-desc">控制打开页面时收藏栏的显示方式。</div>
+              </div>
+            </div>
+            <div class="input-wrapper">
+              <select id="bookmarksBarMode" class="select">
+                <option value="always">打开页面时保留收藏栏</option>
+                <option value="internal-only">打开页面时隐藏收藏栏</option>
+              </select>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2 id="privacySectionTitle" class="section-title">隐私与下载</h2>
         <div class="group">
           <article class="row">
             <div class="checkbox-group">
               <label class="checkbox-item">
                 <input id="askBeforeDownload" type="checkbox" />
-                <span class="checkbox-label">下载前询问保存位置</span>
+                <span id="askBeforeDownloadLabel" class="checkbox-label">下载前询问保存位置</span>
               </label>
               <label class="checkbox-item">
                 <input id="sendDoNotTrack" type="checkbox" />
-                <span class="checkbox-label">发送 "Do Not Track" 请求</span>
+                <span id="sendDoNotTrackLabel" class="checkbox-label">发送 "Do Not Track" 请求</span>
               </label>
               <label class="checkbox-item">
                 <input id="blockThirdPartyCookies" type="checkbox" />
-                <span class="checkbox-label">阻止第三方 Cookie</span>
+                <span id="blockThirdPartyCookiesLabel" class="checkbox-label">阻止第三方 Cookie</span>
               </label>
             </div>
           </article>
@@ -635,7 +796,7 @@
 
       <div class="footer">
         <div id="status" class="status">设置已是最新</div>
-        <button type="button" class="primary" data-action="save">保存通用设置</button>
+        <button id="saveBtn" type="button" class="primary" data-action="save">保存通用设置</button>
       </div>
     </main>
 
@@ -647,6 +808,94 @@
         askBeforeDownload: false,
         sendDoNotTrack: true,
         blockThirdPartyCookies: false,
+        language: 'system',
+        theme: 'system',
+        bookmarksBarMode: 'always',
+        newTabShortcuts: [
+          { id: 'agentos', name: 'AgentOS', url: 'https://www.agent-os.net' },
+          { id: 'bret', name: 'Bret', url: 'bret://agent' },
+        ],
+      }
+
+      const COPY = {
+        'zh-CN': {
+          pageTitle: '浏览器设置',
+          reload: '刷新',
+          reset: '恢复默认',
+          save: '保存通用设置',
+          generalSectionTitle: '通用设置',
+          searchEngineTitle: '搜索引擎',
+          searchEngineDesc: '在地址栏中搜索时使用的引擎。',
+          homePageTitle: '主页地址',
+          homePageDesc: '打开新标签页或点击主页按钮时跳转的地址。',
+          homePagePlaceholder: '例如：https://www.google.com',
+          appearanceSectionTitle: '外观',
+          languageTitle: '语言',
+          languageDesc: '设置内置页面与浏览器界面的显示语言。',
+          themeTitle: '主题',
+          themeDesc: '在浅色、深色和系统主题之间切换。',
+          bookmarksBarTitle: '收藏栏',
+          bookmarksBarDesc: '控制打开页面时收藏栏的显示方式。',
+          bookmarksBarAlways: '打开页面时保留收藏栏',
+          bookmarksBarInternalOnly: '打开页面时隐藏收藏栏',
+          privacySectionTitle: '隐私与下载',
+          askBeforeDownloadLabel: '下载前询问保存位置',
+          sendDoNotTrackLabel: '发送 "Do Not Track" 请求',
+          blockThirdPartyCookiesLabel: '阻止第三方 Cookie',
+          statusClean: '设置已是最新',
+          statusDirty: '通用设置有未保存改动',
+          statusSynced: '最近同步：{time}',
+          statusSaved: '设置已保存并立即生效',
+          statusReset: '设置已恢复默认并立即生效',
+          statusReloaded: '已刷新表单与 LLM 列表',
+          languageSystem: '跟随系统',
+          languageEnglish: 'English',
+          languageChinese: '中文',
+          themeSystem: '跟随系统',
+          themeLight: '浅色',
+          themeDark: '深色',
+          llmLoadFailed: '加载 LLM 失败：{message}',
+          actionFailed: '操作失败：{message}',
+        },
+        en: {
+          pageTitle: 'Browser Settings',
+          reload: 'Reload',
+          reset: 'Reset',
+          save: 'Save General Settings',
+          generalSectionTitle: 'General',
+          searchEngineTitle: 'Search Engine',
+          searchEngineDesc: 'Choose the engine used for address bar searches.',
+          homePageTitle: 'Homepage',
+          homePageDesc: 'Open this address when you open a new tab or click the home button.',
+          homePagePlaceholder: 'Example: https://www.google.com',
+          appearanceSectionTitle: 'Appearance',
+          languageTitle: 'Language',
+          languageDesc: 'Choose the display language for built-in pages and browser UI.',
+          themeTitle: 'Theme',
+          themeDesc: 'Switch between light, dark, and system appearance.',
+          bookmarksBarTitle: 'Bookmarks Bar',
+          bookmarksBarDesc: 'Control when the bookmarks bar stays visible while browsing.',
+          bookmarksBarAlways: 'Keep bookmarks bar visible on pages',
+          bookmarksBarInternalOnly: 'Hide bookmarks bar on web pages',
+          privacySectionTitle: 'Privacy & Downloads',
+          askBeforeDownloadLabel: 'Ask where to save each file before downloading',
+          sendDoNotTrackLabel: 'Send a "Do Not Track" request',
+          blockThirdPartyCookiesLabel: 'Block third-party cookies',
+          statusClean: 'Settings are up to date',
+          statusDirty: 'General settings have unsaved changes',
+          statusSynced: 'Last synced: {time}',
+          statusSaved: 'Settings saved and applied immediately',
+          statusReset: 'Settings reset and applied immediately',
+          statusReloaded: 'Form and LLM list refreshed',
+          languageSystem: 'Follow system',
+          languageEnglish: 'English',
+          languageChinese: '中文',
+          themeSystem: 'Follow system',
+          themeLight: 'Light',
+          themeDark: 'Dark',
+          llmLoadFailed: 'Failed to load LLMs: {message}',
+          actionFailed: 'Action failed: {message}',
+        },
       }
 
       const state = {
@@ -664,6 +913,106 @@
       }
 
       const getEl = (id) => document.getElementById(id)
+
+      const getResolvedLanguage = () => {
+        if (state.settings.language === 'en' || state.settings.language === 'zh-CN') {
+          return state.settings.language
+        }
+        return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+      }
+
+      const getResolvedTheme = () => {
+        if (state.settings.theme === 'light' || state.settings.theme === 'dark') {
+          return state.settings.theme
+        }
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      }
+
+      const translate = (key, params) => {
+        const language = getResolvedLanguage()
+        const template = (COPY[language] && COPY[language][key]) || COPY['zh-CN'][key] || key
+        return String(template).replace(/\{(\w+)\}/g, (_match, token) => String(params && params[token] != null ? params[token] : ''))
+      }
+
+      const renderStaticTexts = () => {
+        const ids = [
+          'pageTitle',
+          'generalSectionTitle',
+          'searchEngineTitle',
+          'searchEngineDesc',
+          'homePageTitle',
+          'homePageDesc',
+          'appearanceSectionTitle',
+          'languageTitle',
+          'languageDesc',
+          'themeTitle',
+          'themeDesc',
+          'bookmarksBarTitle',
+          'bookmarksBarDesc',
+          'privacySectionTitle',
+          'askBeforeDownloadLabel',
+          'sendDoNotTrackLabel',
+          'blockThirdPartyCookiesLabel',
+        ]
+        ids.forEach((id) => {
+          const el = getEl(id)
+          if (el) el.textContent = translate(id)
+        })
+
+        const reloadBtn = getEl('reloadBtn')
+        if (reloadBtn) reloadBtn.textContent = translate('reload')
+        const resetBtn = getEl('resetBtn')
+        if (resetBtn) resetBtn.textContent = translate('reset')
+        const saveBtn = getEl('saveBtn')
+        if (saveBtn) saveBtn.textContent = translate('save')
+
+        const homePage = getEl('homePage')
+        if (homePage instanceof HTMLInputElement) {
+          homePage.placeholder = translate('homePagePlaceholder')
+        }
+
+        const language = getEl('language')
+        if (language instanceof HTMLSelectElement) {
+          const [systemOption, englishOption, chineseOption] = language.options
+          if (systemOption) systemOption.textContent = translate('languageSystem')
+          if (englishOption) englishOption.textContent = translate('languageEnglish')
+          if (chineseOption) chineseOption.textContent = translate('languageChinese')
+        }
+
+        const theme = getEl('theme')
+        if (theme instanceof HTMLSelectElement) {
+          const [systemOption, lightOption, darkOption] = theme.options
+          if (systemOption) systemOption.textContent = translate('themeSystem')
+          if (lightOption) lightOption.textContent = translate('themeLight')
+          if (darkOption) darkOption.textContent = translate('themeDark')
+        }
+
+        const bookmarksBarMode = getEl('bookmarksBarMode')
+        if (bookmarksBarMode instanceof HTMLSelectElement) {
+          const [alwaysOption, internalOnlyOption] = bookmarksBarMode.options
+          if (alwaysOption) alwaysOption.textContent = translate('bookmarksBarAlways')
+          if (internalOnlyOption) internalOnlyOption.textContent = translate('bookmarksBarInternalOnly')
+        }
+      }
+
+      const applyTheme = () => {
+        const resolvedTheme = getResolvedTheme()
+        document.documentElement.lang = getResolvedLanguage()
+        document.documentElement.dataset.theme = resolvedTheme
+        document.documentElement.style.colorScheme = resolvedTheme
+        try {
+          window.localStorage.setItem('bret-resolved-theme', resolvedTheme)
+        } catch {}
+        const bootstrapStyle = document.getElementById(BRET_BOOTSTRAP_THEME_STYLE_ID)
+        if (resolvedTheme === 'dark') {
+          if (bootstrapStyle) bootstrapStyle.disabled = false
+          return
+        }
+        if (bootstrapStyle) bootstrapStyle.remove()
+        BRET_THEME_VAR_KEYS.forEach((key) => document.documentElement.style.removeProperty(key))
+        document.documentElement.style.removeProperty('background')
+        document.documentElement.style.removeProperty('color')
+      }
 
       function createEmptyLLMForm() {
         return {
@@ -716,6 +1065,9 @@
       const applyToForm = () => {
         const searchEngine = getEl('searchEngine')
         const homePage = getEl('homePage')
+        const language = getEl('language')
+        const theme = getEl('theme')
+        const bookmarksBarMode = getEl('bookmarksBarMode')
         const askBeforeDownload = getEl('askBeforeDownload')
         const sendDoNotTrack = getEl('sendDoNotTrack')
         const blockThirdPartyCookies = getEl('blockThirdPartyCookies')
@@ -725,6 +1077,15 @@
         }
         if (homePage instanceof HTMLInputElement) {
           homePage.value = state.settings.homePage || DEFAULTS.homePage
+        }
+        if (language instanceof HTMLSelectElement) {
+          language.value = state.settings.language || DEFAULTS.language
+        }
+        if (theme instanceof HTMLSelectElement) {
+          theme.value = state.settings.theme || DEFAULTS.theme
+        }
+        if (bookmarksBarMode instanceof HTMLSelectElement) {
+          bookmarksBarMode.value = state.settings.bookmarksBarMode || DEFAULTS.bookmarksBarMode
         }
         if (askBeforeDownload instanceof HTMLInputElement) {
           askBeforeDownload.checked = Boolean(state.settings.askBeforeDownload)
@@ -740,6 +1101,9 @@
       const readForm = () => {
         const searchEngine = getEl('searchEngine')
         const homePage = getEl('homePage')
+        const language = getEl('language')
+        const theme = getEl('theme')
+        const bookmarksBarMode = getEl('bookmarksBarMode')
         const askBeforeDownload = getEl('askBeforeDownload')
         const sendDoNotTrack = getEl('sendDoNotTrack')
         const blockThirdPartyCookies = getEl('blockThirdPartyCookies')
@@ -747,6 +1111,9 @@
         return {
           searchEngine: searchEngine instanceof HTMLSelectElement ? searchEngine.value : DEFAULTS.searchEngine,
           homePage: homePage instanceof HTMLInputElement ? homePage.value.trim() : DEFAULTS.homePage,
+          language: language instanceof HTMLSelectElement ? language.value : DEFAULTS.language,
+          theme: theme instanceof HTMLSelectElement ? theme.value : DEFAULTS.theme,
+          bookmarksBarMode: bookmarksBarMode instanceof HTMLSelectElement ? bookmarksBarMode.value : DEFAULTS.bookmarksBarMode,
           askBeforeDownload: askBeforeDownload instanceof HTMLInputElement ? askBeforeDownload.checked : false,
           sendDoNotTrack: sendDoNotTrack instanceof HTMLInputElement ? sendDoNotTrack.checked : true,
           blockThirdPartyCookies:
@@ -754,21 +1121,21 @@
         }
       }
 
-      const saveSettings = () => {
+      const saveSettings = async () => {
         const next = readForm()
-        const params = new URLSearchParams({
-          action: 'set',
-          searchEngine: next.searchEngine,
-          homePage: next.homePage || DEFAULTS.homePage,
-          askBeforeDownload: next.askBeforeDownload ? '1' : '0',
-          sendDoNotTrack: next.sendDoNotTrack ? '1' : '0',
-          blockThirdPartyCookies: next.blockThirdPartyCookies ? '1' : '0',
-        })
-        window.location.href = `bret://settings?${params.toString()}`
+        const result = window.browserAPI && typeof window.browserAPI.updateSettings === 'function'
+          ? await window.browserAPI.updateSettings(next)
+          : null
+        applyIncomingSettings(result || next)
+        setStatus(translate('statusSaved'))
       }
 
-      const resetSettings = () => {
-        window.location.href = 'bret://settings?action=reset'
+      const resetSettings = async () => {
+        const result = window.browserAPI && typeof window.browserAPI.updateSettings === 'function'
+          ? await window.browserAPI.updateSettings(DEFAULTS)
+          : null
+        applyIncomingSettings(result || DEFAULTS)
+        setStatus(translate('statusReset'))
       }
 
       const applyIncomingSettings = (incoming) => {
@@ -777,8 +1144,13 @@
           ...DEFAULTS,
           ...incoming,
         }
+        applyTheme()
+        renderStaticTexts()
         applyToForm()
-        setStatus(`最近同步：${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`)
+        const language = getResolvedLanguage()
+        setStatus(translate('statusSynced', {
+          time: new Date().toLocaleTimeString(language === 'zh-CN' ? 'zh-CN' : 'en-US', { hour12: false }),
+        }))
       }
 
       const getBackendApiBase = () => {
@@ -1076,17 +1448,17 @@
           if (action === 'reload') {
             applyToForm()
             await loadLLMConfigs()
-            setStatus('已刷新表单与 LLM 列表')
+            setStatus(translate('statusReloaded'))
             return
           }
 
           if (action === 'save') {
-            saveSettings()
+            await saveSettings()
             return
           }
 
           if (action === 'reset') {
-            resetSettings()
+            await resetSettings()
             return
           }
 
@@ -1125,7 +1497,7 @@
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err)
-          setStatus(`操作失败：${message}`)
+          setStatus(translate('actionFailed', { message }))
         }
       })
 
@@ -1135,10 +1507,27 @@
           const el = getEl(id)
           if (!el) return
           el.addEventListener('input', () => {
-            setStatus('通用设置有未保存改动')
+            setStatus(translate('statusDirty'))
           })
           el.addEventListener('change', () => {
-            setStatus('通用设置有未保存改动')
+            setStatus(translate('statusDirty'))
+          })
+        })
+
+        ;['language', 'theme', 'bookmarksBarMode'].forEach((id) => {
+          const el = getEl(id)
+          if (!el) return
+          el.addEventListener('change', async () => {
+            try {
+              const next = readForm()
+              state.settings = { ...state.settings, ...next }
+              applyTheme()
+              renderStaticTexts()
+              await saveSettings()
+            } catch (err) {
+              const message = err instanceof Error ? err.message : String(err)
+              setStatus(translate('actionFailed', { message }))
+            }
           })
         })
       }
@@ -1147,11 +1536,17 @@
         applyIncomingSettings(event.detail)
       })
 
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (state.settings.theme === 'system') {
+          applyTheme()
+        }
+      })
+
       applyIncomingSettings(window.__BRET_SETTINGS__)
       trackUnsavedInput()
       loadLLMConfigs().catch((err) => {
         const message = err instanceof Error ? err.message : String(err)
-        setStatus(`加载 LLM 失败：${message}`)
+        setStatus(translate('llmLoadFailed', { message }))
       })
       renderLLMForm()
       renderLLMList()

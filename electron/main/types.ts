@@ -8,6 +8,8 @@ import type { BackendBridge } from './managers/BackendBridge'
 import type { BackendProcessManager } from './managers/BackendProcessManager'
 import type { RecordingStatePublisher } from './managers/RecordingStatePublisher'
 import type { RecordingCoordinator } from './managers/RecordingCoordinator'
+import type { LocalAgentService } from './managers/LocalAgentService'
+import type { AgentOSAppService } from './managers/AgentOSAppService'
 
 /**
  * 应用管理器上下文
@@ -24,6 +26,8 @@ export interface ManagerContext {
   backendProcessManager: BackendProcessManager | null
   recordingCoordinator: RecordingCoordinator | null
   recordingStatePublisher: RecordingStatePublisher | null
+  localAgentService: LocalAgentService | null
+  agentOSAppService: AgentOSAppService | null
   enterBrowserMode: () => Promise<void>
   exitBrowserMode: () => Promise<void>
 }

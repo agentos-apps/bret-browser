@@ -15,7 +15,6 @@ import {
   type BackendAgentMessage,
   type BackendAgentSession,
 } from '@/services/AgentService';
-import { getBackendRuntimeConfig } from '@/services/backendConfig';
 import { defaultAgentConfig } from '@/config';
 import type { Message, ToolCall, MessageSendPayload, AttachedTab, MessageContext } from '@/type/ai-chat';
 import { EventType } from '@/type/ai-chat';
@@ -40,8 +39,22 @@ const mapToolStatus = (status: unknown): ToolCall['status'] => {
 
 const toMessageParts = (message: Message): Message['parts'] => {
   const parts: NonNullable<Message['parts']> = [];
-  if (message.content) {
+  if (message.content && message.displayType !== 'tool_call' && message.displayType !== 'reasoning') {
     parts.push({ type: 'text', content: message.content });
+  }
+  if (message.attachments?.length) {
+    message.attachments.forEach((attachment) => {
+      if (attachment.kind !== 'image' || !attachment.url) return;
+      parts.push({
+        type: 'image',
+        url: attachment.url,
+        attachmentId: attachment.id,
+        mimeType: attachment.mimeType,
+        name: attachment.name,
+        width: attachment.width,
+        height: attachment.height,
+      });
+    });
   }
   if (message.toolCalls?.length) {
     message.toolCalls.forEach((tool) => {
@@ -72,12 +85,33 @@ const mapBackendMessage = (raw: BackendAgentMessage): Message => {
   const message: Message = {
     id: typeof raw.id === 'string' ? raw.id : `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
     role: raw.role === 'assistant' || raw.role === 'system' ? raw.role : 'user',
+    displayType: raw.displayType === 'reasoning' || raw.displayType === 'tool_call' || raw.displayType === 'system_hidden' || raw.displayType === 'assistant' || raw.displayType === 'user'
+      ? raw.displayType
+      : raw.role === 'assistant'
+        ? 'assistant'
+        : raw.role === 'system'
+          ? 'system_hidden'
+          : 'user',
     content: typeof raw.content === 'string' ? raw.content : '',
+    runId: typeof raw.runId === 'string' ? raw.runId : undefined,
+    taskState: raw.taskState,
+    hasImageAttachment: raw.hasImageAttachment === true,
     timestamp: parseTimestamp(raw.timestamp),
-    status: 'sent',
+    status: raw.status === 'sending' || raw.status === 'streaming' || raw.status === 'executing' || raw.status === 'sent' || raw.status === 'error'
+      ? raw.status
+      : 'sent',
+    attachments: Array.isArray(raw.attachments)
+      ? raw.attachments
+          .filter((attachment): attachment is NonNullable<Message['attachments']>[number] => (
+            attachment?.kind === 'image' && typeof attachment.url === 'string' && Boolean(attachment.url)
+          ))
+      : [],
     toolCalls,
+    parts: Array.isArray(raw.parts) ? raw.parts : undefined,
   };
-  message.parts = toMessageParts(message);
+  if (!message.parts) {
+    message.parts = toMessageParts(message);
+  }
   return message;
 };
 
@@ -113,20 +147,36 @@ const createEmptySession = (id: string): LocalChatSession => {
 const getMessageSignature = (messages: Message[]): string => {
   if (!messages.length) return 'empty';
   const last = messages[messages.length - 1];
-  return `${messages.length}:${last.id}:${last.content.length}`;
+  return `${messages.length}:${last.id}:${last.content.length}:${last.attachments?.length || 0}:${last.parts?.length || 0}`;
 };
 
 const deriveSessionTitle = (currentTitle: string, messages: Message[]): string => {
   if (currentTitle !== '新聊天') return currentTitle;
   const firstUser = messages.find((message) => message.role === 'user');
-  if (!firstUser?.content) return currentTitle;
-  const trimmed = firstUser.content.replace(/\s+/g, ' ').trim();
-  if (!trimmed) return currentTitle;
-  return trimmed.length > 18 ? `${trimmed.slice(0, 18)}...` : trimmed;
+  if (!firstUser) return currentTitle;
+  const firstLine = firstUser.content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  if (firstLine) {
+    return firstLine.length > 18 ? `${firstLine.slice(0, 18)}...` : firstLine;
+  }
+  if (firstUser.hasImageAttachment) {
+    const language = typeof navigator !== 'undefined' ? navigator.language.toLowerCase() : '';
+    return language.startsWith('zh') ? '[图片]' : '[Image]';
+  }
+  return currentTitle;
 };
 
 const shouldRecordSession = (messages: Message[]): boolean => (
-  messages.some((message) => message.role === 'user' && Boolean(message.content?.trim()))
+  messages.some((message) => (
+    message.role === 'user'
+    && (
+      Boolean(message.content?.trim())
+      || Boolean(message.attachments?.length)
+      || message.hasImageAttachment === true
+    )
+  ))
 );
 
 export const ChatUI: React.FC = () => {
@@ -140,9 +190,9 @@ export const ChatUI: React.FC = () => {
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
   const [executingToolsCount, setExecutingToolsCount] = useState(0);
   const [isStopping, setIsStopping] = useState(false);
-  const [backendReady, setBackendReady] = useState(false);
   const lastMessageSignatureRef = useRef<string>('empty');
   const activeAssistantMessageIdRef = useRef<string | null>(null);
+  const activeReasoningMessageIdRef = useRef<string | null>(null);
   const activeRunIdRef = useRef(0);
   const sessionPanelRef = useRef<HTMLDivElement>(null);
   const sessionBtnRef = useRef<HTMLButtonElement>(null);
@@ -170,27 +220,6 @@ export const ChatUI: React.FC = () => {
   const [eventBus] = useState(() => new EventBus());
   const [messageManager] = useState(() => new MessageManager(eventBus));
   const [agentService] = useState(() => new AgentService(defaultAgentConfig));
-
-  useEffect(() => {
-    let disposed = false;
-    const initBackendConfig = async () => {
-      const runtimeConfig = await getBackendRuntimeConfig();
-      if (disposed) return;
-      agentService.updateConfig({ baseUrl: runtimeConfig.baseUrl });
-      setBackendReady(true);
-    };
-
-    initBackendConfig().catch((error) => {
-      console.error('加载 backend 配置失败:', error);
-      if (!disposed) {
-        setBackendReady(true);
-      }
-    });
-
-    return () => {
-      disposed = true;
-    };
-  }, [agentService]);
 
   // Click outside to close floating panels
   useEffect(() => {
@@ -270,7 +299,6 @@ export const ChatUI: React.FC = () => {
   }, [agentService]);
 
   useEffect(() => {
-    if (!backendReady) return;
     let disposed = false;
     const initSessions = async () => {
       try {
@@ -313,7 +341,7 @@ export const ChatUI: React.FC = () => {
     return () => {
       disposed = true;
     };
-  }, [agentService, backendReady, messageManager]);
+  }, [agentService, messageManager]);
 
   useEffect(() => {
     if (!sessionsLoaded || !activeSessionId) return;
@@ -336,10 +364,14 @@ export const ChatUI: React.FC = () => {
         updatedAt: Date.now(),
       };
 
+      void agentService.upsertAgentSessionSnapshot(nextSession).catch((error) => {
+        console.warn('保存会话快照失败:', error);
+      });
+
       const rest = prev.filter((session) => session.id !== activeSessionId);
       return [nextSession, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
     });
-  }, [messages, activeSessionId, sessionsLoaded]);
+  }, [messages, activeSessionId, sessionsLoaded, agentService]);
 
   const activateSession = useCallback(async (session: LocalChatSession) => {
     setActiveSessionId(session.id);
@@ -349,6 +381,7 @@ export const ChatUI: React.FC = () => {
     setIsLoading(false);
     setIsStopping(false);
     activeAssistantMessageIdRef.current = null;
+    activeReasoningMessageIdRef.current = null;
     activeRunIdRef.current += 1;
     agentService.stopCurrentRun();
     agentService.restoreSession(session.id);
@@ -362,6 +395,7 @@ export const ChatUI: React.FC = () => {
     setIsLoading(false);
     setIsStopping(false);
     activeAssistantMessageIdRef.current = null;
+    activeReasoningMessageIdRef.current = null;
     activeRunIdRef.current += 1;
     agentService.stopCurrentRun();
     await agentService.clearSession();
@@ -415,6 +449,7 @@ export const ChatUI: React.FC = () => {
       lastMessageSignatureRef.current = 'empty';
       setIsStopping(false);
       activeAssistantMessageIdRef.current = null;
+      activeReasoningMessageIdRef.current = null;
       activeRunIdRef.current += 1;
       agentService.stopCurrentRun();
       await agentService.clearSession();
@@ -433,13 +468,18 @@ export const ChatUI: React.FC = () => {
     messageManager,
   ]);
 
-  const handleStopAgentRun = useCallback(() => {
+  const handleStopAgentRun = useCallback((targetRunId?: string) => {
     if (!isLoading || isStopping) return;
-    const stopped = agentService.stopCurrentRun();
+    const stopped = targetRunId ? agentService.stopRun(targetRunId) : agentService.stopCurrentRun();
     if (!stopped) return;
 
     setIsStopping(true);
     activeRunIdRef.current += 1;
+
+    const runningUserMessage = messageManager.getMessages().find((message) => message.role === 'user' && message.taskState === 'running');
+    if (runningUserMessage) {
+      messageManager.updateMessage(runningUserMessage.id, { taskState: 'stopped' });
+    }
 
     const messageId = activeAssistantMessageIdRef.current;
     if (!messageId) {
@@ -449,6 +489,11 @@ export const ChatUI: React.FC = () => {
     }
 
     const currentMessage = messageManager.getMessage(messageId);
+    const reasoningMessageId = activeReasoningMessageIdRef.current;
+    if (reasoningMessageId) {
+      messageManager.updateMessage(reasoningMessageId, { status: 'sent' });
+      activeReasoningMessageIdRef.current = null;
+    }
     if (!currentMessage) {
       activeAssistantMessageIdRef.current = null;
       setIsLoading(false);
@@ -461,6 +506,7 @@ export const ChatUI: React.FC = () => {
     if (!hasContent && !hasToolCalls) {
       messageManager.removeMessage(messageId);
       activeAssistantMessageIdRef.current = null;
+      activeReasoningMessageIdRef.current = null;
       setMessages(messageManager.getMessages());
       setIsLoading(false);
       setIsStopping(false);
@@ -498,8 +544,21 @@ export const ChatUI: React.FC = () => {
     const attachedTabs = typeof payload === 'object' && payload.attachedTabs
       ? filterAttachableTabs(payload.attachedTabs)
       : undefined;
+    const attachments = typeof payload === 'object' && Array.isArray(payload.attachments)
+      ? payload.attachments.filter((item) => typeof item?.dataUrl === 'string')
+      : undefined;
+    const hasImageAttachments = Boolean(attachments?.some((item) => item.dataUrl.startsWith('data:image/')));
     
-    if (!content.trim()) return;
+    const messageAttachments = attachments
+      ?.filter((item) => item.dataUrl.startsWith('data:image/'))
+      .map((item) => ({
+        kind: 'image' as const,
+        url: item.dataUrl,
+        mimeType: item.mimeType,
+        name: item.name,
+      }));
+
+    if (!content.trim() && !hasImageAttachments) return;
 
     if (!activeSessionId) {
       const created = await createAndActivateSession();
@@ -510,8 +569,12 @@ export const ChatUI: React.FC = () => {
     // 添加用户消息
     const userMessage = messageManager.addMessage({
       role: 'user',
+      displayType: 'user',
       content: content.trim(),
       status: 'sent',
+      taskState: 'running',
+      hasImageAttachment: hasImageAttachments,
+      attachments: messageAttachments,
     });
 
     setMessages(prev => [...prev, userMessage]);
@@ -519,6 +582,7 @@ export const ChatUI: React.FC = () => {
     // 创建 AI 消息占位
     const aiMessage = messageManager.addMessage({
       role: 'assistant',
+      displayType: 'assistant',
       content: '',
       status: 'sending',
       agentName: defaultAgentConfig.name,
@@ -526,6 +590,7 @@ export const ChatUI: React.FC = () => {
     });
 
     activeAssistantMessageIdRef.current = aiMessage.id;
+    activeReasoningMessageIdRef.current = null;
     const runId = activeRunIdRef.current + 1;
     activeRunIdRef.current = runId;
     setMessages(prev => [...prev, aiMessage]);
@@ -546,8 +611,33 @@ export const ChatUI: React.FC = () => {
       }
 
       await agentService.sendMessage(content, {
+        onRunStart: (startedRunId: string) => {
+          messageManager.updateMessage(userMessage.id, { runId: startedRunId, taskState: 'running' });
+          setMessages(messageManager.getMessages());
+        },
         onChunk: (chunk: string) => {
+          activeReasoningMessageIdRef.current = null;
           messageManager.appendToMessage(aiMessage.id, chunk);
+          setMessages(messageManager.getMessages());
+        },
+        onReasoningChunk: (chunk: string) => {
+          const reasoningMessageId = activeReasoningMessageIdRef.current;
+          if (!reasoningMessageId) {
+            const reasoningMessage = messageManager.addMessage({
+              role: 'assistant',
+              displayType: 'reasoning',
+              content: chunk,
+              status: 'streaming',
+              agentName: defaultAgentConfig.name,
+              toolCalls: [],
+              parts: [],
+            });
+            activeReasoningMessageIdRef.current = reasoningMessage.id;
+            setMessages(messageManager.getMessages());
+            return;
+          }
+
+          messageManager.appendToMessage(reasoningMessageId, chunk);
           setMessages(messageManager.getMessages());
         },
         onToolCall: (toolCall: any) => {
@@ -561,20 +651,48 @@ export const ChatUI: React.FC = () => {
           };
           upsertToolCall(aiMessage.id, normalizedToolCall);
         },
+        onToolActivity: (activity) => {
+          messageManager.addMessage({
+            role: 'assistant',
+            displayType: 'tool_call',
+            content: activity.text,
+            status: activity.status === 'completed' || activity.status === 'failed' ? 'sent' : 'streaming',
+            agentName: defaultAgentConfig.name,
+            toolCalls: [],
+            parts: [],
+          });
+          setMessages(messageManager.getMessages());
+        },
         onComplete: () => {
-          messageManager.updateMessage(aiMessage.id, { status: 'sent' });
+          messageManager.updateMessage(userMessage.id, { taskState: 'done' });
+          const currentAssistantMessage = messageManager.getMessage(aiMessage.id);
+          if (currentAssistantMessage?.content.trim()) {
+            messageManager.updateMessage(aiMessage.id, { status: 'sent' });
+          } else {
+            messageManager.removeMessage(aiMessage.id);
+          }
+          const reasoningMessageId = activeReasoningMessageIdRef.current;
+          if (reasoningMessageId) {
+            messageManager.updateMessage(reasoningMessageId, { status: 'sent' });
+          }
           setMessages(messageManager.getMessages());
           if (runId !== activeRunIdRef.current) return;
           setIsLoading(false); // 在流式响应完成后才关闭 loading
           setIsStopping(false);
           activeAssistantMessageIdRef.current = null;
+          activeReasoningMessageIdRef.current = null;
         },
         onError: (error: Error) => {
           if (error instanceof AgentRunAbortedError) {
             return;
           }
+          messageManager.updateMessage(userMessage.id, { taskState: 'error' });
           console.error('消息发送失败:', error);
           const errorMessage = getErrorMessage(error);
+          const reasoningMessageId = activeReasoningMessageIdRef.current;
+          if (reasoningMessageId) {
+            messageManager.updateMessage(reasoningMessageId, { status: 'sent' });
+          }
           messageManager.updateMessage(aiMessage.id, {
             status: 'error',
             content: errorMessage,
@@ -584,14 +702,20 @@ export const ChatUI: React.FC = () => {
           setIsLoading(false); // 在错误回调中关闭 loading
           setIsStopping(false);
           activeAssistantMessageIdRef.current = null;
+          activeReasoningMessageIdRef.current = null;
         },
-      }, { contexts });
+      }, { contexts, attachments });
     } catch (error) {
       if (AgentService.isRunAbortedError(error)) {
         return;
       }
+      messageManager.updateMessage(userMessage.id, { taskState: 'error' });
       console.error('发送消息失败:', error);
       const errorMessage = getErrorMessage(error as Error);
+      const reasoningMessageId = activeReasoningMessageIdRef.current;
+      if (reasoningMessageId) {
+        messageManager.updateMessage(reasoningMessageId, { status: 'sent' });
+      }
       messageManager.updateMessage(aiMessage.id, {
         status: 'error',
         content: errorMessage,
@@ -601,6 +725,7 @@ export const ChatUI: React.FC = () => {
       setIsLoading(false); // 在 catch 中处理同步错误
       setIsStopping(false);
       activeAssistantMessageIdRef.current = null;
+      activeReasoningMessageIdRef.current = null;
     }
   }, [messageManager, agentService, upsertToolCall, activateSession, createAndActivateSession, activeSessionId]);
 
@@ -609,6 +734,26 @@ export const ChatUI: React.FC = () => {
     eventBus.on(EventType.MESSAGE_SEND, handleUserMessage);
     return () => eventBus.off(EventType.MESSAGE_SEND, handleUserMessage);
   }, [eventBus, handleUserMessage]);
+
+  useEffect(() => {
+    const handleStopRequest = (payload?: unknown) => {
+      const runId = typeof payload === 'string'
+        ? payload
+        : typeof (payload as { runId?: unknown } | undefined)?.runId === 'string'
+          ? String((payload as { runId?: string }).runId)
+          : undefined;
+      if (!runId) return;
+      handleStopAgentRun(runId);
+      const runningUserMessage = messageManager.getMessages().find((message) => message.role === 'user' && message.runId === runId);
+      if (runningUserMessage) {
+        messageManager.updateMessage(runningUserMessage.id, { taskState: 'stopped' });
+        setMessages(messageManager.getMessages());
+      }
+    };
+
+    eventBus.on(EventType.MESSAGE_STOP_REQUEST, handleStopRequest);
+    return () => eventBus.off(EventType.MESSAGE_STOP_REQUEST, handleStopRequest);
+  }, [eventBus, handleStopAgentRun, messageManager]);
 
   // 计算正在执行的工具数量
   useEffect(() => {
@@ -725,7 +870,7 @@ export const ChatUI: React.FC = () => {
           {/* Input Area */}
           <InputArea 
             eventBus={eventBus} 
-            disabled={!backendReady}
+            disabled={false}
             isRunning={isLoading}
             stopping={isStopping}
             onStop={handleStopAgentRun}

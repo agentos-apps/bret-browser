@@ -24,6 +24,12 @@ export function registerWindowHandlers(context: ManagerContext) {
     }
   })
 
+  // 原生全屏切换
+  ipcMain.on('window:fullscreen', () => {
+    if (!context.win) return
+    context.win.setFullScreen(!context.win.isFullScreen())
+  })
+
   // 聚焦顶部视图（地址栏所在视图）
   ipcMain.on('shell:top:focus', () => {
     context.shellViewManager?.focusTopView()

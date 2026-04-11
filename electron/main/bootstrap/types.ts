@@ -9,6 +9,7 @@ import type { RecordingStatePublisher } from '../managers/RecordingStatePublishe
 import type { ShellViewManager } from '../managers/ShellViewManager'
 import type { TabManager } from '../managers/TabManager'
 import type { ViewLayoutManager } from '../managers/ViewLayoutManager'
+import type { LocalAgentService } from '../managers/LocalAgentService'
 
 export interface AppRuntimeState {
   win: BrowserWindow | null
@@ -21,5 +22,6 @@ export interface AppRuntimeState {
   backendProcessManager: BackendProcessManager | null
   recordingCoordinator: RecordingCoordinator | null
   recordingStatePublisher: RecordingStatePublisher | null
+  localAgentService: LocalAgentService | null
   appWindow: AppWindow | null
 }

@@ -139,6 +139,18 @@
         --shadow: 0 14px 40px rgba(16, 24, 40, 0.08);
       }
 
+      :root[data-theme='dark'] {
+        --surface: #242424;
+        --surface-alt: #2d2d2d;
+        --text: #e8e8e8;
+        --text-soft: #a0a0a0;
+        --line: #404040;
+        --primary: #4da3f0;
+        --primary-hover: #67b2f4;
+        --danger-soft: rgba(255, 139, 139, 0.16);
+        --shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+      }
+
       body {
         color: var(--text);
         background:
@@ -146,11 +158,20 @@
           linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
       }
 
+      :root[data-theme='dark'] body {
+        background: #1a1a1a;
+      }
+
       .card {
         border-radius: 28px;
         border: 1px solid rgba(255, 255, 255, 0.76);
         background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(247, 250, 255, 0.98));
         box-shadow: var(--shadow);
+      }
+
+      :root[data-theme='dark'] .card {
+        border-color: rgba(64, 64, 64, 0.8);
+        background: linear-gradient(135deg, rgba(36, 36, 36, 0.96), rgba(45, 45, 45, 0.98));
       }
 
       p,
@@ -194,8 +215,72 @@
       <div class="status">{{STATUS_LINE}}</div>
       {{DETAILS_BLOCK}}
       <div class="actions">
-        <a class="btn primary" href="{{RETRY_URL}}">重试访问</a>
+        <a id="retryButton" class="btn primary" href="{{RETRY_URL}}">{{RETRY_LABEL}}</a>
       </div>
     </main>
+    <script>
+      const INITIAL_SETTINGS = {{INITIAL_SETTINGS}}
+      const DEFAULT_SETTINGS = {
+        language: 'system',
+        theme: 'system',
+      }
+
+      const COPY = {
+        'zh-CN': {
+          retry: '重试访问',
+        },
+        en: {
+          retry: 'Try again',
+        },
+      }
+
+      const settingsState = {
+        settings: { ...DEFAULT_SETTINGS },
+      }
+
+      const getResolvedLanguage = () => {
+        if (settingsState.settings.language === 'en' || settingsState.settings.language === 'zh-CN') {
+          return settingsState.settings.language
+        }
+        return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+      }
+
+      const getResolvedTheme = () => {
+        if (settingsState.settings.theme === 'light' || settingsState.settings.theme === 'dark') {
+          return settingsState.settings.theme
+        }
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      }
+
+      const updateCopy = () => {
+        const locale = getResolvedLanguage()
+        const retryButton = document.getElementById('retryButton')
+        document.documentElement.lang = locale
+        if (retryButton) {
+          retryButton.textContent = COPY[locale].retry
+        }
+      }
+
+      const applyPreferences = () => {
+        const theme = getResolvedTheme()
+        document.documentElement.dataset.theme = theme
+        document.documentElement.style.colorScheme = theme
+        updateCopy()
+      }
+
+      window.addEventListener('bret:settings:update', (event) => {
+        settingsState.settings = { ...settingsState.settings, ...(event.detail || {}) }
+        applyPreferences()
+      })
+
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (settingsState.settings.theme === 'system') {
+          applyPreferences()
+        }
+      })
+
+      settingsState.settings = { ...settingsState.settings, ...(INITIAL_SETTINGS || {}), ...(window.__BRET_SETTINGS__ || {}) }
+      applyPreferences()
+    </script>
   </body>
 </html>

@@ -6,6 +6,7 @@ export interface LayoutMetrics {
   headerHeight: number; // Height of the top bar (tabs + address bar)
   sidebarWidth: number;
   sidebarOpen: boolean;
+  chromeHidden: boolean;
 }
 
 export class ViewLayoutManager {
@@ -15,7 +16,8 @@ export class ViewLayoutManager {
     height: 600,
     headerHeight: 105,
     sidebarWidth: 620,
-    sidebarOpen: false
+    sidebarOpen: false,
+    chromeHidden: false,
   }
 
   constructor(window: BrowserWindow) {
@@ -38,41 +40,43 @@ export class ViewLayoutManager {
   }
 
   getContentBounds(): Rectangle {
-    const { width, height, headerHeight, sidebarWidth, sidebarOpen } = this.metrics;
-    const effectiveSidebarWidth = sidebarOpen ? sidebarWidth : 0;
+    const { width, height, headerHeight, sidebarWidth, sidebarOpen, chromeHidden } = this.metrics;
+    const effectiveHeaderHeight = chromeHidden ? 0 : headerHeight;
+    const effectiveSidebarWidth = chromeHidden ? 0 : (sidebarOpen ? sidebarWidth : 0);
     const contentWidth = Math.max(0, width - effectiveSidebarWidth);
-    const contentHeight = Math.max(0, height - headerHeight);
+    const contentHeight = Math.max(0, height - effectiveHeaderHeight);
     
     // Assuming sidebar is on the right as per "Right-side AI agent chat panel" goal
     // If sidebar is on the left, x would be effectiveSidebarWidth
     
     return {
       x: 0,
-      y: headerHeight,
+      y: effectiveHeaderHeight,
       width: contentWidth,
       height: contentHeight
     };
   }
 
   getTopBounds(): Rectangle {
-    const { width, headerHeight } = this.metrics;
+    const { width, headerHeight, chromeHidden } = this.metrics;
     return {
       x: 0,
       y: 0,
       width,
-      height: headerHeight,
+      height: chromeHidden ? 0 : headerHeight,
     };
   }
 
   getSideBounds(): Rectangle {
-    const { width, height, sidebarWidth, sidebarOpen, headerHeight } = this.metrics;
-    const effectiveSidebarWidth = sidebarOpen ? sidebarWidth : 0;
+    const { width, height, sidebarWidth, sidebarOpen, headerHeight, chromeHidden } = this.metrics;
+    const effectiveHeaderHeight = chromeHidden ? 0 : headerHeight;
+    const effectiveSidebarWidth = chromeHidden ? 0 : (sidebarOpen ? sidebarWidth : 0);
     const clampedWidth = Math.max(0, Math.min(width, effectiveSidebarWidth));
     return {
       x: Math.max(0, width - clampedWidth),
-      y: headerHeight,
+      y: effectiveHeaderHeight,
       width: clampedWidth,
-      height: Math.max(0, height - headerHeight),
+      height: Math.max(0, height - effectiveHeaderHeight),
     };
   }
 
