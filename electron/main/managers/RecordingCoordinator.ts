@@ -587,7 +587,7 @@ export class RecordingCoordinator {
   }
 
   private async readCurrentPageUrl(): Promise<string> {
-    const pageInfo = await this.executeTool('browser_get_page_info', {})
+    const pageInfo = await this.executeTool('getPageInfo', {})
     if (!pageInfo?.success) return ''
     const raw = pageInfo.metadata?.pageInfo as Record<string, unknown> | undefined
     return typeof raw?.url === 'string' ? raw.url : ''
@@ -696,7 +696,7 @@ export class RecordingCoordinator {
   }
 
   private async fetchDownloadedFiles(): Promise<Array<Record<string, unknown>>> {
-    const result = await this.executeTool('browser_download_records', { limit: 200 })
+    const result = await this.executeTool('downloadRecords', { limit: 200 })
     if (!result?.success) return []
 
     const rawRecords = result.metadata?.records
@@ -913,7 +913,7 @@ export class RecordingCoordinator {
   }
 
   private async evaluateScript<T>(script: string): Promise<T | null> {
-    const result = await this.executeTool('browser_evaluate', { script })
+    const result = await this.executeTool('evaluate', { script })
     if (!result?.success) return null
     return ((result.metadata?.result as T | undefined) ?? null)
   }

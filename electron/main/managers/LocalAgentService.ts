@@ -99,15 +99,17 @@ type JsonSchema = {
   additionalProperties?: boolean
 }
 
+type AgentSurface = 'sidebar' | 'fullpage'
+
 const DEFAULT_AGENTOS_BASE_URL = process.env.BRET_AGENTOS_BASE_URL || process.env.AGENTOS_BASE_URL || 'http://127.0.0.1:8888'
 const DEFAULT_AGENTOS_BUNDLE_ID = process.env.BRET_AGENTOS_BUNDLE_ID || 'com.litevar.bretBrowser'
 const DEFAULT_AGENTOS_APP_GROUP_ID = process.env.BRET_AGENTOS_APP_GROUP_ID || 'com.litevar.bretBrowser.shared'
 
-const CORE_BROWSER_TOOLS = [
+const SIDEBAR_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_snapshot',
+      name: 'snapshot',
       description: 'Inspect the active page and return a semantic snapshot with stable element IDs before interacting.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
     },
@@ -115,7 +117,7 @@ const CORE_BROWSER_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_element_action',
+      name: 'elementAction',
       description: 'Interact with an element on the active page by stable element ID.',
       parameters: {
         type: 'object',
@@ -136,7 +138,7 @@ const CORE_BROWSER_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_navigate',
+      name: 'navigate',
       description: 'Navigate the active tab or open a URL in a new tab.',
       parameters: {
         type: 'object',
@@ -153,7 +155,7 @@ const CORE_BROWSER_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_tabs',
+      name: 'tabs',
       description: 'List, create, switch, or close browser tabs.',
       parameters: {
         type: 'object',
@@ -170,7 +172,7 @@ const CORE_BROWSER_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_keyboard',
+      name: 'keyboard',
       description: 'Type text, press keys, or send keyboard shortcuts to the active page.',
       parameters: {
         type: 'object',
@@ -188,7 +190,7 @@ const CORE_BROWSER_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_page_action',
+      name: 'pageAction',
       description: 'Scroll or wait on the active page when a specific element action is not needed.',
       parameters: {
         type: 'object',
@@ -208,7 +210,7 @@ const CORE_BROWSER_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_take_screenshot',
+      name: 'takeScreenshot',
       description: 'Capture the active page for visual confirmation.',
       parameters: {
         type: 'object',
@@ -232,7 +234,7 @@ const CORE_BROWSER_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_get_page_info',
+      name: 'getPageInfo',
       description: 'Read high-level metadata about the active page.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
     },
@@ -240,20 +242,7 @@ const CORE_BROWSER_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_evaluate',
-      description: 'Execute JavaScript in the active page as a last resort.',
-      parameters: {
-        type: 'object',
-        properties: { script: { type: 'string' } },
-        required: ['script'],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'browser_extract',
+      name: 'extract',
       description: 'Extract data from the active page by element id or script.',
       parameters: {
         type: 'object',
@@ -269,7 +258,7 @@ const CORE_BROWSER_TOOLS = [
   {
     type: 'function',
     function: {
-      name: 'browser_wait_for',
+      name: 'waitFor',
       description: 'Wait for a specific element or text to appear on the active page.',
       parameters: {
         type: 'object',
@@ -280,6 +269,39 @@ const CORE_BROWSER_TOOLS = [
           intervalMs: { type: 'number' },
           frameId: { type: 'number' },
         },
+        additionalProperties: false,
+      },
+    },
+  },
+] as const
+
+const FULLPAGE_TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'navigateToUrl',
+      description: 'Open a URL in a page tab, then switch into sidebar mode to continue working on that page.',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: { type: 'string' },
+        },
+        required: ['url'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'searchWeb',
+      description: 'Search the web for a query, open the results page in a page tab, then switch into sidebar mode.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string' },
+        },
+        required: ['query'],
         additionalProperties: false,
       },
     },
@@ -297,9 +319,9 @@ export class LocalAgentService {
     private readonly sdk: AgentOSSDK = new AgentOSSDK({ baseUrl: DEFAULT_AGENTOS_BASE_URL, receiveTimeout: 0 }),
   ) {}
 
-  async createSession(): Promise<SessionSnapshot> {
+  async createSession(sender?: WebContents): Promise<SessionSnapshot> {
     await this.ensureSdkReady()
-    const capability = await this.buildCapability()
+    const capability = await this.buildCapability(this.resolveSurface(sender))
     const response = await this.sdk.agentkit.initSession({ capability }) as { sessionId?: string }
     const sessionId = typeof response?.sessionId === 'string' && response.sessionId.trim()
       ? response.sessionId.trim()
@@ -422,7 +444,13 @@ export class LocalAgentService {
   ): Promise<void> {
     try {
       const modelId = await this.getModelId(input.modelId)
-      const userTask = this.buildUserTask(modelId, input.message, input.contexts, input.attachments)
+      const userTask = this.buildUserTask(
+        modelId,
+        input.message,
+        input.contexts,
+        input.attachments,
+        this.resolveSurface(activeRun.sender)
+      )
 
       const stream = await this.sdk.withAppAuthRetry((token) =>
         Promise.resolve(this.sdk.agentKit.chat(token, input.sessionId, userTask, activeRun.abortController.signal))
@@ -467,13 +495,19 @@ export class LocalAgentService {
     modelId: string,
     currentMessage: string,
     contexts?: MessageContext[],
-    attachments?: ImageAttachment[]
+    attachments?: ImageAttachment[],
+    surface: AgentSurface = 'fullpage'
   ): UserTask {
+    const isSidebar = surface === 'sidebar'
     const systemPrompt = [
       'You are Bret, a browser-side AI assistant.',
-      'Use browser tools whenever needed instead of guessing.',
+      isSidebar
+        ? 'Use page tools whenever needed instead of guessing.'
+        : 'In fullpage mode, you are a navigation entry point. Use only the provided entry tools to open a target page and move work into the sidebar.',
       'Operate only on the active tab unless a tab switch is explicitly required.',
-      'Prefer browser_snapshot before clicking, typing, selecting, dragging, or extracting.',
+      isSidebar
+        ? 'Prefer snapshot before clicking, typing, selecting, or extracting.'
+        : 'Do not claim to inspect or operate on page elements from fullpage mode.',
       'Respond in the same language as the user.',
     ].join(' ')
 
@@ -514,14 +548,20 @@ export class LocalAgentService {
     }
   }
 
-  private async buildCapability(): Promise<Capability> {
+  private async buildCapability(surface: AgentSurface): Promise<Capability> {
     const modelId = await this.getModelId()
+    const isSidebar = surface === 'sidebar'
+    const functions = isSidebar ? SIDEBAR_TOOLS : FULLPAGE_TOOLS
     return {
       systemPrompt: [
         'You are Bret, a browser-side AI assistant.',
-        'Use browser tools whenever needed instead of guessing.',
+        isSidebar
+          ? 'Use page tools whenever needed instead of guessing.'
+          : 'In fullpage mode, you are a navigation entry point. Use only the provided entry tools to open a target page and move work into the sidebar.',
         'Operate only on the active tab unless a tab switch is explicitly required.',
-        'Prefer browser_snapshot before clicking, typing, selecting, dragging, or extracting.',
+        isSidebar
+          ? 'Prefer snapshot before clicking, typing, selecting, or extracting.'
+          : 'Do not pretend to operate on page elements from fullpage mode.',
         'Respond in the same language as the user.',
       ].join(' '),
       llmConfig: {
@@ -535,9 +575,11 @@ export class LocalAgentService {
           info: {
             title: 'Bret Browser Tools',
             version: '1.0.0',
-            description: 'Browser automation and page inspection tools provided by Bret.',
+            description: isSidebar
+              ? 'Sidebar page tools provided by Bret.'
+              : 'Fullpage navigation entry tools provided by Bret.',
           },
-          functions: CORE_BROWSER_TOOLS.map((tool) => ({
+          functions: functions.map((tool) => ({
             name: tool.function.name,
             description: tool.function.description,
             parameters: toOpenToolParameters(tool.function.parameters as JsonSchema),
@@ -545,6 +587,17 @@ export class LocalAgentService {
         }),
       },
       enableThinking: true,
+    }
+  }
+
+  private resolveSurface(sender?: WebContents): AgentSurface {
+    const currentUrl = typeof sender?.getURL === 'function' ? sender.getURL() : ''
+    if (!currentUrl) return 'fullpage'
+    try {
+      const parsed = new URL(currentUrl)
+      return parsed.searchParams.get('surface') === 'sidebar' ? 'sidebar' : 'fullpage'
+    } catch {
+      return 'fullpage'
     }
   }
 
@@ -752,7 +805,10 @@ export class LocalAgentService {
 
     const looksLikeSystemPrompt =
       normalized.includes('you are bret, a browser-side ai assistant') &&
-      normalized.includes('use browser tools whenever needed instead of guessing') &&
+      (
+        normalized.includes('use page tools whenever needed instead of guessing') ||
+        normalized.includes('in fullpage mode, you are a navigation entry point')
+      ) &&
       normalized.includes('respond in the same language as the user')
 
     if (looksLikeSystemPrompt) {

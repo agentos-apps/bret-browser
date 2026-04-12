@@ -65,7 +65,7 @@ func TestToolRegistryFingerprintIgnoresRegistrationOrder(t *testing.T) {
 func TestToolRegistryFingerprintChangesWhenSchemaChanges(t *testing.T) {
 	regA := tools.NewRegistry()
 	regA.Register(&registryTestTool{
-		name: "browser_extract",
+		name: "extract",
 		desc: "extract",
 		schema: map[string]interface{}{
 			"type":     "object",
@@ -75,7 +75,7 @@ func TestToolRegistryFingerprintChangesWhenSchemaChanges(t *testing.T) {
 
 	regB := tools.NewRegistry()
 	regB.Register(&registryTestTool{
-		name: "browser_extract",
+		name: "extract",
 		desc: "extract",
 		schema: map[string]interface{}{
 			"type":     "object",

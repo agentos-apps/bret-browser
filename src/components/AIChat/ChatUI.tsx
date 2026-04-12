@@ -105,7 +105,7 @@ const mapBackendMessage = (raw: BackendAgentMessage): Message => {
   const toolCalls = Array.isArray(raw.tool_calls)
     ? raw.tool_calls.map((tool, index) => {
       const base = raw.id || `msg_${Date.now()}_${index}`;
-      const toolName = typeof tool.tool_name === 'string' ? tool.tool_name : 'browser_snapshot';
+      const toolName = typeof tool.tool_name === 'string' ? tool.tool_name : 'snapshot';
       const persistedToolId = typeof tool.id === 'string' && tool.id.trim() ? tool.id.trim() : '';
       return {
         id: persistedToolId || `${base}_tool_${index + 1}`,

@@ -9,7 +9,7 @@ describe('ScriptRunner', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     runTool.mockImplementation(async (toolName) => {
-      if (toolName === 'browser_tabs') {
+      if (toolName === 'tabs') {
         return {
           success: true,
           metadata: {
@@ -43,7 +43,7 @@ describe('ScriptRunner', () => {
 
   it('会解析模板变量、记录提取结果并继续执行后续步骤', async () => {
     runTool.mockImplementation(async (toolName, args) => {
-      if (toolName === 'browser_tabs') {
+      if (toolName === 'tabs') {
         return {
           success: true,
           metadata: {
@@ -52,7 +52,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_snapshot') {
+      if (toolName === 'snapshot') {
         return {
           success: true,
           metadata: {
@@ -63,7 +63,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_evaluate') {
+      if (toolName === 'evaluate') {
         return {
           success: true,
           metadata: {
@@ -71,7 +71,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_navigate') {
+      if (toolName === 'navigate') {
         return {
           success: true,
           metadata: {
@@ -106,9 +106,9 @@ describe('ScriptRunner', () => {
       },
     })
 
-    expect(runTool).toHaveBeenNthCalledWith(1, 'browser_tabs', { action: 'list' })
-    expect(runTool).toHaveBeenNthCalledWith(2, 'browser_evaluate', { script: 'return "token-42"' })
-    expect(runTool).toHaveBeenNthCalledWith(3, 'browser_navigate', {
+    expect(runTool).toHaveBeenNthCalledWith(1, 'tabs', { action: 'list' })
+    expect(runTool).toHaveBeenNthCalledWith(2, 'evaluate', { script: 'return "token-42"' })
+    expect(runTool).toHaveBeenNthCalledWith(3, 'navigate', {
       action: 'to',
       url: 'https://example.com/alice/token-42',
       newTab: false,
@@ -130,7 +130,7 @@ describe('ScriptRunner', () => {
 
   it('会执行 contains 条件并跳过不满足的步骤', async () => {
     runTool.mockImplementation(async (toolName, args) => {
-      if (toolName === 'browser_tabs') {
+      if (toolName === 'tabs') {
         return {
           success: true,
           metadata: {
@@ -139,7 +139,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_navigate') {
+      if (toolName === 'navigate') {
         return {
           success: true,
           metadata: {
@@ -184,8 +184,8 @@ describe('ScriptRunner', () => {
       },
     })
 
-    expect(runTool).toHaveBeenNthCalledWith(1, 'browser_tabs', { action: 'list' })
-    expect(runTool).toHaveBeenNthCalledWith(2, 'browser_navigate', {
+    expect(runTool).toHaveBeenNthCalledWith(1, 'tabs', { action: 'list' })
+    expect(runTool).toHaveBeenNthCalledWith(2, 'navigate', {
       action: 'to',
       url: 'https://example.com/admin',
       newTab: false,
@@ -219,7 +219,7 @@ describe('ScriptRunner', () => {
 
   it('keyboard 步骤在提供选择器时会先聚焦目标元素', async () => {
     runTool.mockImplementation(async (toolName, args) => {
-      if (toolName === 'browser_tabs') {
+      if (toolName === 'tabs') {
         return {
           success: true,
           metadata: {
@@ -228,7 +228,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_snapshot') {
+      if (toolName === 'snapshot') {
         return {
           success: true,
           metadata: {
@@ -239,7 +239,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_evaluate') {
+      if (toolName === 'evaluate') {
         return {
           success: true,
           metadata: {
@@ -250,7 +250,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_element_action') {
+      if (toolName === 'elementAction') {
         return {
           success: true,
           metadata: {
@@ -259,7 +259,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_keyboard') {
+      if (toolName === 'keyboard') {
         return {
           success: true,
           metadata: {
@@ -287,16 +287,16 @@ describe('ScriptRunner', () => {
       },
     })
 
-    expect(runTool).toHaveBeenNthCalledWith(1, 'browser_tabs', { action: 'list' })
-    expect(runTool).toHaveBeenNthCalledWith(2, 'browser_snapshot', {})
-    expect(runTool).toHaveBeenNthCalledWith(3, 'browser_evaluate', expect.objectContaining({
+    expect(runTool).toHaveBeenNthCalledWith(1, 'tabs', { action: 'list' })
+    expect(runTool).toHaveBeenNthCalledWith(2, 'snapshot', {})
+    expect(runTool).toHaveBeenNthCalledWith(3, 'evaluate', expect.objectContaining({
       script: expect.stringContaining('keyword'),
     }))
-    expect(runTool).toHaveBeenNthCalledWith(4, 'browser_element_action', {
+    expect(runTool).toHaveBeenNthCalledWith(4, 'elementAction', {
       action: 'focus',
       id: 88,
     })
-    expect(runTool).toHaveBeenNthCalledWith(5, 'browser_keyboard', {
+    expect(runTool).toHaveBeenNthCalledWith(5, 'keyboard', {
       action: 'shortcut',
       key: 'C',
       modifiers: ['Control'],
@@ -315,7 +315,7 @@ describe('ScriptRunner', () => {
 
   it('keyboard 步骤声明了目标但无法定位时会失败，不会向当前焦点盲发按键', async () => {
     runTool.mockImplementation(async (toolName) => {
-      if (toolName === 'browser_tabs') {
+      if (toolName === 'tabs') {
         return {
           success: true,
           metadata: {
@@ -324,7 +324,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_snapshot') {
+      if (toolName === 'snapshot') {
         return {
           success: true,
           metadata: {
@@ -335,7 +335,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_evaluate') {
+      if (toolName === 'evaluate') {
         return {
           success: true,
           metadata: {
@@ -345,7 +345,7 @@ describe('ScriptRunner', () => {
           },
         }
       }
-      if (toolName === 'browser_keyboard' || toolName === 'browser_element_action') {
+      if (toolName === 'keyboard' || toolName === 'elementAction') {
         throw new Error(`unexpected tool ${toolName}`)
       }
       throw new Error(`unexpected tool ${toolName}`)
@@ -367,13 +367,13 @@ describe('ScriptRunner', () => {
       },
     })
 
-    expect(runTool).toHaveBeenNthCalledWith(1, 'browser_tabs', { action: 'list' })
-    expect(runTool).toHaveBeenNthCalledWith(2, 'browser_snapshot', {})
-    expect(runTool).toHaveBeenNthCalledWith(3, 'browser_evaluate', expect.objectContaining({
+    expect(runTool).toHaveBeenNthCalledWith(1, 'tabs', { action: 'list' })
+    expect(runTool).toHaveBeenNthCalledWith(2, 'snapshot', {})
+    expect(runTool).toHaveBeenNthCalledWith(3, 'evaluate', expect.objectContaining({
       script: expect.stringContaining('.missing-target'),
     }))
-    expect(runTool).not.toHaveBeenCalledWith('browser_element_action', expect.anything())
-    expect(runTool).not.toHaveBeenCalledWith('browser_keyboard', expect.anything())
+    expect(runTool).not.toHaveBeenCalledWith('elementAction', expect.anything())
+    expect(runTool).not.toHaveBeenCalledWith('keyboard', expect.anything())
     expect(result).toMatchObject({
       success: false,
       error: {

@@ -33,33 +33,33 @@ func (b *BretBrowserTools) RegisterTools(registry *sdktools.Registry) error {
 		name string
 		desc string
 	}{
-		{"browser_snapshot", "Inspect the current page and return a semantic snapshot with stable element IDs. Use this before clicking, typing, selecting, dragging, waiting on specific elements, or extracting structured page content."},
-		{"browser_element_action", "Act on a specific page element by ID for click, input, select, focus, blur, hover, or scrollIntoView. Prefer IDs returned by browser_snapshot instead of guessing selectors."},
-		{"browser_navigate", "Open a URL or move through browser history. Use this for page transitions, refreshes, or opening a known destination in the current tab or a new tab."},
-		{"browser_tabs", "List, create, switch, or close tabs when the task spans multiple pages. Use this to manage browsing context explicitly instead of assuming the active tab."},
-		{"browser_keyboard", "Type text or send key presses and shortcuts to the active page. Use this when keyboard input is required and no specific element action is a better fit."},
-		{"browser_page_action", "Perform page-level scroll or wait operations when no element-specific action is needed. Prefer browser_wait_for for waiting on a known element or text."},
-		{"browser_visual_action", "Highlight elements or show visual cursor guidance for presentation and debugging. Use this for visual feedback, not as a substitute for real interactions."},
-		{"browser_take_screenshot", "Capture a screenshot of the whole page or a specific region. Use this for visual verification, reporting, or debugging layout issues."},
-		{"browser_get_page_info", "Return high-level metadata about the current page. Use this to confirm URL, title, and other page state before or after important actions."},
-		{"browser_evaluate", "Run custom JavaScript in the page as an advanced fallback. Prefer standard browser tools first; use this only when normal navigation, element actions, extraction, and waits cannot complete the task."},
-		{"browser_drag", "Drag from one element ID to another. Use IDs from browser_snapshot and reserve this for true drag-and-drop interactions."},
-		{"browser_file_upload", "Upload one or more local files through a file input element identified by ID. Use after locating the target input from browser_snapshot."},
-		{"browser_fill_form", "Fill multiple form fields in one call using known element IDs. Use this for structured form completion after the page has been inspected."},
-		{"browser_extract", "Extract structured data from the current page or a specific element. Use this after navigation or inspection when the goal is to read page content rather than interact with it."},
-		{"browser_wait_for", "Wait for a specific element ID or text to appear. Use this after navigation or interactions when the page needs time to update."},
-		{"browser_resize", "Resize the browser window to a target viewport. Use this before layout-sensitive tasks or screenshots."},
-		{"browser_close", "Close the current page or tab when it is no longer needed."},
-		{"browser_handle_dialog", "Accept or dismiss browser dialogs such as alert, confirm, or prompt. Use only when a dialog is blocking progress."},
-		{"browser_console_messages", "Read recent console messages for debugging page behavior. Use this when troubleshooting JavaScript or page runtime issues."},
-		{"browser_network_requests", "Inspect recent network requests for debugging or verification. Use this for API troubleshooting, request auditing, or checking page activity."},
-		{"browser_download_records", "Inspect recent download records. Use this to confirm whether a file download succeeded and where it was saved."},
-		{"browser_script_run", "Run a recorded browser script for repeatable workflows. Use this when an existing script already matches the task better than step-by-step manual tool calls."},
-		{"browser_script_list", "List recorded browser scripts that are available for reuse."},
-		{"browser_script_get", "Fetch the details of a recorded browser script by ID."},
-		{"browser_script_upsert", "Create or update a recorded browser script for future reuse."},
-		{"browser_script_delete", "Delete a recorded browser script by ID."},
-		{"browser_script_import", "Import a browser script from a local file path."},
+		{"snapshot", "Inspect the current page and return a semantic snapshot with stable element IDs. Use this before clicking, typing, selecting, dragging, waiting on specific elements, or extracting structured page content."},
+		{"elementAction", "Act on a specific page element by ID for click, input, select, focus, blur, hover, or scrollIntoView. Prefer IDs returned by snapshot instead of guessing selectors."},
+		{"navigate", "Open a URL or move through browser history. Use this for page transitions, refreshes, or opening a known destination in the current tab or a new tab."},
+		{"tabs", "List, create, switch, or close tabs when the task spans multiple pages. Use this to manage browsing context explicitly instead of assuming the active tab."},
+		{"keyboard", "Type text or send key presses and shortcuts to the active page. Use this when keyboard input is required and no specific element action is a better fit."},
+		{"pageAction", "Perform page-level scroll or wait operations when no element-specific action is needed. Prefer waitFor for waiting on a known element or text."},
+		{"visualAction", "Highlight elements or show visual cursor guidance for presentation and debugging. Use this for visual feedback, not as a substitute for real interactions."},
+		{"takeScreenshot", "Capture a screenshot of the whole page or a specific region. Use this for visual verification, reporting, or debugging layout issues."},
+		{"getPageInfo", "Return high-level metadata about the current page. Use this to confirm URL, title, and other page state before or after important actions."},
+		{"evaluate", "Run custom JavaScript in the page as an advanced fallback. Prefer standard browser tools first; use this only when normal navigation, element actions, extraction, and waits cannot complete the task."},
+		{"drag", "Drag from one element ID to another. Use IDs from snapshot and reserve this for true drag-and-drop interactions."},
+		{"fileUpload", "Upload one or more local files through a file input element identified by ID. Use after locating the target input from snapshot."},
+		{"fillForm", "Fill multiple form fields in one call using known element IDs. Use this for structured form completion after the page has been inspected."},
+		{"extract", "Extract structured data from the current page or a specific element. Use this after navigation or inspection when the goal is to read page content rather than interact with it."},
+		{"waitFor", "Wait for a specific element ID or text to appear. Use this after navigation or interactions when the page needs time to update."},
+		{"resize", "Resize the browser window to a target viewport. Use this before layout-sensitive tasks or screenshots."},
+		{"close", "Close the current page or tab when it is no longer needed."},
+		{"handleDialog", "Accept or dismiss browser dialogs such as alert, confirm, or prompt. Use only when a dialog is blocking progress."},
+		{"consoleMessages", "Read recent console messages for debugging page behavior. Use this when troubleshooting JavaScript or page runtime issues."},
+		{"networkRequests", "Inspect recent network requests for debugging or verification. Use this for API troubleshooting, request auditing, or checking page activity."},
+		{"downloadRecords", "Inspect recent download records. Use this to confirm whether a file download succeeded and where it was saved."},
+		{"scriptRun", "Run a recorded browser script for repeatable workflows. Use this when an existing script already matches the task better than step-by-step manual tool calls."},
+		{"scriptList", "List recorded browser scripts that are available for reuse."},
+		{"scriptGet", "Fetch the details of a recorded browser script by ID."},
+		{"scriptUpsert", "Create or update a recorded browser script for future reuse."},
+		{"scriptDelete", "Delete a recorded browser script by ID."},
+		{"scriptImport", "Import a browser script from a local file path."},
 	}
 
 	for _, toolDef := range toolDefs {
@@ -90,8 +90,8 @@ func (t *ElectronTool) InputSchema() map[string]interface{} {
 
 func (t *ElectronTool) Parameters() map[string]interfaces.ParameterSpec {
 	paramSpecs := map[string]map[string]interfaces.ParameterSpec{
-		"browser_snapshot": {},
-		"browser_element_action": {
+		"snapshot": {},
+		"elementAction": {
 			"action":  {Type: "string", Description: "操作类型：click/input/select/focus/blur/hover/scrollIntoView", Required: true, Enum: []interface{}{"click", "input", "select", "focus", "blur", "hover", "scrollIntoView"}},
 			"id":      {Type: "string", Description: "元素ID（从页面快照获取）", Required: true},
 			"value":   {Type: "string", Description: "输入值（action=input/select时需要）", Required: false},
@@ -100,23 +100,23 @@ func (t *ElectronTool) Parameters() map[string]interfaces.ParameterSpec {
 			"align":   {Type: "string", Description: "滚动对齐方式：start/center/end/nearest", Required: false, Enum: []interface{}{"start", "center", "end", "nearest"}},
 			"frameId": {Type: "number", Description: "iframe ID", Required: false},
 		},
-		"browser_navigate": {
+		"navigate": {
 			"action": {Type: "string", Description: "导航动作：to/back/forward/refresh", Required: true, Enum: []interface{}{"to", "back", "forward", "refresh"}},
 			"url":    {Type: "string", Description: "目标URL（action=to时必填）", Required: false},
 			"newTab": {Type: "boolean", Description: "是否新标签打开", Required: false},
 		},
-		"browser_tabs": {
+		"tabs": {
 			"action": {Type: "string", Description: "标签页操作：list/switch/close/new", Required: true, Enum: []interface{}{"list", "switch", "close", "new"}},
 			"id":     {Type: "string", Description: "标签页ID（action=switch/close时需要）", Required: false},
 			"url":    {Type: "string", Description: "新标签页URL（action=new时可选）", Required: false},
 		},
-		"browser_keyboard": {
+		"keyboard": {
 			"action":    {Type: "string", Description: "键盘操作：type/press/shortcut", Required: true, Enum: []interface{}{"type", "press", "shortcut"}},
 			"text":      {Type: "string", Description: "输入文本（action=type时需要）", Required: false},
 			"key":       {Type: "string", Description: "按键名称（action=press时需要）", Required: false},
 			"modifiers": {Type: "array", Description: "修饰键数组（action=shortcut时需要）", Required: false},
 		},
-		"browser_page_action": {
+		"pageAction": {
 			"action":    {Type: "string", Description: "页面操作：scroll/wait", Required: true, Enum: []interface{}{"scroll", "wait"}},
 			"direction": {Type: "string", Description: "滚动方向：up/down/left/right", Required: false, Enum: []interface{}{"up", "down", "left", "right"}},
 			"amount":    {Type: "number", Description: "滚动距离", Required: false},
@@ -124,77 +124,77 @@ func (t *ElectronTool) Parameters() map[string]interfaces.ParameterSpec {
 			"y":         {Type: "number", Description: "滚动到的Y坐标", Required: false},
 			"ms":        {Type: "number", Description: "等待时长（毫秒）", Required: false},
 		},
-		"browser_visual_action": {
+		"visualAction": {
 			"action":     {Type: "string", Description: "视觉操作：highlight/clear/ghostCursor", Required: true, Enum: []interface{}{"highlight", "clear", "ghostCursor"}},
 			"targets":    {Type: "array", Description: "高亮目标数组（元素id、frameId、label、color）", Required: false},
 			"durationMs": {Type: "number", Description: "持续时长（毫秒）", Required: false},
 			"hoverMs":    {Type: "number", Description: "hover时长（毫秒）", Required: false},
 		},
-		"browser_take_screenshot": {
+		"takeScreenshot": {
 			"rect": {Type: "object", Description: "截图区域 {x,y,width,height}", Required: false},
 		},
-		"browser_get_page_info": {},
-		"browser_script_list":   {},
-		"browser_script_get":    {"id": {Type: "string", Description: "脚本ID", Required: true}},
-		"browser_script_upsert": {
+		"getPageInfo": {},
+		"scriptList":  {},
+		"scriptGet":   {"id": {Type: "string", Description: "脚本ID", Required: true}},
+		"scriptUpsert": {
 			"id":          {Type: "string", Description: "脚本ID（更新时需要）", Required: false},
 			"name":        {Type: "string", Description: "脚本名称", Required: true},
 			"script":      {Type: "string", Description: "脚本代码", Required: true},
 			"description": {Type: "string", Description: "脚本描述", Required: false},
 			"tags":        {Type: "array", Description: "脚本标签", Required: false},
 		},
-		"browser_script_delete": {"id": {Type: "string", Description: "脚本ID", Required: true}},
-		"browser_script_import": {"path": {Type: "string", Description: "脚本文件路径", Required: true}},
-		"browser_drag": {
+		"scriptDelete": {"id": {Type: "string", Description: "脚本ID", Required: true}},
+		"scriptImport": {"path": {Type: "string", Description: "脚本文件路径", Required: true}},
+		"drag": {
 			"fromId":  {Type: "string", Description: "源元素ID（从页面快照获取）", Required: true},
 			"toId":    {Type: "string", Description: "目标元素ID（从页面快照获取）", Required: true},
 			"steps":   {Type: "number", Description: "拖拽步骤数（默认12，最大50）", Required: false},
 			"holdMs":  {Type: "number", Description: "拖拽前按住时长（毫秒，默认120）", Required: false},
 			"frameId": {Type: "number", Description: "iframe ID", Required: false},
 		},
-		"browser_file_upload": {
+		"fileUpload": {
 			"id":        {Type: "string", Description: "文件输入框元素ID", Required: true},
 			"filePaths": {Type: "array", Description: "要上传的文件路径列表", Required: true},
 			"frameId":   {Type: "number", Description: "iframe ID", Required: false},
 		},
-		"browser_fill_form": {
+		"fillForm": {
 			"fields": {Type: "array", Description: "表单字段数组（每项需含 id/action/value/label/clear/frameId）", Required: true},
 		},
-		"browser_extract": {
+		"extract": {
 			"script":  {Type: "string", Description: "提取数据的JavaScript脚本", Required: false},
 			"id":      {Type: "string", Description: "元素ID", Required: false},
 			"frameId": {Type: "number", Description: "iframe ID", Required: false},
 		},
-		"browser_wait_for": {
+		"waitFor": {
 			"id":         {Type: "string", Description: "要等待的元素ID", Required: false},
 			"text":       {Type: "string", Description: "要等待的文本内容", Required: false},
 			"timeoutMs":  {Type: "number", Description: "超时时间（毫秒）", Required: false},
 			"intervalMs": {Type: "number", Description: "轮询间隔（毫秒）", Required: false},
 			"frameId":    {Type: "number", Description: "iframe ID", Required: false},
 		},
-		"browser_evaluate": {
+		"evaluate": {
 			"script":   {Type: "string", Description: "要执行的JavaScript代码", Required: false},
 			"scriptId": {Type: "string", Description: "脚本库中的脚本ID（与script二选一）", Required: false},
 		},
-		"browser_resize": {
+		"resize": {
 			"width":  {Type: "number", Description: "窗口宽度（像素）", Required: true},
 			"height": {Type: "number", Description: "窗口高度（像素）", Required: true},
 		},
-		"browser_close": {},
-		"browser_handle_dialog": {
+		"close": {},
+		"handleDialog": {
 			"action":     {Type: "string", Description: "对话框操作：accept/dismiss", Required: false, Enum: []interface{}{"accept", "dismiss"}},
 			"promptText": {Type: "string", Description: "输入文本（对于prompt对话框）", Required: false},
 		},
-		"browser_console_messages": {
+		"consoleMessages": {
 			"limit": {Type: "number", Description: "返回的最大消息数", Required: false},
 		},
-		"browser_network_requests": {
+		"networkRequests": {
 			"limit": {Type: "number", Description: "返回的最大请求数", Required: false},
 		},
-		"browser_download_records": {
+		"downloadRecords": {
 			"limit": {Type: "number", Description: "返回的最大下载记录数", Required: false},
 		},
-		"browser_script_run": {
+		"scriptRun": {
 			"scriptId":   {Type: "string", Description: "脚本ID", Required: false},
 			"scriptName": {Type: "string", Description: "脚本名称", Required: false},
 			"startUrl":   {Type: "string", Description: "脚本起始URL", Required: false},
@@ -314,11 +314,11 @@ func (b *BretBrowserTools) callElectron(ctx context.Context, toolName string, ar
 // getToolInputSchema 返回工具的完整 JSON Schema
 func getToolInputSchema(toolName string) map[string]interface{} {
 	schemas := map[string]map[string]interface{}{
-		"browser_snapshot": {
+		"snapshot": {
 			"type":       "object",
 			"properties": map[string]interface{}{},
 		},
-		"browser_element_action": {
+		"elementAction": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"action": map[string]interface{}{
@@ -354,7 +354,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"action", "id"},
 		},
-		"browser_navigate": {
+		"navigate": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"action": map[string]interface{}{
@@ -374,7 +374,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"action"},
 		},
-		"browser_tabs": {
+		"tabs": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"action": map[string]interface{}{
@@ -393,7 +393,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"action"},
 		},
-		"browser_keyboard": {
+		"keyboard": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"action": map[string]interface{}{
@@ -419,7 +419,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"action"},
 		},
-		"browser_page_action": {
+		"pageAction": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"action": map[string]interface{}{
@@ -451,7 +451,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"action"},
 		},
-		"browser_visual_action": {
+		"visualAction": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"action": map[string]interface{}{
@@ -483,7 +483,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"action"},
 		},
-		"browser_take_screenshot": {
+		"takeScreenshot": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"rect": map[string]interface{}{
@@ -492,15 +492,15 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 				},
 			},
 		},
-		"browser_get_page_info": {
+		"getPageInfo": {
 			"type":       "object",
 			"properties": map[string]interface{}{},
 		},
-		"browser_script_list": {
+		"scriptList": {
 			"type":       "object",
 			"properties": map[string]interface{}{},
 		},
-		"browser_script_get": {
+		"scriptGet": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"id": map[string]interface{}{
@@ -510,7 +510,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"id"},
 		},
-		"browser_script_upsert": {
+		"scriptUpsert": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"id": map[string]interface{}{
@@ -539,7 +539,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"name", "script"},
 		},
-		"browser_script_delete": {
+		"scriptDelete": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"id": map[string]interface{}{
@@ -549,7 +549,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"id"},
 		},
-		"browser_script_import": {
+		"scriptImport": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"path": map[string]interface{}{
@@ -563,7 +563,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"path"},
 		},
-		"browser_drag": {
+		"drag": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"fromId": map[string]interface{}{
@@ -591,7 +591,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"fromId", "toId"},
 		},
-		"browser_file_upload": {
+		"fileUpload": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"id": map[string]interface{}{
@@ -612,7 +612,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"id", "filePaths"},
 		},
-		"browser_fill_form": {
+		"fillForm": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"fields": map[string]interface{}{
@@ -634,7 +634,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"fields"},
 		},
-		"browser_extract": {
+		"extract": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"script": map[string]interface{}{
@@ -651,7 +651,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 				},
 			},
 		},
-		"browser_wait_for": {
+		"waitFor": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"id": map[string]interface{}{
@@ -676,7 +676,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 				},
 			},
 		},
-		"browser_evaluate": {
+		"evaluate": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"script": map[string]interface{}{
@@ -689,7 +689,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 				},
 			},
 		},
-		"browser_resize": {
+		"resize": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"width": map[string]interface{}{
@@ -703,11 +703,11 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 			},
 			"required": []string{"width", "height"},
 		},
-		"browser_close": {
+		"close": {
 			"type":       "object",
 			"properties": map[string]interface{}{},
 		},
-		"browser_handle_dialog": {
+		"handleDialog": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"action": map[string]interface{}{
@@ -721,7 +721,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 				},
 			},
 		},
-		"browser_console_messages": {
+		"consoleMessages": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"limit": map[string]interface{}{
@@ -730,7 +730,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 				},
 			},
 		},
-		"browser_network_requests": {
+		"networkRequests": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"limit": map[string]interface{}{
@@ -739,7 +739,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 				},
 			},
 		},
-		"browser_download_records": {
+		"downloadRecords": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"limit": map[string]interface{}{
@@ -748,7 +748,7 @@ func getToolInputSchema(toolName string) map[string]interface{} {
 				},
 			},
 		},
-		"browser_script_run": {
+		"scriptRun": {
 			"type": "object",
 			"properties": map[string]interface{}{
 				"scriptId": map[string]interface{}{

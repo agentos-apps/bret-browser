@@ -12,36 +12,36 @@ type ToolOption = {
 };
 
 const TOOL_OPTIONS: ToolOption[] = [
-  { name: 'browser_snapshot', label: '页面快照', defaultArgs: {} },
-  { name: 'browser_element_action', label: '元素操作', defaultArgs: { action: 'click', id: '@e1' } },
-  { name: 'browser_navigate', label: '页面导航', defaultArgs: { action: 'to', url: 'https://example.com' } },
-  { name: 'browser_tabs', label: '标签页', defaultArgs: { action: 'list' } },
-  { name: 'browser_keyboard', label: '键盘', defaultArgs: { action: 'press', key: 'Enter' } },
-  { name: 'browser_page_action', label: '页面操作', defaultArgs: { action: 'scroll', direction: 'down', amount: 600 } },
-  { name: 'browser_visual_action', label: '视觉操作', defaultArgs: { action: 'highlight', targets: [{ id: 1 }] } },
-  { name: 'browser_take_screenshot', label: '页面截图', defaultArgs: {} },
-  { name: 'browser_get_page_info', label: '页面信息', defaultArgs: {} },
-  { name: 'browser_evaluate', label: '执行脚本', defaultArgs: { script: 'return document.title;' } },
-  { name: 'browser_drag', label: '脚本拖拽', defaultArgs: { fromId: '@e1', toId: '@e2' } },
-  { name: 'browser_file_upload', label: '脚本上传文件', defaultArgs: { id: '@e1', filePaths: ['/path/to/file'] } },
-  { name: 'browser_fill_form', label: '脚本填写表单', defaultArgs: { fields: [{ id: '@e1', action: 'input', value: '测试' }] } },
-  { name: 'browser_extract', label: '脚本提取', defaultArgs: { id: '@e1' } },
-  { name: 'browser_wait_for', label: '脚本等待', defaultArgs: { id: '@e1', timeoutMs: 10000 } },
-  { name: 'browser_resize', label: '脚本调整窗口', defaultArgs: { width: 1200, height: 800 } },
-  { name: 'browser_close', label: '脚本关闭页面', defaultArgs: {} },
-  { name: 'browser_handle_dialog', label: '脚本对话框', defaultArgs: { action: 'accept' } },
-  { name: 'browser_console_messages', label: '脚本控制台', defaultArgs: { limit: 20 } },
-  { name: 'browser_network_requests', label: '脚本网络请求', defaultArgs: { limit: 20 } },
+  { name: 'snapshot', label: '页面快照', defaultArgs: {} },
+  { name: 'elementAction', label: '元素操作', defaultArgs: { action: 'click', id: '@e1' } },
+  { name: 'navigate', label: '页面导航', defaultArgs: { action: 'to', url: 'https://example.com' } },
+  { name: 'tabs', label: '标签页', defaultArgs: { action: 'list' } },
+  { name: 'keyboard', label: '键盘', defaultArgs: { action: 'press', key: 'Enter' } },
+  { name: 'pageAction', label: '页面操作', defaultArgs: { action: 'scroll', direction: 'down', amount: 600 } },
+  { name: 'visualAction', label: '视觉操作', defaultArgs: { action: 'highlight', targets: [{ id: 1 }] } },
+  { name: 'takeScreenshot', label: '页面截图', defaultArgs: {} },
+  { name: 'getPageInfo', label: '页面信息', defaultArgs: {} },
+  { name: 'evaluate', label: '执行脚本', defaultArgs: { script: 'return document.title;' } },
+  { name: 'drag', label: '脚本拖拽', defaultArgs: { fromId: '@e1', toId: '@e2' } },
+  { name: 'fileUpload', label: '脚本上传文件', defaultArgs: { id: '@e1', filePaths: ['/path/to/file'] } },
+  { name: 'fillForm', label: '脚本填写表单', defaultArgs: { fields: [{ id: '@e1', action: 'input', value: '测试' }] } },
+  { name: 'extract', label: '脚本提取', defaultArgs: { id: '@e1' } },
+  { name: 'waitFor', label: '脚本等待', defaultArgs: { id: '@e1', timeoutMs: 10000 } },
+  { name: 'resize', label: '脚本调整窗口', defaultArgs: { width: 1200, height: 800 } },
+  { name: 'close', label: '脚本关闭页面', defaultArgs: {} },
+  { name: 'handleDialog', label: '脚本对话框', defaultArgs: { action: 'accept' } },
+  { name: 'consoleMessages', label: '脚本控制台', defaultArgs: { limit: 20 } },
+  { name: 'networkRequests', label: '脚本网络请求', defaultArgs: { limit: 20 } },
   { name: 'fileops', label: '文件操作', defaultArgs: { action: 'list', path: '.' } },
   { name: 'bark', label: 'Bark 推送', defaultArgs: { key: '', title: '测试', body: '测试消息' } },
   { name: 'git', label: 'Git 执行', defaultArgs: { command: 'status' } },
   { name: 'pyexec', label: 'Python 执行', defaultArgs: { code: "print('ok')" } },
   { name: 'webfetch', label: '网页抓取', defaultArgs: { url: 'https://example.com', format: 'markdown' } },
-  { name: 'browser_script_list', label: '脚本列表', defaultArgs: {} },
-  { name: 'browser_script_get', label: '脚本详情', defaultArgs: { id: '' } },
-  { name: 'browser_script_upsert', label: '脚本保存', defaultArgs: { name: '示例脚本', script: 'return document.title;' } },
-  { name: 'browser_script_delete', label: '脚本删除', defaultArgs: { id: '' } },
-  { name: 'browser_script_import', label: '脚本导入', defaultArgs: { path: '/path/to/script.json' } },
+  { name: 'scriptList', label: '脚本列表', defaultArgs: {} },
+  { name: 'scriptGet', label: '脚本详情', defaultArgs: { id: '' } },
+  { name: 'scriptUpsert', label: '脚本保存', defaultArgs: { name: '示例脚本', script: 'return document.title;' } },
+  { name: 'scriptDelete', label: '脚本删除', defaultArgs: { id: '' } },
+  { name: 'scriptImport', label: '脚本导入', defaultArgs: { path: '/path/to/script.json' } },
 ];
 
 const prettyJson = (value: unknown) => {
@@ -90,8 +90,8 @@ export const ToolTestPanel: React.FC = () => {
         
         // 检查是否是脚本类工具，如果是则将输入文本作为脚本内容
         const scriptToolMap: Record<string, string> = {
-          'browser_evaluate': 'script',
-          'browser_script_upsert': 'script',
+          'evaluate': 'script',
+          'scriptUpsert': 'script',
           'pyexec': 'code',
         };
         
@@ -100,8 +100,8 @@ export const ToolTestPanel: React.FC = () => {
           // 是脚本类工具，将整个文本作为脚本内容
           parsedArgs = { [scriptParamKey]: argsText };
           
-          // 对于 browser_script_upsert，需要补充 name 参数
-          if (toolName === 'browser_script_upsert') {
+          // 对于 scriptUpsert，需要补充 name 参数
+          if (toolName === 'scriptUpsert') {
             parsedArgs.name = '测试脚本';
           }
         } else {
@@ -114,7 +114,7 @@ export const ToolTestPanel: React.FC = () => {
 
     setIsRunning(true);
     try {
-      if (toolName === 'browser_snapshot') {
+      if (toolName === 'snapshot') {
         const page = await window.agentAPI.readPage();
         if (!page) {
           setErrorText('页面快照返回为空。');

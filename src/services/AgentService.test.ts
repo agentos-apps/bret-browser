@@ -41,7 +41,7 @@ describe('AgentService', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ session: { id: 'session-1' } }), { status: 200 }))
       .mockResolvedValueOnce(new Response(createSSEStream([
         'data: {"type":"message","content":"你好"}\n\n',
-        'data: {"type":"tool_call","tool_call":{"id":"tool-1","tool_name":"browser_snapshot","status":"executing","arguments":{"tab":1}}}\n\n',
+        'data: {"type":"tool_call","tool_call":{"id":"tool-1","tool_name":"snapshot","status":"executing","arguments":{"tab":1}}}\n\n',
         'data: {"type":"message","content":"，世界"}\n\n',
       ]), { status: 200 }))
 
@@ -71,7 +71,7 @@ describe('AgentService', () => {
     expect(onChunk).toHaveBeenNthCalledWith(2, '，世界')
     expect(onToolCall).toHaveBeenCalledWith(expect.objectContaining({
       id: 'tool-1',
-      name: 'browser_snapshot',
+      name: 'snapshot',
       status: 'executing',
       sequence: 1,
     }))

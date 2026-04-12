@@ -92,18 +92,18 @@ describe('AgentExecutor', () => {
   it('在工具不支持时返回稳定错误', async () => {
     const { executor } = createExecutor()
 
-    const result = await executor.executeTool({ name: 'browser_unknown' as never, args: {} })
+    const result = await executor.executeTool({ name: 'unknownTool' as never, args: {} })
 
     expect(result).toMatchObject({
       success: false,
-      error: { type: 'policy', message: 'Unsupported tool: browser_unknown' },
+      error: { type: 'policy', message: 'Unsupported tool: unknownTool' },
     })
   })
 
   it('在没有活动标签页时拒绝截图', async () => {
     const { executor } = createExecutor()
 
-    const result = await executor.executeTool({ name: 'browser_take_screenshot', args: {} })
+    const result = await executor.executeTool({ name: 'takeScreenshot', args: {} })
 
     expect(result).toMatchObject({
       success: false,
@@ -119,7 +119,7 @@ describe('AgentExecutor', () => {
     mocks.readPageFromTabMock.mockResolvedValue(fakePage)
     const { executor } = createExecutor({ id: 1 })
 
-    const result = await executor.executeTool({ name: 'browser_snapshot', args: {} })
+    const result = await executor.executeTool({ name: 'snapshot', args: {} })
 
     expect(mocks.readPageFromTabMock).toHaveBeenCalled()
     expect(result).toMatchObject({
@@ -144,7 +144,7 @@ describe('AgentExecutor', () => {
     const { executor } = createExecutor(activeTab)
 
     const result = await executor.executeTool({
-      name: 'browser_evaluate',
+      name: 'evaluate',
       args: { script: 'return 42' },
     })
 
@@ -165,11 +165,11 @@ describe('AgentExecutor', () => {
     const { executor } = createExecutor()
 
     const success = await executor.executeTool({
-      name: 'browser_script_get',
+      name: 'scriptGet',
       args: { id: 'script-1' },
     })
     const failure = await executor.executeTool({
-      name: 'browser_script_get',
+      name: 'scriptGet',
       args: {},
     })
 
@@ -203,7 +203,7 @@ describe('AgentExecutor', () => {
     const { executor } = createExecutor(activeTab)
 
     const result = await executor.executeTool({
-      name: 'browser_wait_for',
+      name: 'waitFor',
       args: {},
     })
 
@@ -228,7 +228,7 @@ describe('AgentExecutor', () => {
     const { executor } = createExecutor(activeTab)
 
     const result = await executor.executeTool({
-      name: 'browser_wait_for',
+      name: 'waitFor',
       args: { text: '登录成功', timeoutMs: 50, intervalMs: 10 },
     })
 
@@ -259,23 +259,23 @@ describe('AgentExecutor', () => {
     const executor = new AgentExecutor(tabManager as never)
 
     const resizeResult = await executor.executeTool({
-      name: 'browser_resize',
+      name: 'resize',
       args: { width: 1200, height: 800 },
     })
     const closeResult = await executor.executeTool({
-      name: 'browser_close',
+      name: 'close',
       args: {},
     })
     const consoleResult = await executor.executeTool({
-      name: 'browser_console_messages',
+      name: 'consoleMessages',
       args: { limit: 10 },
     })
     const networkResult = await executor.executeTool({
-      name: 'browser_network_requests',
+      name: 'networkRequests',
       args: { limit: 5 },
     })
     const downloadResult = await executor.executeTool({
-      name: 'browser_download_records',
+      name: 'downloadRecords',
       args: { limit: 3 },
     })
 

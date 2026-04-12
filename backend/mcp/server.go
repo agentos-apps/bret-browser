@@ -354,7 +354,7 @@ func (s *MCPServer) executePreparedScriptByApp(ctx context.Context, scriptToRun 
 		return nil, err
 	}
 
-	toolResultRaw, err := s.appTools.ExecuteTool(ctx, "browser_script_run", map[string]interface{}{
+	toolResultRaw, err := s.appTools.ExecuteTool(ctx, "scriptRun", map[string]interface{}{
 		"scriptId":   scriptToRun.ID,
 		"scriptName": scriptToRun.Name,
 		"startUrl":   scriptToRun.URL,
@@ -374,10 +374,10 @@ func (s *MCPServer) executePreparedScriptByApp(ctx context.Context, scriptToRun 
 	if !ok {
 		bytes, marshalErr := json.Marshal(toolResultRaw)
 		if marshalErr != nil {
-			return nil, fmt.Errorf("invalid browser_script_run result: %w", marshalErr)
+			return nil, fmt.Errorf("invalid scriptRun result: %w", marshalErr)
 		}
 		if unmarshalErr := json.Unmarshal(bytes, &resultMap); unmarshalErr != nil {
-			return nil, fmt.Errorf("invalid browser_script_run result: %w", unmarshalErr)
+			return nil, fmt.Errorf("invalid scriptRun result: %w", unmarshalErr)
 		}
 	}
 

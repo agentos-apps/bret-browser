@@ -15,8 +15,8 @@ export function registerAgentHandlers(context: ManagerContext) {
     return await context.agentExecutor?.executeTool(toolCall)
   })
 
-  ipcMain.handle('agent:session:create', async () => {
-    return context.localAgentService?.createSession() || null
+  ipcMain.handle('agent:session:create', async (event) => {
+    return context.localAgentService?.createSession(event.sender) || null
   })
 
   ipcMain.handle('agent:session:list', async () => {

@@ -241,7 +241,7 @@ const agentBridge = {
   onStreamEvent: (listener: (payload: unknown) => void) => onIpcEvent('agent:stream-event', listener),
 }
 
-const TOOLS_PAGE_ALLOWED_TOOLS = new Set(['browser_script_run'])
+const TOOLS_PAGE_ALLOWED_TOOLS = new Set(['scriptRun'])
 
 const toolsAgentBridge = {
   executeTool: async (toolCall: ToolCall) => {

@@ -49,6 +49,7 @@ export class AgentExecutor {
     private tabManager: TabManager,
     private readonly options: {
       sendToOverlay?: (channel: string, payload?: unknown) => void
+      openUrlInSidebar?: (url: string) => void
     } = {}
   ) {
     this.refStore = new RefStore()
@@ -99,86 +100,92 @@ export class AgentExecutor {
   private executeToolByName(toolName: ToolCallName, args: Record<string, unknown>): Promise<ActionResult> | ActionResult {
     const getArgs = <T extends ToolCallName>() => args as ToolCallArgsMap[T]
 
-    if (toolName === 'browser_snapshot') {
+    if (toolName === 'snapshot') {
       return this.readPageTool()
     }
-    if (toolName === 'browser_element_action') {
-      return this.dispatchers.dispatchElementAction(getArgs<'browser_element_action'>())
+    if (toolName === 'elementAction') {
+      return this.dispatchers.dispatchElementAction(getArgs<'elementAction'>())
     }
-    if (toolName === 'browser_navigate') {
-      return this.dispatchers.dispatchNavigate(getArgs<'browser_navigate'>())
+    if (toolName === 'navigate') {
+      return this.dispatchers.dispatchNavigate(getArgs<'navigate'>())
     }
-    if (toolName === 'browser_tabs') {
-      return this.dispatchers.dispatchTabs(getArgs<'browser_tabs'>())
+    if (toolName === 'tabs') {
+      return this.dispatchers.dispatchTabs(getArgs<'tabs'>())
     }
-    if (toolName === 'browser_keyboard') {
-      return this.dispatchers.dispatchKeyboard(getArgs<'browser_keyboard'>())
+    if (toolName === 'keyboard') {
+      return this.dispatchers.dispatchKeyboard(getArgs<'keyboard'>())
     }
-    if (toolName === 'browser_page_action') {
-      return this.dispatchers.dispatchPage(getArgs<'browser_page_action'>())
+    if (toolName === 'pageAction') {
+      return this.dispatchers.dispatchPage(getArgs<'pageAction'>())
     }
-    if (toolName === 'browser_visual_action') {
-      return this.dispatchers.dispatchVisual(getArgs<'browser_visual_action'>())
+    if (toolName === 'visualAction') {
+      return this.dispatchers.dispatchVisual(getArgs<'visualAction'>())
     }
-    if (toolName === 'browser_take_screenshot') {
-      return this.capturePage(getArgs<'browser_take_screenshot'>())
+    if (toolName === 'takeScreenshot') {
+      return this.capturePage(getArgs<'takeScreenshot'>())
     }
-    if (toolName === 'browser_get_page_info') {
-      return this.getPageInfo(getArgs<'browser_get_page_info'>())
+    if (toolName === 'getPageInfo') {
+      return this.getPageInfo(getArgs<'getPageInfo'>())
     }
-    if (toolName === 'browser_evaluate') {
-      return this.evaluateScript(getArgs<'browser_evaluate'>())
+    if (toolName === 'evaluate') {
+      return this.evaluateScript(getArgs<'evaluate'>())
     }
-    if (toolName === 'browser_script_run') {
-      return this.scriptRunner.run(getArgs<'browser_script_run'>() as BrowserScriptRunToolArgs)
+    if (toolName === 'scriptRun') {
+      return this.scriptRunner.run(getArgs<'scriptRun'>() as BrowserScriptRunToolArgs)
     }
-    if (toolName === 'browser_script_list') {
+    if (toolName === 'scriptList') {
       return this.listScripts()
     }
-    if (toolName === 'browser_script_get') {
-      return this.getScript(getArgs<'browser_script_get'>())
+    if (toolName === 'scriptGet') {
+      return this.getScript(getArgs<'scriptGet'>())
     }
-    if (toolName === 'browser_script_upsert') {
-      return this.upsertScript(getArgs<'browser_script_upsert'>())
+    if (toolName === 'scriptUpsert') {
+      return this.upsertScript(getArgs<'scriptUpsert'>())
     }
-    if (toolName === 'browser_script_delete') {
-      return this.deleteScript(getArgs<'browser_script_delete'>())
+    if (toolName === 'scriptDelete') {
+      return this.deleteScript(getArgs<'scriptDelete'>())
     }
-    if (toolName === 'browser_script_import') {
-      return this.importScript(getArgs<'browser_script_import'>())
+    if (toolName === 'scriptImport') {
+      return this.importScript(getArgs<'scriptImport'>())
     }
-    if (toolName === 'browser_drag') {
-      return this.dragElement(getArgs<'browser_drag'>())
+    if (toolName === 'drag') {
+      return this.dragElement(getArgs<'drag'>())
     }
-    if (toolName === 'browser_file_upload') {
-      return this.fileUpload(getArgs<'browser_file_upload'>())
+    if (toolName === 'fileUpload') {
+      return this.fileUpload(getArgs<'fileUpload'>())
     }
-    if (toolName === 'browser_fill_form') {
-      return this.fillForm(getArgs<'browser_fill_form'>())
+    if (toolName === 'fillForm') {
+      return this.fillForm(getArgs<'fillForm'>())
     }
-    if (toolName === 'browser_extract') {
-      return this.extractData(getArgs<'browser_extract'>())
+    if (toolName === 'extract') {
+      return this.extractData(getArgs<'extract'>())
     }
-    if (toolName === 'browser_wait_for') {
-      return this.waitForElement(getArgs<'browser_wait_for'>())
+    if (toolName === 'waitFor') {
+      return this.waitForElement(getArgs<'waitFor'>())
     }
-    if (toolName === 'browser_resize') {
-      return this.resizeWindow(getArgs<'browser_resize'>())
+    if (toolName === 'resize') {
+      return this.resizeWindow(getArgs<'resize'>())
     }
-    if (toolName === 'browser_close') {
+    if (toolName === 'close') {
       return this.closeActiveTab()
     }
-    if (toolName === 'browser_handle_dialog') {
-      return this.handleDialog(getArgs<'browser_handle_dialog'>())
+    if (toolName === 'handleDialog') {
+      return this.handleDialog(getArgs<'handleDialog'>())
     }
-    if (toolName === 'browser_console_messages') {
-      return this.getConsoleMessages(getArgs<'browser_console_messages'>())
+    if (toolName === 'consoleMessages') {
+      return this.getConsoleMessages(getArgs<'consoleMessages'>())
     }
-    if (toolName === 'browser_network_requests') {
-      return this.getNetworkRequests(getArgs<'browser_network_requests'>())
+    if (toolName === 'networkRequests') {
+      return this.getNetworkRequests(getArgs<'networkRequests'>())
     }
-    if (toolName === 'browser_download_records') {
-      return this.getDownloadRecords(getArgs<'browser_download_records'>())
+    if (toolName === 'downloadRecords') {
+      return this.getDownloadRecords(getArgs<'downloadRecords'>())
+    }
+    if (toolName === 'navigateToUrl') {
+      return this.navigateToUrl(args)
+    }
+    if (toolName === 'searchWeb') {
+      return this.searchWeb(args)
     }
     return this.error('policy', `Unsupported tool: ${toolName}`)
   }
@@ -225,6 +232,42 @@ export class AgentExecutor {
 
   private error(type: ActionErrorType, message: string, context?: Record<string, unknown>): ActionResult {
     return { success: false, error: { type, message, context } }
+  }
+
+  private navigateToUrl(args: Record<string, unknown>): ActionResult {
+    const url = typeof args.url === 'string' ? args.url.trim() : ''
+    if (!url) return this.error('validation', '必须提供 url')
+    if (!this.options.openUrlInSidebar) {
+      return this.error('execution', 'Sidebar navigation is unavailable')
+    }
+    this.options.openUrlInSidebar?.(url)
+    return {
+      success: true,
+      extracted_content: `Opened ${url} and switched to sidebar mode.`,
+      metadata: {
+        url,
+        sidebarOpened: true,
+      },
+    }
+  }
+
+  private searchWeb(args: Record<string, unknown>): ActionResult {
+    const query = typeof args.query === 'string' ? args.query.trim() : ''
+    if (!query) return this.error('validation', '必须提供 query')
+    if (!this.options.openUrlInSidebar) {
+      return this.error('execution', 'Sidebar navigation is unavailable')
+    }
+    const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}`
+    this.options.openUrlInSidebar?.(searchUrl)
+    return {
+      success: true,
+      extracted_content: `Searched the web for "${query}" and switched to sidebar mode.`,
+      metadata: {
+        query,
+        url: searchUrl,
+        sidebarOpened: true,
+      },
+    }
   }
 
   private async readPageTool(): Promise<ActionResult> {

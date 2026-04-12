@@ -29,7 +29,7 @@ func TestBretBrowserToolsExecuteToolSuccess(t *testing.T) {
 	registry.Register(server.URL, "bridge-token")
 	tools := btools.NewBretBrowserTools(registry)
 
-	result, err := tools.ExecuteTool(context.Background(), "browser_snapshot", map[string]interface{}{"url": "https://example.com"})
+	result, err := tools.ExecuteTool(context.Background(), "snapshot", map[string]interface{}{"url": "https://example.com"})
 	if err != nil {
 		t.Fatalf("执行工具失败: %v", err)
 	}
@@ -37,7 +37,7 @@ func TestBretBrowserToolsExecuteToolSuccess(t *testing.T) {
 	if authHeader != "Bearer bridge-token" {
 		t.Fatalf("Authorization 头不正确: %s", authHeader)
 	}
-	if payload["name"] != "browser_snapshot" {
+	if payload["name"] != "snapshot" {
 		t.Fatalf("工具名未正确透传: %+v", payload)
 	}
 	data, ok := result.(map[string]interface{})
@@ -49,7 +49,7 @@ func TestBretBrowserToolsExecuteToolSuccess(t *testing.T) {
 func TestBretBrowserToolsExecuteToolErrorPaths(t *testing.T) {
 	t.Run("未注册回调时报错", func(t *testing.T) {
 		tools := btools.NewBretBrowserTools(btools.NewCallbackRegistry())
-		_, err := tools.ExecuteTool(context.Background(), "browser_snapshot", nil)
+		_, err := tools.ExecuteTool(context.Background(), "snapshot", nil)
 		if err == nil || !strings.Contains(err.Error(), "未找到可用的回调地址") {
 			t.Fatalf("期望返回未注册错误，实际 err=%v", err)
 		}
@@ -66,7 +66,7 @@ func TestBretBrowserToolsExecuteToolErrorPaths(t *testing.T) {
 		registry.Register(server.URL, "")
 		tools := btools.NewBretBrowserTools(registry)
 
-		_, err := tools.ExecuteTool(context.Background(), "browser_snapshot", nil)
+		_, err := tools.ExecuteTool(context.Background(), "snapshot", nil)
 		if err == nil || !strings.Contains(err.Error(), "electron error: bridge failed") {
 			t.Fatalf("期望返回 electron 错误，实际 err=%v", err)
 		}
@@ -82,7 +82,7 @@ func TestBretBrowserToolsExecuteToolErrorPaths(t *testing.T) {
 		registry.Register(server.URL, "")
 		tools := btools.NewBretBrowserTools(registry)
 
-		_, err := tools.ExecuteTool(context.Background(), "browser_snapshot", nil)
+		_, err := tools.ExecuteTool(context.Background(), "snapshot", nil)
 		if err == nil || !strings.Contains(err.Error(), "decode response") {
 			t.Fatalf("期望返回解码错误，实际 err=%v", err)
 		}
@@ -102,7 +102,7 @@ func TestBretBrowserToolsExecuteToolErrorPaths(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 		defer cancel()
 
-		_, err := tools.ExecuteTool(ctx, "browser_snapshot", nil)
+		_, err := tools.ExecuteTool(ctx, "snapshot", nil)
 		if err == nil || !strings.Contains(err.Error(), "send request") {
 			t.Fatalf("期望返回请求超时错误，实际 err=%v", err)
 		}

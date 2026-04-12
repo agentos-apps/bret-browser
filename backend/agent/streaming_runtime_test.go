@@ -17,7 +17,7 @@ func TestProcessAgentStreamEventTracksToolCallLifecycle(t *testing.T) {
 		Type: interfaces.AgentEventToolCall,
 		ToolCall: &interfaces.ToolCallEvent{
 			ID:        "tool-1",
-			Name:      "browser_snapshot",
+			Name:      "snapshot",
 			Status:    "starting",
 			Arguments: `{"instructions":"截图","limit":1}`,
 		},
@@ -26,7 +26,7 @@ func TestProcessAgentStreamEventTracksToolCallLifecycle(t *testing.T) {
 		t.Fatalf("处理 tool_call 事件失败: %v", err)
 	}
 	chunk := <-streamChan
-	if chunk.ToolCall == nil || chunk.ToolCall.ToolName != "browser_snapshot" {
+	if chunk.ToolCall == nil || chunk.ToolCall.ToolName != "snapshot" {
 		t.Fatalf("tool_call chunk 不符合预期: %+v", chunk)
 	}
 	if len(assistantMsg.ToolCalls) != 1 {
@@ -40,7 +40,7 @@ func TestProcessAgentStreamEventTracksToolCallLifecycle(t *testing.T) {
 		Type: interfaces.AgentEventToolResult,
 		ToolCall: &interfaces.ToolCallEvent{
 			ID:     "tool-1",
-			Name:   "browser_snapshot",
+			Name:   "snapshot",
 			Status: "completed",
 			Result: "ok",
 		},

@@ -151,7 +151,7 @@ export class ScriptRunner {
     try {
       if (startUrl) {
         this.throwIfAborted(runState)
-        const navigate = await this.runTool('browser_navigate', {
+        const navigate = await this.runTool('navigate', {
           action: 'to',
           url: startUrl,
           newTab: options.openInNewTab,
@@ -335,7 +335,7 @@ export class ScriptRunner {
 
       this.throwIfAborted(runState)
       if (options.closeOnFinish) {
-        await this.runTool('browser_close', {})
+        await this.runTool('close', {})
       }
 
       if (overlayState) {
@@ -447,7 +447,7 @@ export class ScriptRunner {
       if (type === 'navigate') {
       const url = this.asString(this.readValue(action, 'url'))
       if (!url) return fail('navigate 缺少 URL')
-      const result = await this.runTool('browser_navigate', { action: 'to', url, newTab: false })
+      const result = await this.runTool('navigate', { action: 'to', url, newTab: false })
       this.throwIfAborted(runState)
       if (!result.success) return fail(this.toolError(result, 'navigate 执行失败'))
       const ready = await this.waitForPageReady('navigate', options, runState)
@@ -471,7 +471,7 @@ export class ScriptRunner {
     if (type === 'open_tab') {
       const url = this.asString(this.readValue(action, 'url'))
       if (!url) return fail('open_tab 缺少 URL')
-      const result = await this.runTool('browser_tabs', { action: 'new', url })
+      const result = await this.runTool('tabs', { action: 'new', url })
       this.throwIfAborted(runState)
       if (!result.success) return fail(this.toolError(result, 'open_tab 执行失败'))
       const ready = await this.waitForPageReady('open_tab', options, runState)
@@ -488,7 +488,7 @@ export class ScriptRunner {
     if (type === 'switch_active_tab') {
       const activeId = await this.getActiveTabId()
       if (activeId <= 0) return fail('当前没有可切换的活跃标签页')
-      const result = await this.runTool('browser_tabs', { action: 'switch', id: activeId })
+      const result = await this.runTool('tabs', { action: 'switch', id: activeId })
       this.throwIfAborted(runState)
       if (!result.success) return fail(this.toolError(result, 'switch_active_tab 执行失败'))
       const ready = await this.waitForPageReady('switch_active_tab', options, runState)
@@ -506,7 +506,7 @@ export class ScriptRunner {
       const rawValue = this.asString(this.readValue(action, 'value'))
       const tabId = await this.resolveSwitchTabId(rawValue, tabOrder)
       if (tabId <= 0) return fail(`switch_tab 参数无效: ${rawValue}`)
-      const result = await this.runTool('browser_tabs', { action: 'switch', id: tabId })
+      const result = await this.runTool('tabs', { action: 'switch', id: tabId })
       this.throwIfAborted(runState)
       if (!result.success) return fail(this.toolError(result, 'switch_tab 执行失败'))
       const ready = await this.waitForPageReady('switch_tab', options, runState)
@@ -523,7 +523,7 @@ export class ScriptRunner {
     if (type === 'execute_js') {
       const jsCode = this.asString(this.readValue(action, 'js_code', 'jsCode'))
       if (!jsCode) return fail('execute_js 缺少 js_code')
-      const result = await this.runTool('browser_evaluate', { script: jsCode })
+      const result = await this.runTool('evaluate', { script: jsCode })
       if (!result.success) return fail(this.toolError(result, 'execute_js 执行失败'))
       return {
         success: true,
@@ -538,7 +538,7 @@ export class ScriptRunner {
       const scrollX = this.asNumber(this.readValue(action, 'scroll_x', 'x'))
       const scrollY = this.asNumber(this.readValue(action, 'scroll_y', 'y'))
       const script = `(() => { window.scrollTo(${scrollX || 0}, ${scrollY || 0}); return true; })()`
-      const result = await this.runTool('browser_evaluate', { script })
+      const result = await this.runTool('evaluate', { script })
       if (!result.success) return fail(this.toolError(result, 'scroll 执行失败'))
       return { success: true, retryCount: 0, matchStrategy: 'n/a', pageRevision: 0 }
     }
@@ -563,7 +563,7 @@ export class ScriptRunner {
 
       const args: Record<string, unknown> = { id: resolved.id, filePaths }
       if (resolved.frameId) args.frameId = resolved.frameId
-      const result = await this.runTool('browser_file_upload', args)
+      const result = await this.runTool('fileUpload', args)
       if (!result.success) return fail(this.toolError(result, 'upload_file 执行失败'), resolved.matchStrategy, resolved.pageRevision)
       return {
         success: true,
@@ -594,7 +594,7 @@ export class ScriptRunner {
         if (label) args.label = label
       }
 
-      const result = await this.runTool('browser_element_action', args)
+      const result = await this.runTool('elementAction', args)
       if (!result.success) {
         const fallback = await this.executeElementActionFallback(action, type)
         if (!fallback.success) {
@@ -624,7 +624,7 @@ export class ScriptRunner {
       if (type === 'extract_text') {
         const args: Record<string, unknown> = { id: resolved.id }
         if (resolved.frameId) args.frameId = resolved.frameId
-        const result = await this.runTool('browser_extract', args)
+        const result = await this.runTool('extract', args)
         if (result.success) {
           const text = this.readPath(result.metadata, 'result', 'text')
           return {
@@ -676,7 +676,7 @@ export class ScriptRunner {
         id: resolved.id,
       }
       if (resolved.frameId) focusArgs.frameId = resolved.frameId
-      const focusResult = await this.runTool('browser_element_action', focusArgs)
+      const focusResult = await this.runTool('elementAction', focusArgs)
       if (!focusResult.success) {
         return { success: false, error: this.toolError(focusResult, 'keyboard 聚焦目标元素失败') }
       }
@@ -687,7 +687,7 @@ export class ScriptRunner {
       if (parts.length >= 2) {
         const baseKey = this.normalizeKeyboardKey(parts[parts.length - 1])
         const modifiers = parts.slice(0, parts.length - 1).map((part) => this.normalizeModifier(part)).filter(Boolean)
-        const shortcut = await this.runTool('browser_keyboard', {
+        const shortcut = await this.runTool('keyboard', {
           action: 'shortcut',
           key: baseKey,
           modifiers,
@@ -697,7 +697,7 @@ export class ScriptRunner {
       }
     }
 
-    const press = await this.runTool('browser_keyboard', {
+    const press = await this.runTool('keyboard', {
       action: 'press',
       key: this.normalizeKeyboardKey(rawKey),
     })
@@ -753,7 +753,7 @@ export class ScriptRunner {
           return { found: true, id: raw };
         })()
       `
-      const result = await this.runTool('browser_evaluate', { script: lookupScript })
+      const result = await this.runTool('evaluate', { script: lookupScript })
       const evalValue = this.extractEvaluateResult(result)
       const found = this.readPath(evalValue as Record<string, unknown>, 'found')
       const foundId = this.asNumber(this.readPath(evalValue as Record<string, unknown>, 'id'))
@@ -980,7 +980,7 @@ export class ScriptRunner {
       })()
     `
 
-    const result = await this.runTool('browser_evaluate', { script })
+    const result = await this.runTool('evaluate', { script })
     if (!result.success) return null
     const payload = this.extractEvaluateResult(result)
     if (!payload || typeof payload !== 'object') return null
@@ -1254,7 +1254,7 @@ export class ScriptRunner {
       })()
     `
 
-    const result = await this.runTool('browser_evaluate', { script })
+    const result = await this.runTool('evaluate', { script })
     if (!result.success) return { success: false, error: this.toolError(result, 'fallback 执行失败') }
     const payload = this.extractEvaluateResult(result)
     if (!payload || typeof payload !== 'object') return { success: false, error: 'fallback 返回格式无效' }
@@ -1358,7 +1358,7 @@ export class ScriptRunner {
       })()
     `
 
-    const result = await this.runTool('browser_evaluate', { script })
+    const result = await this.runTool('evaluate', { script })
     if (!result.success) return { success: false, error: this.toolError(result, '提取动作执行失败') }
     const value = this.extractEvaluateResult(result)
     if (!value || typeof value !== 'object') return { success: false, error: '提取动作返回格式无效' }
@@ -1370,7 +1370,7 @@ export class ScriptRunner {
   }
 
   private async readSnapshot(): Promise<SnapshotLite> {
-    const result = await this.runTool('browser_snapshot', {})
+    const result = await this.runTool('snapshot', {})
     if (!result.success) {
       return { pageRevision: 0, elements: [] }
     }
@@ -1388,7 +1388,7 @@ export class ScriptRunner {
   }
 
   private async getActiveTabId(): Promise<number> {
-    const tabs = await this.runTool('browser_tabs', { action: 'list' })
+    const tabs = await this.runTool('tabs', { action: 'list' })
     return this.asNumber(this.readPath(tabs.metadata, 'activeTabId'))
   }
 
@@ -1400,7 +1400,7 @@ export class ScriptRunner {
       return tabOrder[index]
     }
 
-    const tabs = await this.runTool('browser_tabs', { action: 'list' })
+    const tabs = await this.runTool('tabs', { action: 'list' })
     if (!tabs.success) return 0
     const tabItems = this.readPath(tabs.metadata, 'tabs')
     if (!Array.isArray(tabItems)) return 0
@@ -1469,7 +1469,7 @@ export class ScriptRunner {
 
     while (Date.now() - startedAt <= options.pageReadyTimeoutMs) {
       this.throwIfAborted(runState)
-      const result = await this.runTool('browser_evaluate', {
+      const result = await this.runTool('evaluate', {
         script: `(() => ({
           readyState: document.readyState || 'loading',
           href: location.href || '',

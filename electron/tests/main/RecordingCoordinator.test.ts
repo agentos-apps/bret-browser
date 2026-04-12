@@ -143,13 +143,13 @@ describe('RecordingCoordinator', () => {
 
   it('start 会注入脚本、读取页面 URL 并进入录制态', async () => {
     const executeTool = vi.fn(async ({ name, args }: any) => {
-      if (name === 'browser_get_page_info') {
+      if (name === 'getPageInfo') {
         return {
           success: true,
           metadata: { pageInfo: { url: 'https://current.example/page' } },
         }
       }
-      if (name === 'browser_evaluate') {
+      if (name === 'evaluate') {
         const script = String(args?.script ?? '')
         if (script.includes('window.__bretRecordingMode__ = true')) {
           return { success: true, metadata: { result: true } }
@@ -168,7 +168,7 @@ describe('RecordingCoordinator', () => {
         }
         return { success: true, metadata: { result: true } }
       }
-      if (name === 'browser_download_records') {
+      if (name === 'downloadRecords') {
         return {
           success: true,
           metadata: {
@@ -214,7 +214,7 @@ describe('RecordingCoordinator', () => {
 
   it('stop 会合并页内动作与下载记录并退出录制态', async () => {
     const executeTool = vi.fn(async ({ name, args }: any) => {
-      if (name === 'browser_evaluate') {
+      if (name === 'evaluate') {
         const script = String(args?.script ?? '')
         if (script.includes('window.__bretRecordingMode__ = true')) {
           return { success: true, metadata: { result: true } }
@@ -244,10 +244,10 @@ describe('RecordingCoordinator', () => {
         }
         return { success: true, metadata: { result: true } }
       }
-      if (name === 'browser_get_page_info') {
+      if (name === 'getPageInfo') {
         return { success: true, metadata: { pageInfo: { url: 'https://start.example' } } }
       }
-      if (name === 'browser_download_records') {
+      if (name === 'downloadRecords') {
         return {
           success: true,
           metadata: {
@@ -290,7 +290,7 @@ describe('RecordingCoordinator', () => {
 
   it('syncOnce 遇到页内 stop 请求时会自动停止录制', async () => {
     const executeTool = vi.fn(async ({ name, args }: any) => {
-      if (name === 'browser_evaluate') {
+      if (name === 'evaluate') {
         const script = String(args?.script ?? '')
         if (script.includes('window.__bretRecordingMode__ = true')) {
           return { success: true, metadata: { result: true } }
@@ -317,10 +317,10 @@ describe('RecordingCoordinator', () => {
         }
         return { success: true, metadata: { result: true } }
       }
-      if (name === 'browser_get_page_info') {
+      if (name === 'getPageInfo') {
         return { success: true, metadata: { pageInfo: { url: 'https://stop.example' } } }
       }
-      if (name === 'browser_download_records') {
+      if (name === 'downloadRecords') {
         return { success: true, metadata: { records: [] } }
       }
       return null

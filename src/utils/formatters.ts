@@ -40,7 +40,7 @@ export function formatToolCallLabel(toolCall: ToolCall): string {
   const nameLabel = getToolLabel(name);
   const args = (toolCall.args || {}) as Record<string, any>;
   
-  if (name === 'browser_element_action') {
+  if (name === 'elementAction') {
     const action = args.action ?? '?';
     const actionLabel = getActionLabel(action);
     const id = args.id ?? '?';
@@ -57,7 +57,7 @@ export function formatToolCallLabel(toolCall: ToolCall): string {
     return `${nameLabel} ${actionLabel} id=${id}`;
   }
   
-  if (name === 'browser_navigate') {
+  if (name === 'navigate') {
     const action = args.action ?? 'to';
     const actionLabel = getActionLabel(action);
     if (action === 'to') {
@@ -66,7 +66,7 @@ export function formatToolCallLabel(toolCall: ToolCall): string {
     return `${nameLabel} ${actionLabel}`;
   }
   
-  if (name === 'browser_page_action') {
+  if (name === 'pageAction') {
     const action = args.action ?? '?';
     const actionLabel = getActionLabel(action);
     if (action === 'wait') return `${nameLabel} ${actionLabel} ${args.ms ?? '?'}ms`;
@@ -78,7 +78,7 @@ export function formatToolCallLabel(toolCall: ToolCall): string {
     return `${nameLabel} ${actionLabel}`;
   }
   
-  if (name === 'browser_keyboard') {
+  if (name === 'keyboard') {
     const action = args.action ?? '?';
     const actionLabel = getActionLabel(action);
     if (action === 'type') {
@@ -89,7 +89,7 @@ export function formatToolCallLabel(toolCall: ToolCall): string {
     return `${nameLabel} ${actionLabel} 键=${key}`;
   }
   
-  if (name === 'browser_visual_action') {
+  if (name === 'visualAction') {
     const action = args.action ?? '?';
     const actionLabel = getActionLabel(action);
     if (action === 'highlight') {
@@ -99,59 +99,59 @@ export function formatToolCallLabel(toolCall: ToolCall): string {
     return `${nameLabel} ${actionLabel}`;
   }
   
-  if (name === 'browser_drag') {
+  if (name === 'drag') {
     const fromId = args.fromId ?? '?';
     const toId = args.toId ?? '?';
     return `${nameLabel} ${fromId}→${toId}`;
   }
   
-  if (name === 'browser_file_upload') {
+  if (name === 'fileUpload') {
     const id = args.id ?? '?';
     const count = Array.isArray(args.filePaths) ? args.filePaths.length : 0;
     return `${nameLabel} id=${id}（${count} 个文件）`;
   }
   
-  if (name === 'browser_fill_form') {
+  if (name === 'fillForm') {
     const count = Array.isArray(args.fields) ? args.fields.length : 0;
     return `${nameLabel}（${count} 项）`;
   }
   
-  if (name === 'browser_extract') {
+  if (name === 'extract') {
     const id = args.id;
     return id ? `${nameLabel} id=${id}` : nameLabel;
   }
   
-  if (name === 'browser_snapshot' || name === 'browser_get_page_info') {
+  if (name === 'snapshot' || name === 'getPageInfo') {
     return nameLabel;
   }
   
-  if (name === 'browser_wait_for') {
+  if (name === 'waitFor') {
     const id = args.id;
     const text = args.text ? ` 文本=${args.text}` : '';
     const target = id ? `id=${id}` : text || '?';
     return `${nameLabel} ${target}`.trim();
   }
   
-  if (name === 'browser_take_screenshot') {
+  if (name === 'takeScreenshot') {
     return nameLabel;
   }
   
-  if (name === 'browser_evaluate') {
+  if (name === 'evaluate') {
     return nameLabel;
   }
   
-  if (name === 'browser_resize') {
+  if (name === 'resize') {
     if (args.width && args.height) {
       return `${nameLabel} ${args.width}x${args.height}`;
     }
     return nameLabel;
   }
   
-  if (name === 'browser_close') {
+  if (name === 'close') {
     return nameLabel;
   }
   
-  if (name === 'browser_tabs') {
+  if (name === 'tabs') {
     const action = args.action ?? '?';
     const actionLabel = getActionLabel(action);
     if (action === 'list') return `${nameLabel} ${actionLabel}`;
@@ -161,13 +161,21 @@ export function formatToolCallLabel(toolCall: ToolCall): string {
     return `${nameLabel} ${actionLabel}`;
   }
   
-  if (name === 'browser_handle_dialog') {
+  if (name === 'handleDialog') {
     return `${nameLabel} ${args.action ?? ''}`.trim();
   }
   
-  if (name === 'browser_console_messages' || name === 'browser_network_requests') {
+  if (name === 'consoleMessages' || name === 'networkRequests') {
     const limit = args.limit ? ` ${args.limit}` : '';
     return `${nameLabel}${limit}`;
+  }
+
+  if (name === 'navigateToUrl') {
+    return `${nameLabel} ${args.url ?? ''}`.trim();
+  }
+
+  if (name === 'searchWeb') {
+    return `${nameLabel} ${args.query ?? ''}`.trim();
   }
   
   if (name === 'fileops') {
@@ -186,15 +194,15 @@ export function formatToolCallLabel(toolCall: ToolCall): string {
     return `${nameLabel} ${args.url ?? ''}`.trim();
   }
   
-  if (name === 'browser_script_list' || name === 'browser_script_import') {
+  if (name === 'scriptList' || name === 'scriptImport') {
     return nameLabel;
   }
   
-  if (name === 'browser_script_get' || name === 'browser_script_delete') {
+  if (name === 'scriptGet' || name === 'scriptDelete') {
     return `${nameLabel} ${args.id ?? ''}`.trim();
   }
   
-  if (name === 'browser_script_upsert') {
+  if (name === 'scriptUpsert') {
     return `${nameLabel} ${args.name ?? ''}`.trim();
   }
   

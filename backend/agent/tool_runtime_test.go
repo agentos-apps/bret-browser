@@ -67,8 +67,8 @@ func TestBridgeScriptToolExecuteInterpolatesURLAndNavigates(t *testing.T) {
 	if result != "Opened https://example.com/report/sales in new tab" {
 		t.Fatalf("返回结果不符合预期: %s", result)
 	}
-	if received.Name != "browser_navigate" {
-		t.Fatalf("应调用 browser_navigate，实际=%s", received.Name)
+	if received.Name != "navigate" {
+		t.Fatalf("应调用 navigate，实际=%s", received.Name)
 	}
 	if received.Args["url"] != "https://example.com/report/sales" {
 		t.Fatalf("URL 模板替换失败: %+v", received.Args)
@@ -85,7 +85,7 @@ func TestMCPToolExecutePrefersMessageAndSemanticTree(t *testing.T) {
 		},
 	}
 	tool := &MCPTool{
-		name:        "browser_snapshot",
+		name:        "snapshot",
 		description: "快照",
 		inputSchema: map[string]interface{}{
 			"properties": map[string]interface{}{
@@ -103,7 +103,7 @@ func TestMCPToolExecutePrefersMessageAndSemanticTree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("执行 MCPTool 失败: %v", err)
 	}
-	if fake.lastName != "browser_snapshot" || fake.lastArgs["id"] != "12" {
+	if fake.lastName != "snapshot" || fake.lastArgs["id"] != "12" {
 		t.Fatalf("MCP 调用参数不符合预期: name=%s args=%+v", fake.lastName, fake.lastArgs)
 	}
 	if result != "执行成功\n\nSemantic Tree:\nroot > button" {

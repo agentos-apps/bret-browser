@@ -81,7 +81,7 @@ describe('BackendBridge', () => {
     expect(notFoundRes.json).toEqual({ error: 'not found' })
 
     const unauthorizedReq = createRequest({
-      body: JSON.stringify({ name: 'browser_snapshot' }),
+      body: JSON.stringify({ name: 'snapshot' }),
     })
     const unauthorizedRes = createResponse()
     await (bridge as any).handleRequest(unauthorizedReq, unauthorizedRes)
@@ -105,7 +105,7 @@ describe('BackendBridge', () => {
 
     const largeReq = createRequest({
       token,
-      body: JSON.stringify({ name: 'browser_snapshot', args: { payload: 'x'.repeat(2 * 1024 * 1024) } }),
+      body: JSON.stringify({ name: 'snapshot', args: { payload: 'x'.repeat(2 * 1024 * 1024) } }),
     })
     const largeRes = createResponse()
     await (bridge as any).handleRequest(largeReq, largeRes)
@@ -148,8 +148,8 @@ describe('BackendBridge', () => {
     }
     const { bridge, token } = createBridge(executor)
 
-    const req1 = createRequest({ token, body: JSON.stringify({ name: 'browser_snapshot' }) })
-    const req2 = createRequest({ token, body: JSON.stringify({ name: 'browser_get_page_info' }) })
+    const req1 = createRequest({ token, body: JSON.stringify({ name: 'snapshot' }) })
+    const req2 = createRequest({ token, body: JSON.stringify({ name: 'getPageInfo' }) })
     const res1 = createResponse()
     const res2 = createResponse()
 
@@ -184,7 +184,7 @@ describe('BackendBridge', () => {
 
     const req = createRequest({
       token,
-      body: JSON.stringify({ name: 'browser_snapshot' }),
+      body: JSON.stringify({ name: 'snapshot' }),
     })
     const res = createResponse()
     await (bridge as any).handleRequest(req, res)

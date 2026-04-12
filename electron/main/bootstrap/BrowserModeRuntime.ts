@@ -84,6 +84,13 @@ export class BrowserModeRuntime {
       sendToOverlay: (channel, payload) => {
         shellViewManager.sendToOverlay(channel, payload)
       },
+      openUrlInSidebar: (url) => {
+        tabManager.createTab(url)
+        viewLayoutManager.updateMetrics({ sidebarOpen: true })
+        shellViewManager.refreshLayout()
+        shellViewManager.sendToSide('sidebar:set', { open: true })
+        shellViewManager.sendToTop('sidebar:set', { open: true })
+      },
     })
 
     const localAgentService = new LocalAgentService(agentExecutor, this.getAgentOSAppService().sdk)

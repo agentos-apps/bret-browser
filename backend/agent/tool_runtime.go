@@ -50,7 +50,7 @@ func (t *BridgeScriptTool) Execute(ctx context.Context, input string) (string, e
 	}
 
 	if targetURL != "" {
-		_, err := t.bridge.ExecuteTool(ctx, "browser_navigate", map[string]interface{}{
+		_, err := t.bridge.ExecuteTool(ctx, "navigate", map[string]interface{}{
 			"action": "to",
 			"url":    targetURL,
 			"newTab": true,
@@ -119,7 +119,7 @@ func (t *MCPTool) Execute(ctx context.Context, input string) (string, error) {
 
 	execCtx := ctx
 	var cancel context.CancelFunc
-	if strings.HasPrefix(t.name, "browser_") {
+	if isBrowserToolName(t.name) {
 		select {
 		case <-ctx.Done():
 			logger.Warn(ctx, "Original context already done for tool %s: %v", t.name, ctx.Err())
@@ -236,4 +236,39 @@ func readRequiredSchemaFields(inputSchema map[string]interface{}) map[string]boo
 		}
 	}
 	return requiredSet
+}
+
+func isBrowserToolName(name string) bool {
+	switch name {
+	case "snapshot",
+		"elementAction",
+		"navigate",
+		"tabs",
+		"keyboard",
+		"pageAction",
+		"visualAction",
+		"takeScreenshot",
+		"getPageInfo",
+		"evaluate",
+		"drag",
+		"fileUpload",
+		"fillForm",
+		"extract",
+		"waitFor",
+		"resize",
+		"close",
+		"handleDialog",
+		"consoleMessages",
+		"networkRequests",
+		"downloadRecords",
+		"scriptRun",
+		"scriptList",
+		"scriptGet",
+		"scriptUpsert",
+		"scriptDelete",
+		"scriptImport":
+		return true
+	default:
+		return false
+	}
 }

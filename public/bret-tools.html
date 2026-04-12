@@ -1149,7 +1149,7 @@
                 <div class="section-toolbar">
                   <div>
                     <h3 class="section-title">回放验证</h3>
-                    <div class="section-subtitle">直接调用 `browser_script_run`。会把脚本预设变量与此处临时变量合并后执行。</div>
+                    <div class="section-subtitle">直接调用 `scriptRun`。会把脚本预设变量与此处临时变量合并后执行。</div>
                   </div>
                 </div>
                 <div class="field" style="margin-top:12px;">
@@ -2031,7 +2031,7 @@
               <div class="field" style="margin-top:10px;">
                 <label>比较值</label>
                 <input type="text" data-step-condition-field="value" data-step-index="${index}" value="${escapeHtml(condition.value || '')}" ${condition.operator === 'exists' || condition.operator === 'not_exists' ? 'disabled' : ''} placeholder="例如：admin" />
-                <div class="hint">示例：当变量 username = admin 时执行此步骤。该条件在工具页回放和 agent 调用 browser_script_run 时都会生效。</div>
+                <div class="hint">示例：当变量 username = admin 时执行此步骤。该条件在工具页回放和 agent 调用 scriptRun 时都会生效。</div>
               </div>
             ` : '<div class="hint" style="margin-top:8px;">未启用时，该步骤会始终执行。</div>'}
           </div>
@@ -2643,7 +2643,7 @@
 
         try {
           const result = await window.agentAPI.executeTool({
-            name: 'browser_script_run',
+            name: 'scriptRun',
             args: {
               scriptId: script.id,
               scriptName: script.name,
