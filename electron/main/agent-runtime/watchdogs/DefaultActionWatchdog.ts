@@ -365,8 +365,19 @@ export class DefaultActionWatchdog implements AgentWatchdog {
       if (action === 'click' || action === 'input' || action === 'select') {
         const snapshot = await readPageFromTab(tab, {}, context.refStore)
         if (snapshot) {
-          result.metadata = { ...(result.metadata || {}), page: snapshot }
-          result.extracted_content = snapshot.content
+          result.metadata = {
+            ...(result.metadata || {}),
+            page: {
+              url: snapshot.url,
+              title: snapshot.title,
+              contentPreview: snapshot.content.slice(0, 800),
+              elementCount: snapshot.elements.length,
+              frameCount: snapshot.frames.length,
+              viewport: snapshot.viewport,
+              scroll: snapshot.scroll,
+            },
+          }
+          result.extracted_content = `Page updated after ${action}: ${snapshot.title || snapshot.url}`
         }
       }
       return result

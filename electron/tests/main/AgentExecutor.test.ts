@@ -89,8 +89,13 @@ describe('AgentExecutor', () => {
 
   it('执行页面快照时返回提取内容和统计信息', async () => {
     const fakePage = {
+      url: 'https://example.com',
+      title: '示例页面',
       content: '页面内容',
-      elements: [{ id: 1 }, { id: 2 }],
+      elements: [{ id: 1, role: 'link', name: '入口', ref: '@e1' }, { id: 2, role: 'button', name: '提交', ref: '@e2' }],
+      frames: [{ id: 1 }],
+      viewport: { width: 1200, height: 800 },
+      scroll: { x: 0, y: 0 },
     }
     mocks.readPageFromTabMock.mockResolvedValue(fakePage)
     const { executor } = createExecutor({ id: 1 })
@@ -102,8 +107,14 @@ describe('AgentExecutor', () => {
       success: true,
       extracted_content: '页面内容',
       metadata: {
-        page: fakePage,
-        pageStats: { contentChars: 4, elements: 2 },
+        page: {
+          url: 'https://example.com',
+          title: '示例页面',
+          contentPreview: '页面内容',
+          elementCount: 2,
+          frameCount: 1,
+        },
+        pageStats: { contentChars: 4, elements: 2, frames: 1 },
       },
     })
   })
@@ -229,8 +240,20 @@ describe('AgentExecutor', () => {
     expect(getDownloadRecords).toHaveBeenCalledWith(3)
     expect(resizeResult).toMatchObject({ success: true, metadata: { width: 1200, height: 800 } })
     expect(closeResult).toMatchObject({ success: true, metadata: { tabId: 9 } })
-    expect(consoleResult).toMatchObject({ success: true, metadata: { messages: [{ level: 'info', message: 'hello' }] } })
-    expect(networkResult).toMatchObject({ success: true, metadata: { requests: [{ url: 'https://example.com' }] } })
-    expect(downloadResult).toMatchObject({ success: true, metadata: { records: [{ filename: 'a.txt' }] } })
+    expect(consoleResult).toMatchObject({
+      success: true,
+      extracted_content: '读取到 1 条控制台消息。',
+      metadata: { messages: [{ level: 'info', message: 'hello' }], totalCount: 1 },
+    })
+    expect(networkResult).toMatchObject({
+      success: true,
+      extracted_content: '读取到 1 条网络请求。',
+      metadata: { requests: [{ url: 'https://example.com' }], totalCount: 1 },
+    })
+    expect(downloadResult).toMatchObject({
+      success: true,
+      extracted_content: '读取到 1 条下载记录。',
+      metadata: { records: [{ filename: 'a.txt' }], totalCount: 1 },
+    })
   })
 })

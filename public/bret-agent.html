@@ -486,6 +486,7 @@
       }
 
       :root[data-surface='sidebar'] .message-card.assistant .message-shell,
+      :root[data-surface='sidebar'] .message-card.system .message-shell,
       :root[data-surface='sidebar'] .activity-bubble {
         width: fit-content;
         max-width: calc(100% - 24px);
@@ -527,6 +528,19 @@
         background: transparent;
         box-shadow: none;
         padding: 0;
+      }
+
+      .message-card.system .message-shell {
+        width: 100%;
+      }
+
+      .message-card.system .message-bubble {
+        max-width: min(760px, 100%);
+        margin: 0 auto;
+        background: rgba(164, 28, 48, 0.08);
+        border: 1px solid rgba(164, 28, 48, 0.16);
+        box-shadow: none;
+        color: #7d1324;
       }
 
       .bubble-copy-btn {
@@ -1882,7 +1896,8 @@
         if (lowered === 'assistant' || lowered === 'assistant_text' || lowered === 'text' || lowered === 'message') return 'assistant'
         if (lowered === 'reasoning' || lowered === 'assistant_reasoning') return 'reasoning'
         if (lowered === 'tool_call' || lowered === 'toolcall' || lowered === 'assistant_toolcall') return 'tool_call'
-        if (lowered === 'system_hidden' || lowered === 'system' || lowered === 'taskstatus' || lowered === 'systemprompt') return 'system_hidden'
+        if (lowered === 'system') return 'system'
+        if (lowered === 'system_hidden' || lowered === 'taskstatus' || lowered === 'systemprompt') return 'system_hidden'
         return role === 'user' ? 'user' : 'assistant'
       }
 
@@ -1929,7 +1944,11 @@
       }
 
       function normalizeMessage(raw, index) {
-        const role = raw && raw.role === 'user' ? 'user' : 'assistant'
+        const role = raw && raw.role === 'user'
+          ? 'user'
+          : raw && raw.role === 'system'
+            ? 'system'
+            : 'assistant'
         const displayType = normalizeDisplayType(raw && (raw.displayType || raw.kind || raw.type), role)
         const content = typeof raw?.content === 'string' ? raw.content : ''
         const attachments = extractMessageAttachments(raw)
@@ -1948,10 +1967,22 @@
         }
       }
 
+      function pushSystemMessage(content) {
+        const text = String(content || '').trim()
+        if (!text) return
+        state.messages = state.messages.concat([{
+          id: 'local-system-' + Date.now() + '-' + Math.random().toString(16).slice(2),
+          role: 'system',
+          displayType: 'system',
+          content: text,
+          timestamp: Date.now(),
+        }])
+      }
+
       function serializeMessage(message) {
         return {
           id: message.id,
-          role: message.role,
+          role: message.role === 'user' ? 'user' : message.role === 'system' ? 'system' : 'assistant',
           displayType: message.displayType || (message.role === 'user' ? 'user' : 'assistant'),
           content: message.content || '',
           attachments: Array.isArray(message.attachments) ? message.attachments.map((attachment) => ({
@@ -2666,6 +2697,18 @@
             return renderActivityMessage(message)
           }
 
+          if (displayType === 'system') {
+            return (
+              '<section class="message-card system">' +
+                '<div class="message-shell">' +
+                  '<div class="message-bubble">' +
+                    '<div class="assistant-prose"><p>' + escapeHtml(String(message.content || '')) + '</p></div>' +
+                  '</div>' +
+                '</div>' +
+              '</section>'
+            )
+          }
+
           return (
             '<section class="message-card assistant">' +
               '<div class="message-shell">' +
@@ -3015,19 +3058,7 @@
             cleanupStream()
             state.isLoading = false
             if (errorText && errorText !== '__agent_aborted__') {
-              if (!assistantMessage) {
-                assistantMessage = {
-                  id: 'local-assistant-error-' + Date.now(),
-                  role: 'assistant',
-                  displayType: 'assistant',
-                  content: '执行失败：' + errorText,
-                  timestamp: Date.now(),
-                }
-                state.messages = state.messages.concat([assistantMessage])
-              } else if (!assistantMessage.content.trim()) {
-                assistantMessage.content = '执行失败：' + errorText
-                assistantMessage.timestamp = Date.now()
-              }
+              pushSystemMessage('执行失败：' + errorText)
             }
             if (errorText && isSessionExpiredError(errorText)) {
               state.sessionExpired = true

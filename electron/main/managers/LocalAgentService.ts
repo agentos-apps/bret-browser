@@ -721,13 +721,13 @@ export class LocalAgentService {
             role: typeof parsedRecord.role === 'string' ? parsedRecord.role : undefined,
             to: typeof parsedRecord.to === 'string' ? parsedRecord.to : undefined,
             taskId: typeof parsedRecord.taskId === 'string' ? parsedRecord.taskId : undefined,
-            data: parsedRecord,
+            data: summarizeEventForLog(parsedRecord),
           }
         : {
             agentEventType: event?.agentEventType,
             runId: activeRun.runId,
             sessionId: activeRun.sessionId,
-            data: parsed,
+            data: summarizeEventForLog(parsed),
           }
 
       console.info('[AgentOS stream]', JSON.stringify(summary, null, 2))
@@ -762,16 +762,33 @@ function normalizeToolResultForCallback(value: unknown): unknown {
   }
 
   if (source.error !== undefined) {
-    normalized.error = source.error
+    normalized.error = summarizeStructuredValue(source.error, {
+      maxDepth: 4,
+      maxItems: 12,
+      maxStringLength: 1200,
+    })
   }
   if (source.extracted_content !== undefined) {
-    normalized.extracted_content = source.extracted_content
+    normalized.extracted_content = summarizeStructuredValue(source.extracted_content, {
+      maxDepth: 1,
+      maxItems: 1,
+      maxStringLength: 3200,
+    })
   }
   if (source.attachments !== undefined) {
-    normalized.attachments = source.attachments
+    normalized.attachments = summarizeStructuredValue(source.attachments, {
+      maxDepth: 2,
+      maxItems: 8,
+      maxStringLength: 500,
+    })
   }
   if (source.metadata !== undefined) {
-    normalized.metadata = source.metadata
+    normalized.metadata = summarizeMetadata(source.metadata, {
+      maxDepth: 4,
+      maxItems: 12,
+      maxStringLength: 800,
+      pageContentLength: 1200,
+    })
   }
 
   return Object.keys(normalized).length ? normalized : value
@@ -787,10 +804,158 @@ function sanitizeToolResultForAgent(value: unknown): unknown {
     if ((key === 'success' || key === 'ok') && entry === true) continue
     if ((key === 'success' || key === 'ok') && entry === false) continue
     if (entry === undefined) continue
-    sanitized[key] = entry
+    if (key === 'metadata') {
+      sanitized[key] = summarizeMetadata(entry, {
+        maxDepth: 3,
+        maxItems: 8,
+        maxStringLength: 240,
+        pageContentLength: 240,
+      })
+      continue
+    }
+    sanitized[key] = summarizeStructuredValue(entry, {
+      maxDepth: 3,
+      maxItems: 8,
+      maxStringLength: key === 'extracted_content' ? 600 : 240,
+    })
   }
 
   return sanitized
+}
+
+function summarizeMetadata(
+  value: unknown,
+  options: {
+    maxDepth: number
+    maxItems: number
+    maxStringLength: number
+    pageContentLength: number
+  }
+): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return summarizeStructuredValue(value, options)
+  }
+
+  const source = value as Record<string, unknown>
+  const normalized: Record<string, unknown> = {}
+
+  for (const [key, entry] of Object.entries(source)) {
+    if (entry === undefined) continue
+    if (key === 'page') {
+      normalized[key] = summarizePageSnapshot(entry, options)
+      continue
+    }
+    normalized[key] = summarizeStructuredValue(entry, options)
+  }
+
+  return normalized
+}
+
+function summarizePageSnapshot(
+  value: unknown,
+  options: {
+    maxDepth: number
+    maxItems: number
+    maxStringLength: number
+    pageContentLength: number
+  }
+): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return summarizeStructuredValue(value, options)
+  }
+
+  const page = value as Record<string, unknown>
+  const summary: Record<string, unknown> = {}
+
+  if (typeof page.url === 'string' && page.url) summary.url = page.url
+  if (typeof page.title === 'string' && page.title) summary.title = page.title
+  if (page.content !== undefined) {
+    summary.contentPreview = summarizeStructuredValue(page.content, {
+      ...options,
+      maxDepth: 1,
+      maxItems: 1,
+      maxStringLength: options.pageContentLength,
+    })
+  }
+  if (Array.isArray(page.elements)) summary.elementCount = page.elements.length
+  if (Array.isArray(page.frames)) summary.frameCount = page.frames.length
+  if (page.viewport !== undefined) {
+    summary.viewport = summarizeStructuredValue(page.viewport, {
+      ...options,
+      maxDepth: 2,
+      maxItems: 6,
+    })
+  }
+  if (page.scroll !== undefined) {
+    summary.scroll = summarizeStructuredValue(page.scroll, {
+      ...options,
+      maxDepth: 2,
+      maxItems: 6,
+    })
+  }
+  if (page.activeModal !== undefined && page.activeModal !== null) {
+    summary.activeModal = summarizeStructuredValue(page.activeModal, {
+      ...options,
+      maxDepth: 2,
+      maxItems: 6,
+    })
+  }
+  if (page.pageRevision !== undefined) {
+    summary.pageRevision = page.pageRevision
+  }
+
+  return summary
+}
+
+function summarizeStructuredValue(
+  value: unknown,
+  options: {
+    maxDepth: number
+    maxItems: number
+    maxStringLength: number
+  },
+  depth = 0
+): unknown {
+  if (typeof value === 'string') {
+    return truncateText(value, options.maxStringLength)
+  }
+  if (value === null || value === undefined) {
+    return value
+  }
+  if (typeof value !== 'object') {
+    return value
+  }
+  if (depth >= options.maxDepth) {
+    return '[truncated]'
+  }
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, options.maxItems)
+      .map((item) => summarizeStructuredValue(item, options, depth + 1))
+  }
+
+  const entries = Object.entries(value as Record<string, unknown>).slice(0, options.maxItems)
+  const normalized: Record<string, unknown> = {}
+  for (const [key, entry] of entries) {
+    if (entry === undefined) continue
+    normalized[key] = summarizeStructuredValue(entry, options, depth + 1)
+  }
+  return normalized
+}
+
+function truncateText(value: string, maxLength: number): string {
+  const normalized = String(value || '')
+  if (normalized.length <= maxLength) return normalized
+  return `${normalized.slice(0, maxLength)}… [truncated ${normalized.length - maxLength} chars]`
+}
+
+function summarizeEventForLog(value: unknown): unknown {
+  return summarizeMetadata(value, {
+    maxDepth: 4,
+    maxItems: 12,
+    maxStringLength: 500,
+    pageContentLength: 400,
+  })
 }
 
 function safeJsonParse(value: string): unknown {

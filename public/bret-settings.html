@@ -416,7 +416,7 @@
         padding-top: 24px;
         border-top: 1px solid var(--color-border);
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-end;
         align-items: center;
       }
 
@@ -424,6 +424,11 @@
         color: var(--color-textSecondary);
         font-size: 13px;
         font-style: italic;
+        min-height: 20px;
+      }
+
+      .status:empty {
+        display: none;
       }
 
       @media (max-width: 760px) {
@@ -432,9 +437,7 @@
           align-items: flex-start;
         }
         .footer {
-          flex-direction: column;
-          align-items: flex-start;
-          gap: 16px;
+          justify-content: flex-start;
         }
         .llm-form-grid {
           grid-template-columns: 1fr;
@@ -704,8 +707,7 @@
       </div>
 
       <div class="footer">
-        <div id="status" class="status">设置已是最新</div>
-        <button id="saveBtn" type="button" class="primary" data-action="save">保存通用设置</button>
+        <div id="status" class="status" aria-live="polite"></div>
       </div>
     </main>
 
@@ -730,7 +732,6 @@
           pageTitle: '浏览器设置',
           reload: '刷新',
           reset: '恢复默认',
-          save: '保存通用设置',
           generalSectionTitle: '通用设置',
           searchEngineTitle: '搜索引擎',
           searchEngineDesc: '在地址栏中搜索时使用的引擎。',
@@ -750,12 +751,7 @@
           askBeforeDownloadLabel: '下载前询问保存位置',
           sendDoNotTrackLabel: '发送 "Do Not Track" 请求',
           blockThirdPartyCookiesLabel: '阻止第三方 Cookie',
-          statusClean: '设置已是最新',
-          statusDirty: '通用设置有未保存改动',
-          statusSynced: '最近同步：{time}',
-          statusSaved: '设置已保存并立即生效',
-          statusReset: '设置已恢复默认并立即生效',
-          statusReloaded: '已刷新表单与 LLM 列表',
+          statusSaveFailed: '保存失败：{message}',
           languageSystem: '跟随系统',
           languageEnglish: 'English',
           languageChinese: '中文',
@@ -769,7 +765,6 @@
           pageTitle: 'Browser Settings',
           reload: 'Reload',
           reset: 'Reset',
-          save: 'Save General Settings',
           generalSectionTitle: 'General',
           searchEngineTitle: 'Search Engine',
           searchEngineDesc: 'Choose the engine used for address bar searches.',
@@ -789,12 +784,7 @@
           askBeforeDownloadLabel: 'Ask where to save each file before downloading',
           sendDoNotTrackLabel: 'Send a "Do Not Track" request',
           blockThirdPartyCookiesLabel: 'Block third-party cookies',
-          statusClean: 'Settings are up to date',
-          statusDirty: 'General settings have unsaved changes',
-          statusSynced: 'Last synced: {time}',
-          statusSaved: 'Settings saved and applied immediately',
-          statusReset: 'Settings reset and applied immediately',
-          statusReloaded: 'Form and LLM list refreshed',
+          statusSaveFailed: 'Save failed: {message}',
           languageSystem: 'Follow system',
           languageEnglish: 'English',
           languageChinese: '中文',
@@ -871,8 +861,6 @@
         if (reloadBtn) reloadBtn.textContent = translate('reload')
         const resetBtn = getEl('resetBtn')
         if (resetBtn) resetBtn.textContent = translate('reset')
-        const saveBtn = getEl('saveBtn')
-        if (saveBtn) saveBtn.textContent = translate('save')
 
         const homePage = getEl('homePage')
         if (homePage instanceof HTMLInputElement) {
@@ -937,6 +925,10 @@
       const setStatus = (text) => {
         const status = getEl('status')
         if (status) status.textContent = text
+      }
+
+      const clearStatus = () => {
+        setStatus('')
       }
 
       const escapeHtml = (value) =>
@@ -1035,7 +1027,7 @@
           ? await window.browserAPI.updateSettings(next)
           : null
         applyIncomingSettings(result || next)
-        setStatus(translate('statusSaved'))
+        clearStatus()
       }
 
       const resetSettings = async () => {
@@ -1043,7 +1035,7 @@
           ? await window.browserAPI.updateSettings(DEFAULTS)
           : null
         applyIncomingSettings(result || DEFAULTS)
-        setStatus(translate('statusReset'))
+        clearStatus()
       }
 
       const applyIncomingSettings = (incoming) => {
@@ -1055,10 +1047,6 @@
         applyTheme()
         renderStaticTexts()
         applyToForm()
-        const language = getResolvedLanguage()
-        setStatus(translate('statusSynced', {
-          time: new Date().toLocaleTimeString(language === 'zh-CN' ? 'zh-CN' : 'en-US', { hour12: false }),
-        }))
       }
 
       const requestLLM = async (path, options) => {
@@ -1311,12 +1299,7 @@
         try {
           if (action === 'reload') {
             applyToForm()
-            setStatus(translate('statusReloaded'))
-            return
-          }
-
-          if (action === 'save') {
-            await saveSettings()
+            clearStatus()
             return
           }
 
@@ -1365,33 +1348,36 @@
       })
 
       const trackUnsavedInput = () => {
-        const ids = ['searchEngine', 'homePage', 'askBeforeDownload', 'sendDoNotTrack', 'blockThirdPartyCookies']
-        ids.forEach((id) => {
-          const el = getEl(id)
-          if (!el) return
-          el.addEventListener('input', () => {
-            setStatus(translate('statusDirty'))
-          })
-          el.addEventListener('change', () => {
-            setStatus(translate('statusDirty'))
-          })
-        })
-
-        ;['language', 'theme', 'bookmarksBarMode'].forEach((id) => {
+        const saveOnChange = async (id) => {
           const el = getEl(id)
           if (!el) return
           el.addEventListener('change', async () => {
             try {
               const next = readForm()
               state.settings = { ...state.settings, ...next }
-              applyTheme()
-              renderStaticTexts()
+              if (id === 'language' || id === 'theme') {
+                applyTheme()
+                renderStaticTexts()
+              }
               await saveSettings()
             } catch (err) {
               const message = err instanceof Error ? err.message : String(err)
-              setStatus(translate('actionFailed', { message }))
+              setStatus(translate('statusSaveFailed', { message }))
             }
           })
+        }
+
+        ;[
+          'searchEngine',
+          'homePage',
+          'askBeforeDownload',
+          'sendDoNotTrack',
+          'blockThirdPartyCookies',
+          'language',
+          'theme',
+          'bookmarksBarMode',
+        ].forEach((id) => {
+          void saveOnChange(id)
         })
       }
 

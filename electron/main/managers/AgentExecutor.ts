@@ -234,14 +234,16 @@ export class AgentExecutor {
   private async readPageTool(): Promise<ActionResult> {
     const page = await this.readPage()
     if (!page) return this.error('execution', '获取页面快照失败')
+    const pageSummary = this.summarizePage(page)
     return {
       success: true,
-      extracted_content: page.content,
+      extracted_content: this.truncateText(page.content, 1800),
       metadata: {
-        page,
+        page: pageSummary,
         pageStats: {
           contentChars: page.content.length,
           elements: page.elements.length,
+          frames: page.frames.length,
         },
       },
     }
@@ -354,7 +356,11 @@ export class AgentExecutor {
           };
         })()`
       )
-      return { success: true, extracted_content: this.safeSerialize(info), metadata: { pageInfo: info } }
+      return {
+        success: true,
+        extracted_content: this.summarizePageInfoText(info),
+        metadata: { pageInfo: this.summarizePageInfo(info) },
+      }
     } catch (error: any) {
       return this.error('execution', error?.message || '获取页面信息失败')
     }
@@ -372,11 +378,10 @@ export class AgentExecutor {
     const wrapped = this.wrapScript(script)
     try {
       const result = await tab.view.webContents.executeJavaScript(wrapped)
-      const serialized = this.safeSerialize(result)
       return {
         success: true,
-        extracted_content: serialized,
-        metadata: { result },
+        extracted_content: this.summarizeResultText(result),
+        metadata: { result: this.summarizeStructuredValue(result) },
       }
     } catch (error: any) {
       return this.error('execution', error?.message || '脚本执行失败')
@@ -468,7 +473,11 @@ export class AgentExecutor {
     `
     try {
       const result = await frame.executeJavaScript(script)
-      return { success: true, extracted_content: this.safeSerialize(result), metadata: { drag: result } }
+      return {
+        success: true,
+        extracted_content: this.summarizeResultText(result),
+        metadata: { drag: this.summarizeStructuredValue(result) },
+      }
     } catch (error: any) {
       return this.error('execution', error?.message || '拖拽失败')
     }
@@ -543,7 +552,15 @@ export class AgentExecutor {
         }
       }
     }
-    return { success: true, extracted_content: this.safeSerialize(results), metadata: { results } }
+    return {
+      success: true,
+      extracted_content: `表单填写完成：${results.length} 个字段全部成功。`,
+      metadata: {
+        results,
+        successCount: results.filter((item) => item.success).length,
+        failureCount: results.filter((item) => !item.success).length,
+      },
+    }
   }
 
   private async extractData(args: BrowserExtractToolArgs): Promise<ActionResult> {
@@ -574,7 +591,11 @@ export class AgentExecutor {
     `
     try {
       const result = await frame.executeJavaScript(scriptText)
-      return { success: true, extracted_content: this.safeSerialize(result), metadata: { result } }
+      return {
+        success: true,
+        extracted_content: this.summarizeResultText(result),
+        metadata: { result: this.summarizeStructuredValue(result) },
+      }
     } catch (error: any) {
       return this.error('execution', error?.message || '数据提取失败')
     }
@@ -664,18 +685,124 @@ export class AgentExecutor {
   private async getConsoleMessages(args: BrowserConsoleMessagesToolArgs): Promise<ActionResult> {
     const limit = typeof args?.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50
     const messages = this.tabManager.getConsoleMessages(undefined, limit)
-    return { success: true, extracted_content: this.safeSerialize(messages), metadata: { messages } }
+    const compactMessages = messages.map((message: any) => ({
+      level: message?.level,
+      message: this.truncateText(String(message?.message || ''), 240),
+      source: typeof message?.source === 'string' ? message.source : undefined,
+      timestamp: message?.timestamp,
+    }))
+    return {
+      success: true,
+      extracted_content: `读取到 ${compactMessages.length} 条控制台消息。`,
+      metadata: { messages: compactMessages, totalCount: compactMessages.length },
+    }
   }
 
   private async getNetworkRequests(args: BrowserNetworkRequestsToolArgs): Promise<ActionResult> {
     const limit = typeof args?.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50
     const requests = this.tabManager.getNetworkRequests(undefined, limit)
-    return { success: true, extracted_content: this.safeSerialize(requests), metadata: { requests } }
+    const compactRequests = requests.map((request: any) => ({
+      method: typeof request?.method === 'string' ? request.method : undefined,
+      url: this.truncateText(String(request?.url || ''), 240),
+      status: request?.status,
+      resourceType: typeof request?.resourceType === 'string' ? request.resourceType : undefined,
+    }))
+    return {
+      success: true,
+      extracted_content: `读取到 ${compactRequests.length} 条网络请求。`,
+      metadata: { requests: compactRequests, totalCount: compactRequests.length },
+    }
   }
 
   private async getDownloadRecords(args: BrowserDownloadRecordsToolArgs): Promise<ActionResult> {
     const limit = typeof args?.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : 50
     const records = this.tabManager.getDownloadRecords(limit)
-    return { success: true, extracted_content: this.safeSerialize(records), metadata: { records } }
+    const compactRecords = records.map((record: any) => ({
+      filename: typeof record?.filename === 'string' ? record.filename : undefined,
+      status: typeof record?.status === 'string' ? record.status : undefined,
+      receivedBytes: record?.receivedBytes,
+      url: this.truncateText(String(record?.url || ''), 240),
+    }))
+    return {
+      success: true,
+      extracted_content: `读取到 ${compactRecords.length} 条下载记录。`,
+      metadata: { records: compactRecords, totalCount: compactRecords.length },
+    }
+  }
+
+  private summarizePage(page: ReadPageResult) {
+    return {
+      url: page.url,
+      title: page.title,
+      contentPreview: this.truncateText(page.content, 1200),
+      elementCount: page.elements.length,
+      frameCount: page.frames.length,
+      topElements: page.elements.slice(0, 12).map((element) => ({
+        id: element.id,
+        role: element.role,
+        name: this.truncateText(element.name, 80),
+        ref: element.ref,
+      })),
+      viewport: page.viewport,
+      scroll: page.scroll,
+    }
+  }
+
+  private summarizePageInfo(info: any) {
+    if (!info || typeof info !== 'object') return info
+    return {
+      url: info.url,
+      title: info.title,
+      viewport: info.viewport,
+      elementCounts: info.elementCounts,
+      interactive: info.interactive,
+      performance: info.performance,
+      scroll: info.scroll,
+      language: info.language,
+    }
+  }
+
+  private summarizePageInfoText(info: any): string {
+    if (!info || typeof info !== 'object') return '已读取页面信息。'
+    const title = typeof info.title === 'string' && info.title ? info.title : '当前页面'
+    const viewport = info.viewport && typeof info.viewport === 'object'
+      ? `${info.viewport.width || 0}x${info.viewport.height || 0}`
+      : 'unknown'
+    const links = info.elementCounts?.links ?? 0
+    const forms = info.elementCounts?.forms ?? 0
+    const scrollable = info.scroll?.isScrollable ? 'yes' : 'no'
+    return `${title}，viewport ${viewport}，links=${links}，forms=${forms}，scrollable=${scrollable}。`
+  }
+
+  private summarizeResultText(value: unknown): string {
+    if (typeof value === 'string') {
+      return this.truncateText(value, 600)
+    }
+    const summarized = this.summarizeStructuredValue(value)
+    return this.truncateText(this.safeSerialize(summarized), 600)
+  }
+
+  private summarizeStructuredValue(value: unknown, depth = 0): unknown {
+    if (typeof value === 'string') {
+      return this.truncateText(value, 240)
+    }
+    if (value === null || value === undefined) return value
+    if (typeof value !== 'object') return value
+    if (depth >= 3) return '[truncated]'
+    if (Array.isArray(value)) {
+      return value.slice(0, 12).map((item) => this.summarizeStructuredValue(item, depth + 1))
+    }
+    const normalized: Record<string, unknown> = {}
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>).slice(0, 20)) {
+      if (entry === undefined) continue
+      normalized[key] = this.summarizeStructuredValue(entry, depth + 1)
+    }
+    return normalized
+  }
+
+  private truncateText(value: string, maxLength: number): string {
+    const text = String(value || '')
+    if (text.length <= maxLength) return text
+    return `${text.slice(0, maxLength)}… [truncated ${text.length - maxLength} chars]`
   }
 }

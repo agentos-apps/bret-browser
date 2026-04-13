@@ -29,7 +29,7 @@ export interface AgentProfile {
 // ============ 消息相关 ============
 
 export type MessageRole = 'user' | 'assistant' | 'system';
-export type MessageDisplayType = 'user' | 'assistant' | 'reasoning' | 'tool_call' | 'system_hidden';
+export type MessageDisplayType = 'user' | 'assistant' | 'reasoning' | 'tool_call' | 'system' | 'system_hidden';
 
 export type MessageStatus = 'sending' | 'sent' | 'error' | 'streaming' | 'executing';
 
