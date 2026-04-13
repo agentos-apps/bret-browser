@@ -9,6 +9,7 @@ import imgBackArrow from '../../assets/images/back-arrow.svg';
 import imgClose from '../../assets/images/close.svg';
 import imgSparkleAssistant from '../../assets/images/sparkle-assistant.svg';
 import { useI18n } from '@/settings/browserPreferences';
+import { getInternalPageIconUrl } from '../../../shared/internalPageIcons';
 
 const TAB_MAX_WIDTH = 240;
 const TAB_MIN_WIDTH = 60;
@@ -38,7 +39,7 @@ const LoadingIcon = ({ className }: { className: string }) => (
   </span>
 );
 
-const TabFavicon: React.FC<{ favicon?: string; loadingState: Tab['loadingState']; isActive: boolean; alt: string }> = ({ favicon, loadingState, isActive, alt }) => {
+const TabFavicon: React.FC<{ url?: string; favicon?: string; loadingState: Tab['loadingState']; isActive: boolean; alt: string }> = ({ url, favicon, loadingState, isActive, alt }) => {
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
@@ -46,9 +47,14 @@ const TabFavicon: React.FC<{ favicon?: string; loadingState: Tab['loadingState']
   }, [favicon]);
 
   const iconClass = `w-[16px] h-[16px] flex-shrink-0 transition-transform duration-200 ${isActive ? 'scale-100' : 'group-hover:scale-105'}`;
+  const internalPageIcon = getInternalPageIconUrl(url);
 
   if (loadingState === 'loading') {
     return <LoadingIcon className={`${iconClass} text-[var(--text-faint)]`} />;
+  }
+
+  if (internalPageIcon && (!favicon || hasError)) {
+    return <img src={internalPageIcon} className={iconClass} alt={alt} />;
   }
 
   if (loadingState === 'failed' || !favicon || hasError) {
@@ -404,7 +410,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                   />
 
                   <div className="absolute inset-0 flex items-center px-3 z-10">
-                    <TabFavicon favicon={tab.favicon} loadingState={tab.loadingState} isActive={isActive} alt={t('header.websiteIcon')} />
+                    <TabFavicon url={tab.url} favicon={tab.favicon} loadingState={tab.loadingState} isActive={isActive} alt={t('header.websiteIcon')} />
 
                     {!isMinimal && (
                       <span

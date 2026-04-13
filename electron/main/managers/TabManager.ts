@@ -43,6 +43,11 @@ import type {
   TabLoadingState,
   TabSecurityLevel,
 } from './tab-manager/types'
+import {
+  INTERNAL_PAGE_AGENT_ICON_FILE_NAME,
+  INTERNAL_PAGE_VECTOR_ICON_URLS,
+  getInternalPageIconKey,
+} from '../../../shared/internalPageIcons'
 
 export type { ConsoleMessageEntry, NetworkRequestEntry, Tab } from './tab-manager/types'
 
@@ -324,6 +329,7 @@ export class TabManager {
       view,
       title: initialTitle,
       url: resolvedTarget.displayUrl,
+      favicon: this.getInternalPageFavicon(resolvedTarget.displayUrl),
       loadingState: 'loading',
       securityLevel: this.getSecurityLevelForUrl(resolvedTarget.displayUrl),
     }
@@ -561,6 +567,7 @@ export class TabManager {
 
     const resolved = this.resolveTargetUrl(url)
     tab.url = resolved.displayUrl
+    tab.favicon = this.getInternalPageFavicon(resolved.displayUrl)
     tab.securityLevel = this.getSecurityLevelForUrl(resolved.displayUrl)
     tab.loadingState = 'loading'
     const internalTitle = this.getInternalPageTitle(resolved.displayUrl)
@@ -568,12 +575,18 @@ export class TabManager {
       tab.title = internalTitle
       this.sendToUI('tab:updated', {
         id,
-        change: { url: resolved.displayUrl, title: internalTitle, securityLevel: tab.securityLevel, loadingState: tab.loadingState },
+        change: {
+          url: resolved.displayUrl,
+          title: internalTitle,
+          favicon: tab.favicon,
+          securityLevel: tab.securityLevel,
+          loadingState: tab.loadingState,
+        },
       })
     } else {
       this.sendToUI('tab:updated', {
         id,
-        change: { url: resolved.displayUrl, securityLevel: tab.securityLevel, loadingState: tab.loadingState },
+        change: { url: resolved.displayUrl, favicon: tab.favicon, securityLevel: tab.securityLevel, loadingState: tab.loadingState },
       })
     }
     tab.view.webContents.loadURL(resolved.loadUrl)
@@ -1434,6 +1447,15 @@ export class TabManager {
   private resolvePublicFileUrl(fileName: string) {
     const filePath = this.resolveAssetFilePath(fileName)
     return pathToFileURL(filePath).toString()
+  }
+
+  private getInternalPageFavicon(url: string) {
+    const key = getInternalPageIconKey(url)
+    if (!key) return undefined
+    if (key === 'agent') {
+      return this.resolvePublicFileUrl(INTERNAL_PAGE_AGENT_ICON_FILE_NAME)
+    }
+    return INTERNAL_PAGE_VECTOR_ICON_URLS[key]
   }
 
   private resolveAssetFilePath(fileName: string) {

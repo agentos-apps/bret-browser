@@ -4,6 +4,7 @@ import type { TabSecurityLevel } from './types';
 import type { OmniboxOverlayPayload, OmniboxSuggestion } from './omniboxTypes';
 import { BookmarkStarButton } from './BookmarkStarButton';
 import { useI18n } from '@/settings/browserPreferences';
+import { getInternalPageIconUrl } from '../../../shared/internalPageIcons';
 
 const MAX_SUGGESTIONS = 6;
 const MAX_HISTORY_ENTRIES = 500;
@@ -49,7 +50,12 @@ const NotSecureIcon = () => (
   </svg>
 );
 
-const OmniboxSecurityIcon: React.FC<{ securityLevel?: TabSecurityLevel }> = ({ securityLevel }) => {
+const OmniboxSecurityIcon: React.FC<{ securityLevel?: TabSecurityLevel; url?: string }> = ({ securityLevel, url }) => {
+  const internalPageIcon = getInternalPageIconUrl(url);
+  if (internalPageIcon) {
+    return <img src={internalPageIcon} className="w-[18px] h-[18px] flex-shrink-0" alt="" aria-hidden="true" />;
+  }
+
   if (securityLevel === 'secure') {
     return (
       <span className="text-[#137333]">
@@ -678,7 +684,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({
       }}
     >
       <span className="mr-[10px] text-[var(--text-faint)] opacity-80 shrink-0" aria-hidden="true">
-        <OmniboxSecurityIcon securityLevel={activeTab?.securityLevel} />
+        <OmniboxSecurityIcon securityLevel={activeTab?.securityLevel} url={activeTab?.url} />
       </span>
 
       <div className="relative flex-1 h-full">
