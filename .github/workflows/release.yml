@@ -80,7 +80,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mac-release
-          path: release/**
+          path: build/release/**
           if-no-files-found: error
 
   build-win:
@@ -123,5 +123,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-release
-          path: release/**
+          path: build/release/**
           if-no-files-found: error

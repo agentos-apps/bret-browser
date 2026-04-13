@@ -1,17 +1,19 @@
-# Bret Browser 1.0.0 提测打包与部署
+# Bret Browser 0.1.0 打包与发布说明
 
 ## 目标
 
-本方案只解决 `1.0.0` 提测所需的最小闭环：
+本文档只描述当前仓库已经具备的桌面端打包链路：
 
-- 本地可以稳定生成可验证产物
-- CI 可以重复构建 macOS / Windows 安装包
-- Electron 安装包内置 backend
-- backend 与桌面端版本号一致
-- 提测时有明确的检查清单
+- 本地可以生成 macOS / Windows 安装产物
+- CI 可以重复执行验证与构建
+- macOS 构建支持签名，并可按环境变量开启 notarization
+- 构建产物统一输出到 `build/release/<version>/`
 
-不在本轮内解决的内容：
+不包含的内容：
 
+- 旧版 Go backend 打包链路
+- `backend/dist` 二进制注入
+- 安装后自动 smoke test
 - 灰度更新 / 回滚
 
 ## 当前构建命令
@@ -20,19 +22,18 @@
 
 ```bash
 pnpm pretest
-pnpm build:backend
-pnpm build:dir
+pnpm test:electron
 ```
 
 说明：
 
-- `pnpm pretest`：验证 renderer / main / preload 基础构建
-- `pnpm build:backend`：编译内置 Go backend，并注入版本信息
-- `pnpm build:dir`：生成未封装 app 目录，适合本地 smoke test
+- `pnpm pretest`：验证 renderer、main、preload 的生产构建
+- `pnpm test:electron`：执行 Electron 相关测试
 
-### 提测产物
+### 本地构建
 
 ```bash
+pnpm build:dir
 pnpm build:mac:zip
 pnpm build:mac:dmg
 pnpm build:win
@@ -40,9 +41,10 @@ pnpm build:win
 
 说明：
 
-- `build:mac:zip` 作为 mac 提测主产物，稳定性优先
-- `build:mac:dmg` 单独执行，避免 DMG 失败阻断全部打包
-- `build:win` 产出 NSIS 安装器
+- `build:dir`：生成未封装 app 目录，适合本地 smoke test
+- `build:mac:zip`：生成 macOS zip 包
+- `build:mac:dmg`：生成 macOS dmg 安装镜像
+- `build:win`：生成 Windows NSIS 安装器
 
 ### 正式发布
 
@@ -56,47 +58,35 @@ pnpm release:win
 
 - `release:*` 会执行 `electron-builder --publish always`
 - 发布源由 `electron-builder.config.cjs` 按环境变量自动选择
-- 优先级：`BRET_UPDATE_BASE_URL` > GitHub Release
+- 优先级：`BRET_UPDATE_BASE_URL` > GitHub Releases
 
 ## 版本约定
 
 - 桌面端版本号以根目录 `package.json` 为唯一来源
-- backend 构建脚本会把以下信息注入可执行文件：
-  - `Version`
-  - `BuildTime`
-  - `GoVersion`
-
-验证方法：
-
-```bash
-./backend/dist/bret --version
-```
-
-Windows:
-
-```powershell
-.\backend\dist\bret.exe --version
-```
+- 当前版本为 `0.1.0`
+- 产物目录按版本分组输出到 `build/release/<version>/`
 
 ## 产物结构
 
 默认输出目录：
 
 ```text
-release/<version>/
+build/release/<version>/
 ```
 
-关键文件：
+macOS 典型产物：
 
-- mac zip：`Bret 浏览器_<version>.zip`
-- mac dmg：`Bret 浏览器_<version>.dmg`
-- win nsis：`Bret 浏览器_<version>.exe`
-- 更新元数据：`latest-mac.yml` / `latest.yml`
+- `Bret_<version>.zip`
+- `Bret_<version>.zip.blockmap`
+- `Bret_<version>.dmg`
+- `Bret_<version>.dmg.blockmap`
+- `builder-debug.yml`
+- `mac-arm64/` 未封装应用目录
 
-应用内部应包含：
+Windows 典型产物：
 
-- `Contents/Resources/backend/bret`
-- `resources/backend/bret.exe`
+- `Bret_<version>.exe`
+- 对应的 blockmap / builder 元数据文件
 
 ## 更新源配置
 
@@ -105,16 +95,17 @@ release/<version>/
 适用场景：
 
 - 使用 GitHub Actions 发布
-- 安装包和更新元数据都托管在 GitHub Releases
+- 安装包和更新元数据托管在 GitHub Releases
 
 触发条件：
 
 - CI 环境存在 `GITHUB_REPOSITORY`
 - 未设置 `BRET_UPDATE_BASE_URL`
 
-产物上传方式：
+常用命令：
 
 - `pnpm release:mac:zip`
+- `pnpm release:mac:dmg`
 - `pnpm release:win`
 
 ### 方案 B：静态更新源
@@ -122,11 +113,11 @@ release/<version>/
 适用场景：
 
 - 使用对象存储 / CDN / Nginx 静态目录
-- 需要通过 `generic` provider 提供更新
+- 通过 `generic` provider 提供更新
 
 必须设置：
 
-- `BRET_UPDATE_BASE_URL=https://your-static-host/releases/1.0.0/`
+- `BRET_UPDATE_BASE_URL=https://your-static-host/releases/0.1.0/`
 
 要求：
 
@@ -146,7 +137,7 @@ macOS 正式发布时需要以下环境变量：
 说明：
 
 - 签名配置已经写入 `electron-builder.config.cjs`
-- 启用条件由 `BRET_ENABLE_NOTARIZE=1` 控制
+- notarization 由 `BRET_ENABLE_NOTARIZE=1` 控制
 - entitlements 文件位于 `build/entitlements.mac.plist`
 
 Windows 正式发布建议设置：
@@ -156,77 +147,56 @@ Windows 正式发布建议设置：
 
 ## CI 流程
 
-仓库内提供了一版 GitHub Actions 工作流：
+仓库内已有 GitHub Actions 工作流：
 
 - 路径：`.github/workflows/release.yml`
 - 触发方式：
   - 推送 tag：`v*`
   - 手动触发：`workflow_dispatch`
 
-包含三类任务：
+包含三个任务：
 
 1. `validate`
    - `pnpm pretest`
-   - `go test ./...`
+   - `pnpm test:electron`
 
 2. `build-mac`
-   - 安装 Node / pnpm / Go
+   - 安装 Node / pnpm
    - 手动触发时执行 `pnpm build:mac:zip`
    - tag 发布时执行 `pnpm release:mac:zip`
-   - tag 发布时自动使用签名 / notarization 环境变量
+   - 非 tag 构建上传 `build/release/**` 目录中的产物
 
 3. `build-win`
-   - 安装 Node / pnpm / Go
+   - 安装 Node / pnpm
    - 手动触发时执行 `pnpm build:win`
    - tag 发布时执行 `pnpm release:win`
-   - 非 tag 构建上传 `release/<version>` 目录中的产物
+   - 非 tag 构建上传 `build/release/**` 目录中的产物
 
-## 部署建议
+## 提测建议
 
-### 提测阶段
+建议先不要直接依赖自动更新，先把安装包作为测试产物分发：
 
-建议先不要直接依赖应用内自动更新，先把安装包作为测试产物分发：
-
-1. CI 产出 zip / exe / yml
+1. CI 产出 zip / dmg / exe / yml
 2. 上传到内部制品库或对象存储
 3. QA 直接下载安装验证
-
-### 正式发布前
-
-当前已具备脚手架，正式发布前只需要补齐真实凭据和分发地址：
-
-1. 配置 GitHub Release 或静态更新源
-2. 配置 macOS 签名与 notarization 凭据
-3. 配置 Windows 签名凭据
-4. 完成安装后 smoke test
-
-更新源要求：
-
-- `latest*.yml` 与对应安装包必须同路径、同版本发布
-- `generic` provider 需要指向静态文件根目录，不能指向网页型 release 页面
-
-建议目标：
-
-- S3 / OSS / Cloudflare R2 / Nginx 静态目录
-- 或 GitHub Releases
 
 ## 提测检查清单
 
 - [ ] `pnpm pretest` 通过
-- [ ] `pnpm build:backend` 通过
+- [ ] `pnpm test:electron` 通过
 - [ ] `pnpm build:mac:zip` 通过
+- [ ] `pnpm build:mac:dmg` 通过
 - [ ] `pnpm build:win` 通过
-- [ ] 安装包内存在内置 backend 可执行文件
-- [ ] backend `--version` 与桌面端版本一致
-- [ ] 首次启动可以自动拉起 backend
-- [ ] 聊天链路和浏览器工具调用可用
-- [ ] 未配置 API Key / 登录态异常时有可读提示
+- [ ] macOS 安装包可以正常打开应用
+- [ ] 主浏览器界面、侧边助手、内部页面可正常使用
+- [ ] AgentOS 连接状态可见，工具调用链路可用
+- [ ] 未配置发布凭据时，本地构建不会误触发发布
 
 ## 下一步建议
 
-如果要把提测包推进到正式发布，下一轮优先级建议如下：
+如果要继续推进正式发布，下一轮优先级建议如下：
 
-1. 修复 `electron-updater` 发布源为静态文件地址
-2. 增加安装后 smoke test
-3. 增加 DMG 与 notarization 成功后的 stapler 校验
-4. 增加 Windows 签名与静默安装验证
+1. 增加安装后 smoke test
+2. 增加 DMG notarization 完成后的 stapler 校验
+3. 增加 Windows 签名和安装验证
+4. 明确自动更新元数据的发布与验证流程

@@ -38,22 +38,12 @@ module.exports = {
   productName: 'Bret',
   asar: true,
   directories: {
-    output: 'release/${version}',
+    output: 'build/release/${version}',
     buildResources: 'build',
   },
   files: [
     'dist-electron',
     'dist',
-  ],
-  extraResources: [
-    {
-      from: 'backend/dist',
-      to: 'backend',
-      filter: [
-        'bret',
-        'bret.exe',
-      ],
-    },
   ],
   mac: {
     icon: 'public/logo.png',

@@ -1,11 +1,11 @@
 # Bret Browser
 
 <p align="center">
-  <img src="public/icon.png" width="128" height="128" alt="Bret Browser">
+  <img src="public/logo.png" width="128" height="128" alt="Bret Browser">
 </p>
 
 <p align="center">
-  <strong>AI 浏览器壳 + Go Backend + Browser Agent Bridge</strong>
+  <strong>Electron封装浏览器 + AgentOS SDK</strong>
 </p>
 
 <p align="center">
@@ -16,54 +16,55 @@
 
 ## 项目概览
 
-Bret Browser 是一个基于 Electron 的桌面浏览器壳，当前工程已经不是“浏览器 + AI 侧栏”的简单组合，而是由以下三层组成的完整系统：
+Bret Browser 是一个基于 Electron 的桌面浏览器，核心是原生多视图浏览器壳和内置浏览器助手。当前仓库中的实际实现由以下几部分组成：
 
-- Electron Main：负责浏览器壳、多视图、标签页、页面控制、本地工具桥接
-- Renderer：负责聊天 UI、认证流程、脚本管理和浏览器交互界面
-- Go Backend：负责 Agent 会话、LLM 配置、MCP 服务、脚本持久化和工具注册
+- Electron Main：负责窗口壳、标签页、布局、内部页面、书签、历史记录、下载和 Agent 执行
+- React Renderer：负责顶部浏览器 UI、侧边助手面板和各类覆盖层
+- AgentOS SDK 集成：负责会话、模型列表、流式输出和浏览器工具调用
 
-Agent 会话由本地 Go Backend 驱动，真正的浏览器操作通过 Electron 工具桥回调到当前活动标签页执行。
+应用在主内容区打开普通网页，在侧边栏或全页内部页面中承载 Agent 交互。
 
 ## 核心能力
 
 - `host`、`top`、`side`、`overlay` 四层视图协同的浏览器壳
-- 侧栏 AI 对话面板，对接本地 Go Agent 服务
-- 浏览器控制能力：页面快照、点击、输入、导航、键盘、拖拽、截图、等待、脚本执行、表单填写
-- 网页操作录制、脚本保存、导入导出
-- 脚本映射为 MCP 命令，作为可调用工具暴露
-- 带登录态的应用启动流程，支持登录页与浏览器模式切换
-- 本地 Electron Bridge，把 Backend 工具调用转发给当前浏览器实例
+- 标签栏、地址栏、导航按钮、可拖拽侧边栏和书签栏
+- `bret://newtab`、`bret://agent`、`bret://settings`、`bret://history`、`bret://downloads` 等内部页面
+- 融合地址输入、已打开标签页和历史记录的 Omnibox 建议
+- 书签新增、编辑、文件夹管理、拖拽排序和右键菜单
+- 本地历史记录与下载记录管理页面
+- 查找页内内容、应用菜单、书签菜单和 Omnibox 浮层系统
+- 基于 AgentOS 的助手会话、模型选择、流式输出和本地会话持久化
+- 暴露给 Agent 的浏览器控制工具，用于操作当前活动标签页
 
 ## 架构
 
 ```text
 Renderer（React UI）
   HostViewApp / TopViewApp / SideViewApp / OverlayViewApp
-  AgentService / MessageManager / ScriptManagerPanel
+  Header / Omnibox / BookmarksBar / AgentSidebarFrame
           |
           v
-Go Backend
-  API / AgentManager / LLM Manager / MCP Server / BoltDB
-  bridge.CallbackRegistry / Bret Browser tools
+Electron Preload Bridge
+  browserAPI / shellEventAPI / historyAPI / downloadsAPI
           |
           v
 Electron Main
-  AppWindow / ShellViewManager / ViewLayoutManager
-  TabManager / AgentExecutor / BackendBridge
-  RecordingCoordinator / AuthManager / BackendProcessManager
+  AppBootstrap / BrowserModeRuntime / AppWindow
+  ShellViewManager / ViewLayoutManager / TabManager
+  AgentExecutor / LocalAgentService / AgentOSAppService
           |
           v
-当前活动 WebContentsView
+当前活动 WebContentsView + 内置 `bret://` 页面
 ```
 
 ### 运行链路
 
-1. 用户在 `SideViewApp` 中发起请求。
-2. `src/services/AgentService.ts` 调用 Backend 的 `/api/v1/agent/...` 接口。
-3. Go Backend 组装上下文、选择模型和工具，并流式返回结果。
-4. 如果调用 Bret Browser 工具，Backend 会通过 `backend/bridge/` 找到当前 Electron 注册的 callback。
-5. `electron/main/managers/BackendBridge.ts` 接收回调并转交给 `AgentExecutor`。
-6. `AgentExecutor` 操作当前标签页，再把结果沿桥接链路返回给 Backend 和前端聊天界面。
+1. `AppBootstrap` 启动 `BrowserModeRuntime` 并创建主窗口。
+2. `ShellViewManager` 挂载 `top`、`side`、`overlay` 等渲染视图。
+3. `TabManager` 管理浏览器标签、内部页面、设置、书签、历史和下载。
+4. `bret-agent.html` 中的助手 UI 通过 `LocalAgentService` 创建或恢复会话。
+5. `LocalAgentService` 连接 AgentOS，流式接收模型输出，并注册 Bret 浏览器工具。
+6. `AgentExecutor` 在当前活动标签页执行工具调用，再把结果回传给助手会话。
 
 ## 技术栈
 
@@ -73,8 +74,8 @@ Electron Main
 | 前端 | React 18 + TypeScript |
 | 构建 | Vite 5 |
 | 样式 | Tailwind CSS |
-| 后端 | Go + Gin + BoltDB |
-| Agent / Tool | liteagent-sdk、MCP、本地 Electron Tool Bridge |
+| Agent 运行时 | AgentOS SDK + 本地 Electron Tool Bridge |
+| 本地持久化 | `better-sqlite3` + Electron userData 下的 JSON 文件 |
 | 包管理 | pnpm |
 
 ## 快速开始
@@ -83,7 +84,8 @@ Electron Main
 
 - Node.js >= 18
 - pnpm >= 8
-- Go 开发环境，用于 backend 构建和调试
+- macOS 环境，用于打包 macOS 安装包
+- 默认需要可访问的 AgentOS 服务：`http://127.0.0.1:8888`，也可以通过 `BRET_AGENTOS_BASE_URL` 覆盖
 
 ### 安装依赖
 
@@ -97,21 +99,12 @@ pnpm install
 pnpm dev
 ```
 
-默认情况下，应用使用 `http://127.0.0.1:8080` 作为 backend 地址；如有需要，可通过 `BRET_BROWSER_BACKEND_URL` 覆盖。
-
-如果需要单独启动 Go Backend：
-
-```bash
-cd backend
-make dev
-```
+这会启动当前桌面版实际使用的 Electron 开发流程。
 
 ### 构建
 
 ```bash
 pnpm build:web
-pnpm build:backend
-pnpm build
 ```
 
 常用平台构建命令：
@@ -121,15 +114,19 @@ pnpm build
 - `pnpm build:mac:dmg`
 - `pnpm build:win`
 
+当前 macOS 发布版本 `0.1.0` 的产物默认输出到：
+
+```text
+build/release/0.1.0/
+```
+
 ## 校验与测试
 
-当前项目没有 `pnpm test` 脚本。
-
-建议使用：
+当前项目没有统一的 `pnpm test` 入口，建议使用：
 
 ```bash
 pnpm pretest
-cd backend && go test ./...
+pnpm test:electron
 ```
 
 ## 目录结构
@@ -138,45 +135,27 @@ cd backend && go test ./...
 bret-browser/
 ├── electron/
 │   ├── main/
-│   │   ├── index.ts
+│   │   ├── bootstrap/
 │   │   ├── agent-runtime/
 │   │   ├── ipc/
-│   │   └── managers/
-│   │       ├── AppWindow.ts
-│   │       ├── AuthManager.ts
-│   │       ├── BackendBridge.ts
-│   │       ├── BackendProcessManager.ts
-│   │       ├── AgentExecutor.ts
-│   │       ├── RecordingCoordinator.ts
-│   │       ├── ShellViewManager.ts
-│   │       ├── TabManager.ts
-│   │       └── ViewLayoutManager.ts
+│   │   ├── managers/
+│   │   ├── shortcuts/
+│   │   └── update.ts
 │   └── preload/
 ├── src/
 │   ├── components/
-│   │   ├── AIChat/
-│   │   ├── Auth/
 │   │   └── Browser/
-│   ├── services/
-│   │   ├── AgentService.ts
-│   │   ├── MessageManager.ts
-│   │   └── backendConfig.ts
+│   ├── hooks/
+│   ├── settings/
 │   └── views/
-│       ├── HostViewApp.tsx
-│       ├── TopViewApp.tsx
-│       ├── SideViewApp.tsx
-│       └── OverlayViewApp.tsx
-├── backend/
-│   ├── agent/
-│   ├── api/
-│   ├── bridge/
-│   ├── llm/
-│   ├── mcp/
-│   ├── models/
-│   ├── storage/
-│   └── main.go
-├── docs/
-└── scripts/
+├── public/
+│   ├── bret-agent.html
+│   ├── bret-settings.html
+│   ├── bret-history.html
+│   └── bret-downloads.html
+├── shared/
+│   └── contracts/
+└── docs/
 ```
 
 ## 许可证

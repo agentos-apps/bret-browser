@@ -1,11 +1,11 @@
 # Bret Browser
 
 <p align="center">
-  <img src="public/icon.png" width="128" height="128" alt="Bret Browser">
+  <img src="public/logo.png" width="128" height="128" alt="Bret Browser">
 </p>
 
 <p align="center">
-  <strong>AI Browser Shell + Go Backend + Browser Agent Bridge</strong>
+  <strong>Browser by Electron + AgentOS SDK</strong>
 </p>
 
 <p align="center">
@@ -16,54 +16,55 @@
 
 ## Overview
 
-Bret Browser is an Electron desktop browser shell built around an AI agent workflow. It is no longer just a browser with a chat sidebar. The current project is a three-layer system composed of:
+Bret Browser is an Electron desktop browser focused on a native multi-view shell plus an integrated browser agent. The current repository packages a production desktop app with:
 
-- Electron main process for browser shell, tabs, multi-view layout, page control, and local bridge callbacks
-- React renderer for chat UI, auth flow, script management, and browser interaction
-- Go backend for agent sessions, LLM configuration, MCP services, script persistence, and tool registration
+- Electron main-process managers for the window shell, tabs, layout, internal pages, bookmarks, history, downloads, and agent execution
+- React renderer surfaces for the top chrome, side assistant panel, and transient overlay UI
+- AgentOS SDK integration for chat sessions, model discovery, streaming responses, and browser tool calls
 
-The agent can operate the active tab through the Electron tool bridge, while the backend manages sessions, tools, and model access.
+The app opens regular web pages in the main content area and runs the assistant in a dedicated side surface or full-page internal surface.
 
 ## Core Capabilities
 
-- Multi-view browser shell with `host`, `top`, `side`, and `overlay` views
-- AI chat panel in the side view, backed by the local Go agent service
-- Browser control tools: snapshot, click, input, navigation, keyboard, drag, screenshot, wait, script execution, and form filling
-- Recording workflow for browser actions, plus script save/import/export
-- Script to MCP command mapping for exposing saved flows as callable tools
-- Auth-aware app boot flow that switches between login mode and browser mode
-- Local Electron bridge that forwards backend tool callbacks to the active browser instance
+- Multi-view shell with `host`, `top`, `side`, and `overlay` renderer surfaces
+- Tab strip, omnibox, navigation controls, draggable sidebar, and bookmarks bar
+- Internal pages for `bret://newtab`, `bret://agent`, `bret://settings`, `bret://history`, and `bret://downloads`
+- Omnibox suggestions that merge URL handling, open tabs, and browsing history
+- Bookmark CRUD, bookmark folders, drag-and-drop reordering, and bookmark context menus
+- Local history and download tracking with dedicated management pages
+- Find-in-page, app menu, bookmark menu, and omnibox overlay system
+- AgentOS-backed assistant sessions with streaming output, model selection, and persisted local sessions
+- Browser control tools exposed to the agent runtime for active-tab automation
 
 ## Architecture
 
 ```text
 Renderer (React UI)
   HostViewApp / TopViewApp / SideViewApp / OverlayViewApp
-  AgentService / MessageManager / ScriptManagerPanel
+  Header / Omnibox / BookmarksBar / AgentSidebarFrame
           |
           v
-Go Backend
-  API / AgentManager / LLM Manager / MCP Server / BoltDB
-  bridge.CallbackRegistry / Bret Browser tool definitions
+Electron Preload Bridge
+  browserAPI / shellEventAPI / historyAPI / downloadsAPI
           |
           v
 Electron Main Process
-  AppWindow / ShellViewManager / ViewLayoutManager
-  TabManager / AgentExecutor / BackendBridge
-  RecordingCoordinator / AuthManager / BackendProcessManager
+  AppBootstrap / BrowserModeRuntime / AppWindow
+  ShellViewManager / ViewLayoutManager / TabManager
+  AgentExecutor / LocalAgentService / AgentOSAppService
           |
           v
-Active WebContentsView (current tab)
+Active WebContentsView + Internal `bret://` pages
 ```
 
 ### Runtime Flow
 
-1. The user sends a request from `SideViewApp`.
-2. `src/services/AgentService.ts` calls backend agent APIs under `/api/v1/agent/...`.
-3. The Go backend builds context, selects tools and models, and streams responses.
-4. When a Bret Browser tool is invoked, the backend resolves the current Electron callback through `backend/bridge/`.
-5. `electron/main/managers/BackendBridge.ts` receives the callback and forwards it to `AgentExecutor`.
-6. `AgentExecutor` operates the active tab and returns the result back through the bridge.
+1. `AppBootstrap` starts `BrowserModeRuntime` and creates the main window.
+2. `ShellViewManager` mounts the `top`, `side`, and `overlay` renderer surfaces.
+3. `TabManager` owns browser tabs, internal pages, settings, bookmarks, history, and downloads.
+4. The assistant UI in `bret-agent.html` creates or resumes sessions through `LocalAgentService`.
+5. `LocalAgentService` talks to AgentOS, streams model output, and registers Bret browser tools.
+6. `AgentExecutor` executes tool calls against the active tab and returns results to the assistant session.
 
 ## Tech Stack
 
@@ -73,8 +74,8 @@ Active WebContentsView (current tab)
 | Frontend | React 18 + TypeScript |
 | Bundler | Vite 5 |
 | Styling | Tailwind CSS |
-| Backend | Go + Gin + BoltDB |
-| Agent / Tools | liteagent-sdk, MCP, local Electron tool bridge |
+| Agent runtime | AgentOS SDK + local Electron tool bridge |
+| Persistence | `better-sqlite3` + JSON files in Electron user data |
 | Package manager | pnpm |
 
 ## Getting Started
@@ -83,7 +84,8 @@ Active WebContentsView (current tab)
 
 - Node.js >= 18
 - pnpm >= 8
-- Go toolchain for backend build and debugging
+- macOS for macOS packaging
+- AgentOS service reachable at `http://127.0.0.1:8888` by default, or override with `BRET_AGENTOS_BASE_URL`
 
 ### Install
 
@@ -97,21 +99,12 @@ pnpm install
 pnpm dev
 ```
 
-This starts the Electron development flow. The app backend defaults to `http://127.0.0.1:8080` unless overridden by `BRET_BROWSER_BACKEND_URL`.
-
-If you need to run the Go backend manually:
-
-```bash
-cd backend
-make dev
-```
+This starts the Electron development flow with the production shell architecture used by the desktop app.
 
 ### Build
 
 ```bash
 pnpm build:web
-pnpm build:backend
-pnpm build
 ```
 
 Useful platform-specific build commands:
@@ -121,15 +114,19 @@ Useful platform-specific build commands:
 - `pnpm build:mac:dmg`
 - `pnpm build:win`
 
+For the current macOS release build (`0.1.0`), artifacts are written to:
+
+```text
+build/release/0.1.0/
+```
+
 ## Verification And Tests
 
-There is no `pnpm test` script in the current project.
-
-Use the commands below instead:
+Use the commands below instead of `pnpm test`:
 
 ```bash
 pnpm pretest
-cd backend && go test ./...
+pnpm test:electron
 ```
 
 ## Project Structure
@@ -138,45 +135,27 @@ cd backend && go test ./...
 bret-browser/
 ├── electron/
 │   ├── main/
-│   │   ├── index.ts
+│   │   ├── bootstrap/
 │   │   ├── agent-runtime/
 │   │   ├── ipc/
-│   │   └── managers/
-│   │       ├── AppWindow.ts
-│   │       ├── AuthManager.ts
-│   │       ├── BackendBridge.ts
-│   │       ├── BackendProcessManager.ts
-│   │       ├── AgentExecutor.ts
-│   │       ├── RecordingCoordinator.ts
-│   │       ├── ShellViewManager.ts
-│   │       ├── TabManager.ts
-│   │       └── ViewLayoutManager.ts
+│   │   ├── managers/
+│   │   ├── shortcuts/
+│   │   └── update.ts
 │   └── preload/
 ├── src/
 │   ├── components/
-│   │   ├── AIChat/
-│   │   ├── Auth/
 │   │   └── Browser/
-│   ├── services/
-│   │   ├── AgentService.ts
-│   │   ├── MessageManager.ts
-│   │   └── backendConfig.ts
+│   ├── hooks/
+│   ├── settings/
 │   └── views/
-│       ├── HostViewApp.tsx
-│       ├── TopViewApp.tsx
-│       ├── SideViewApp.tsx
-│       └── OverlayViewApp.tsx
-├── backend/
-│   ├── agent/
-│   ├── api/
-│   ├── bridge/
-│   ├── llm/
-│   ├── mcp/
-│   ├── models/
-│   ├── storage/
-│   └── main.go
-├── docs/
-└── scripts/
+├── public/
+│   ├── bret-agent.html
+│   ├── bret-settings.html
+│   ├── bret-history.html
+│   └── bret-downloads.html
+├── shared/
+│   └── contracts/
+└── docs/
 ```
 
 ## License

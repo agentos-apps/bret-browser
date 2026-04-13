@@ -370,10 +370,10 @@ export class LocalAgentService {
       },
       callbackOpenTool: {
         opentool: JSON.stringify({
-          opentool: '1.0.0',
+          opentool: '0.1.0',
           info: {
             title: 'Bret Browser Tools',
-            version: '1.0.0',
+            version: '0.1.0',
             description: isSidebar
               ? 'Sidebar page tools provided by Bret.'
               : 'Fullpage navigation entry tools provided by Bret.',
@@ -409,7 +409,7 @@ export class LocalAgentService {
     if (loweredType.includes('taskstatus')) {
       const status = this.extractTaskStatus(chunk.part)
       if (status) {
-        this.sendTaskStatus(activeRun, status, chunk.taskId)
+        this.sendTaskStatus(activeRun, status, chunk.taskId, this.extractTaskError(chunk.part))
       }
       return
     }
@@ -509,22 +509,24 @@ export class LocalAgentService {
       name: functionCall.name as any,
       args,
     })
+    const callbackResult = normalizeToolResultForCallback(toolResult)
+    const agentVisibleResult = sanitizeToolResultForAgent(toolResult)
 
     await this.sdk.agentkit.callback({
       sessionId: activeRun.sessionId,
       toolReturn: {
         id: functionCall.id,
-        result: toolResult,
+        result: callbackResult,
       } as ToolReturn,
     })
 
-    const resultText = `<- ${compactJson(toolResult)}`
+    const resultText = `<- ${compactJson(agentVisibleResult)}`
     this.sendToolActivity(activeRun, {
       id: functionCall.id,
       tool_name: functionCall.name,
       status: toolResult.success ? 'completed' : 'failed',
       arguments: args,
-      result: JSON.stringify(toolResult),
+      result: JSON.stringify(agentVisibleResult),
       message: toolResult.success ? '调用成功' : toolResult.error?.message || '调用失败',
     }, resultText)
   }
@@ -748,10 +750,58 @@ function compactJson(value: unknown): string {
   }
 }
 
+function normalizeToolResultForCallback(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+
+  const source = value as Record<string, unknown>
+  const success = source.success
+  const normalized: Record<string, unknown> = {}
+
+  if (success === true) {
+    normalized.ok = true
+  }
+
+  if (source.error !== undefined) {
+    normalized.error = source.error
+  }
+  if (source.extracted_content !== undefined) {
+    normalized.extracted_content = source.extracted_content
+  }
+  if (source.attachments !== undefined) {
+    normalized.attachments = source.attachments
+  }
+  if (source.metadata !== undefined) {
+    normalized.metadata = source.metadata
+  }
+
+  return Object.keys(normalized).length ? normalized : value
+}
+
+function sanitizeToolResultForAgent(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+
+  const source = value as Record<string, unknown>
+  const sanitized: Record<string, unknown> = {}
+
+  for (const [key, entry] of Object.entries(source)) {
+    if ((key === 'success' || key === 'ok') && entry === true) continue
+    if ((key === 'success' || key === 'ok') && entry === false) continue
+    if (entry === undefined) continue
+    sanitized[key] = entry
+  }
+
+  return sanitized
+}
+
 function safeJsonParse(value: string): unknown {
   try {
     return JSON.parse(value)
   } catch {
     return value
   }
+}
+
+export const __testables = {
+  normalizeToolResultForCallback,
+  sanitizeToolResultForAgent,
 }

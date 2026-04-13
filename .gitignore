@@ -2,6 +2,7 @@
 # Dependencies
 # ================================
 node_modules/
+.pnpm-store/
 
 # ================================
 # Build outputs
@@ -9,6 +10,7 @@ node_modules/
 dist/
 dist-electron/
 release/
+build/release/
 *.unpacked
 
 # ================================

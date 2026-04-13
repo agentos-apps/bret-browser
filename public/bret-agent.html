@@ -669,6 +669,39 @@
         padding-left: 22px;
       }
 
+      .assistant-prose .table-wrap {
+        width: 100%;
+        overflow-x: auto;
+        margin: 0 0 16px;
+      }
+
+      .assistant-prose table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 420px;
+        background: var(--panel-strong);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+
+      .assistant-prose th,
+      .assistant-prose td {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+
+      .assistant-prose th {
+        font-weight: 700;
+        background: var(--surface-soft);
+      }
+
+      .assistant-prose tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
       .assistant-prose li {
         margin: 0 0 8px;
       }
@@ -1577,6 +1610,7 @@
 
     <div id="delayedTooltip" class="delayed-tooltip" aria-hidden="true"></div>
 
+    <script src="./vendor-marked.umd.js"></script>
     <script>
       const agentApi = runtimeWindow.agentAPI || rootWindow.agentAPI || null
       const NEW_SESSION_KEY = '__new__'
@@ -2425,133 +2459,63 @@
         )).join('')
       }
 
-      function renderInlineMarkdown(text) {
-        let html = escapeHtml(text || '')
-        html = html.replace(/`([^`]+)`/g, '<code>$1</code>')
-        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>')
-        html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a target="_blank" rel="noopener noreferrer" href="$2">$1</a>')
-        return html
+      const markdownRenderer = typeof marked !== 'undefined' ? new marked.Renderer() : null
+
+      if (markdownRenderer) {
+        markdownRenderer.code = ({ text, lang }) => {
+          const code = String(text || '').replace(/\n$/, '')
+          return (
+            '<div class="copy-panel">' +
+              '<div class="copy-panel-header">' +
+                '<span>' + escapeHtml(lang || 'text') + '</span>' +
+                '<button class="copy-btn" data-copy="' + escapeHtml(code) + '" type="button">' +
+                  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' +
+                  'Copy' +
+                '</button>' +
+              '</div>' +
+              '<div class="copy-content">' + escapeHtml(code) + '</div>' +
+            '</div>'
+          )
+        }
+
+        markdownRenderer.link = function ({ href, title, tokens }) {
+          const safeHref = String(href || '').trim()
+          const text = this && this.parser ? this.parser.parseInline(tokens || []) : escapeHtml(safeHref)
+          if (!/^https?:\/\//i.test(safeHref)) {
+            return text
+          }
+          const titleAttr = title ? ' title="' + escapeHtml(title) + '"' : ''
+          return '<a target="_blank" rel="noopener noreferrer" href="' + escapeHtml(safeHref) + '"' + titleAttr + '>' + text + '</a>'
+        }
+
+        markdownRenderer.table = function (token) {
+          const tableHtml = marked.Renderer.prototype.table.call(this, token)
+          return '<div class="table-wrap">' + tableHtml + '</div>'
+        }
+
+        markdownRenderer.html = ({ text }) => escapeHtml(text || '')
       }
 
-      function renderTextBlock(lines) {
-        if (!lines.length) return ''
-        const trimmed = lines.join('\n').trim()
-        if (!trimmed) return ''
-        if (/^#{1,3}\s/.test(trimmed)) {
-          const level = Math.min(3, trimmed.match(/^#+/)[0].length)
-          return '<h' + level + '>' + renderInlineMarkdown(trimmed.replace(/^#{1,3}\s*/, '')) + '</h' + level + '>'
-        }
-        if (/^---+$/.test(trimmed)) {
-          return '<hr />'
-        }
-
-        const blockLines = trimmed.split('\n')
-        if (blockLines.every((line) => /^(-|\*)\s/.test(line.trim()))) {
-          return '<ul>' + blockLines.map((line) => '<li>' + renderInlineMarkdown(line.replace(/^(-|\*)\s*/, '')) + '</li>').join('') + '</ul>'
-        }
-
-        return '<p>' + renderInlineMarkdown(trimmed).replace(/\n/g, '<br />') + '</p>'
-      }
+      const markdownParser = markdownRenderer && typeof marked !== 'undefined'
+        ? new marked.Marked({
+            gfm: true,
+            breaks: true,
+            renderer: markdownRenderer,
+          })
+        : null
 
       function renderAssistantContent(content) {
         const source = String(content || '')
-        const blocks = []
-        const fenceRegex = /```([\w-]*)\n([\s\S]*?)```/g
-        let lastIndex = 0
-        let match
-
-        while ((match = fenceRegex.exec(source))) {
-          const before = source.slice(lastIndex, match.index)
-          if (before.trim()) {
-            blocks.push({ type: 'text', value: before })
-          }
-          blocks.push({ type: 'code', lang: match[1] || '', value: match[2] || '' })
-          lastIndex = match.index + match[0].length
+        if (!source.trim()) return ''
+        if (!markdownParser) {
+          return '<p>' + escapeHtml(source).replace(/\n/g, '<br />') + '</p>'
         }
-
-        const rest = source.slice(lastIndex)
-        if (rest.trim()) {
-          const openFenceMatch = rest.match(/([\s\S]*?)```([\w-]*)\n?([\s\S]*)$/)
-          if (openFenceMatch) {
-            const before = openFenceMatch[1] || ''
-            const lang = openFenceMatch[2] || ''
-            const code = openFenceMatch[3] || ''
-            if (before.trim()) {
-              blocks.push({ type: 'text', value: before })
-            }
-            blocks.push({ type: 'code', lang, value: code })
-          } else {
-            blocks.push({ type: 'text', value: rest })
-          }
+        try {
+          return markdownParser.parse(source)
+        } catch (error) {
+          console.error('Failed to render markdown', error)
+          return '<p>' + escapeHtml(source).replace(/\n/g, '<br />') + '</p>'
         }
-
-        return blocks.map((block) => {
-          if (block.type === 'code') {
-            const code = block.value.replace(/\n$/, '')
-            return (
-              '<div class="copy-panel">' +
-                '<div class="copy-panel-header">' +
-                  '<span>' + escapeHtml(block.lang || 'text') + '</span>' +
-                  '<button class="copy-btn" data-copy="' + escapeHtml(code) + '" type="button">' +
-                    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>' +
-                    'Copy' +
-                  '</button>' +
-                '</div>' +
-                '<div class="copy-content">' + escapeHtml(code) + '</div>' +
-              '</div>'
-            )
-          }
-
-          const lines = block.value.split('\n')
-          const rendered = []
-          let buffer = []
-          let listBuffer = []
-
-          const flushParagraph = () => {
-            if (!buffer.length) return
-            rendered.push(renderTextBlock(buffer))
-            buffer = []
-          }
-
-          const flushList = () => {
-            if (!listBuffer.length) return
-            rendered.push(renderTextBlock(listBuffer))
-            listBuffer = []
-          }
-
-          for (const rawLine of lines) {
-            const line = rawLine || ''
-            const trimmed = line.trim()
-
-            if (!trimmed) {
-              flushParagraph()
-              flushList()
-              continue
-            }
-
-            if (/^(-|\*)\s/.test(trimmed)) {
-              flushParagraph()
-              listBuffer.push(trimmed)
-              continue
-            }
-
-            if (/^#{1,3}\s/.test(trimmed) || /^---+$/.test(trimmed)) {
-              flushParagraph()
-              flushList()
-              rendered.push(renderTextBlock([trimmed]))
-              continue
-            }
-
-            flushList()
-            buffer.push(line)
-          }
-
-          flushParagraph()
-          flushList()
-
-          return rendered.join('')
-        }).join('')
       }
 
       function renderActivityMessage(message) {
@@ -2974,7 +2938,6 @@
 
         cleanupStream()
         state.isLoading = true
-        state.lastUsageTotalTokens = null
 
         const userMessage = {
           id: 'local-user-' + Date.now(),
@@ -3145,8 +3108,13 @@
               return
             }
 
-            if (status === 'error' || status === 'exception' || status === 'stop') {
+            if (status === 'error' || status === 'exception') {
               finishTask(String(chunk.error || '任务执行失败'))
+              return
+            }
+
+            if (status === 'stop' || status === 'stopped') {
+              finishTask('')
               return
             }
           }
@@ -3196,11 +3164,10 @@
           }
 
           if (chunk.type === 'usage') {
-            state.lastUsageTotalTokens =
-              chunk.usage && typeof chunk.usage.totalTokens === 'number'
-                ? chunk.usage.totalTokens
-                : null
-            renderModelButton()
+            if (chunk.usage && typeof chunk.usage.totalTokens === 'number') {
+              state.lastUsageTotalTokens = chunk.usage.totalTokens
+              renderModelButton()
+            }
             return
           }
 
@@ -3233,6 +3200,8 @@
         persistActiveView()
         renderSessionList()
         renderMessages()
+        syncComposerUi()
+        updateComposerState()
         restoreDraft(null)
         restoreScrollPosition(null)
         focusComposerInput()
