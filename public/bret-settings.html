@@ -168,17 +168,6 @@
         cursor: not-allowed;
       }
 
-      button.primary {
-        background: var(--color-primary);
-        border-color: var(--color-primary);
-        color: var(--color-bg);
-      }
-
-      button.primary:hover:enabled {
-        background: var(--color-primaryHover);
-        border-color: var(--color-primaryHover);
-      }
-
       button.danger {
         color: var(--danger);
       }
@@ -294,19 +283,6 @@
         user-select: none;
       }
 
-      .llm-toolbar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-
-      .llm-list {
-        display: grid;
-        gap: 10px;
-      }
-
       .llm-empty {
         padding: 14px;
         border: 1px dashed var(--color-border);
@@ -381,36 +357,6 @@
         font-size: 12px;
       }
 
-      .llm-form {
-        margin-top: 12px;
-        border-top: 1px solid var(--color-border);
-        padding-top: 12px;
-      }
-
-      .llm-form-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-      }
-
-      .llm-form-grid .full {
-        grid-column: 1 / -1;
-      }
-
-      .field-label {
-        display: block;
-        margin-bottom: 6px;
-        color: #3c4043;
-        font-size: 13px;
-      }
-
-      .llm-form-actions {
-        margin-top: 10px;
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-      }
-
       .footer {
         margin-top: 40px;
         padding-top: 24px;
@@ -438,9 +384,6 @@
         }
         .footer {
           justify-content: flex-start;
-        }
-        .llm-form-grid {
-          grid-template-columns: 1fr;
         }
       }
 
@@ -527,15 +470,6 @@
         border-color: var(--line-strong);
       }
 
-      button.primary {
-        background: var(--primary);
-        border-color: var(--primary);
-      }
-
-      button.primary:hover:enabled {
-        background: var(--primary-hover);
-      }
-
       .tag.default { background: var(--primary-soft); color: var(--primary); }
       .tag.active { background: var(--success-soft); color: #12805c; }
       .tag.inactive { background: var(--danger-soft); color: #c93a2f; }
@@ -580,8 +514,7 @@
         background: linear-gradient(135deg, rgba(36, 36, 36, 0.96), rgba(45, 45, 45, 0.98));
       }
 
-      :root[data-theme='dark'] .checkbox-label,
-      :root[data-theme='dark'] .field-label {
+      :root[data-theme='dark'] .checkbox-label {
         color: var(--text);
       }
     </style>
@@ -610,7 +543,7 @@
               </div>
             </div>
             <div class="input-wrapper">
-              <select id="searchEngine" class="select">
+              <select id="searchEngine" class="select" aria-labelledby="searchEngineTitle" aria-describedby="searchEngineDesc">
                 <option value="google">Google</option>
                 <option value="bing">Bing</option>
                 <option value="baidu">百度</option>
@@ -626,7 +559,14 @@
               </div>
             </div>
             <div class="input-wrapper">
-              <input id="homePage" class="input" type="text" placeholder="例如：https://www.google.com" />
+              <input
+                id="homePage"
+                class="input"
+                type="text"
+                placeholder="例如：https://www.google.com"
+                aria-labelledby="homePageTitle"
+                aria-describedby="homePageDesc"
+              />
             </div>
           </article>
         </div>
@@ -643,7 +583,7 @@
               </div>
             </div>
             <div class="input-wrapper">
-              <select id="language" class="select">
+              <select id="language" class="select" aria-labelledby="languageTitle" aria-describedby="languageDesc">
                 <option value="system">跟随系统</option>
                 <option value="en">English</option>
                 <option value="zh-CN">中文</option>
@@ -659,7 +599,7 @@
               </div>
             </div>
             <div class="input-wrapper">
-              <select id="theme" class="select">
+              <select id="theme" class="select" aria-labelledby="themeTitle" aria-describedby="themeDesc">
                 <option value="system">跟随系统</option>
                 <option value="light">浅色</option>
                 <option value="dark">深色</option>
@@ -675,7 +615,7 @@
               </div>
             </div>
             <div class="input-wrapper">
-              <select id="bookmarksBarMode" class="select">
+              <select id="bookmarksBarMode" class="select" aria-labelledby="bookmarksBarTitle" aria-describedby="bookmarksBarDesc">
                 <option value="always">打开页面时保留收藏栏</option>
                 <option value="internal-only">打开页面时隐藏收藏栏</option>
               </select>
@@ -758,7 +698,6 @@
           themeSystem: '跟随系统',
           themeLight: '浅色',
           themeDark: '深色',
-          llmLoadFailed: '加载 LLM 失败：{message}',
           actionFailed: '操作失败：{message}',
         },
         en: {
@@ -791,23 +730,12 @@
           themeSystem: 'Follow system',
           themeLight: 'Light',
           themeDark: 'Dark',
-          llmLoadFailed: 'Failed to load LLMs: {message}',
           actionFailed: 'Action failed: {message}',
         },
       }
 
       const state = {
         settings: { ...DEFAULTS },
-        llm: {
-          loading: false,
-          saving: false,
-          deletingId: '',
-          configs: [],
-          mode: 'create',
-          editingId: '',
-          formVisible: false,
-          form: createEmptyLLMForm(),
-        },
       }
 
       const getEl = (id) => document.getElementById(id)
@@ -829,7 +757,7 @@
       const translate = (key, params) => {
         const language = getResolvedLanguage()
         const template = (COPY[language] && COPY[language][key]) || COPY['zh-CN'][key] || key
-        return String(template).replace(/\{(\w+)\}/g, (_match, token) => String(params && params[token] != null ? params[token] : ''))
+        return String(template).replace(/\{(\w+)}/g, (_match, token) => String(params && params[token] != null ? params[token] : ''))
       }
 
       const renderStaticTexts = () => {
@@ -910,18 +838,6 @@
         document.documentElement.style.removeProperty('color')
       }
 
-      function createEmptyLLMForm() {
-        return {
-          name: '',
-          provider: 'openai-compatible',
-          model: '',
-          baseUrl: '',
-          apiKey: '',
-          isActive: true,
-          isDefault: false,
-        }
-      }
-
       const setStatus = (text) => {
         const status = getEl('status')
         if (status) status.textContent = text
@@ -929,37 +845,6 @@
 
       const clearStatus = () => {
         setStatus('')
-      }
-
-      const escapeHtml = (value) =>
-        String(value || '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#39;')
-
-      const ensureProviderInSelect = (providerValue) => {
-        const select = getEl('llmProvider')
-        if (!(select instanceof HTMLSelectElement)) return 'openai-compatible'
-
-        Array.from(select.options).forEach((opt) => {
-          if (opt.dataset && opt.dataset.temp === '1') {
-            opt.remove()
-          }
-        })
-
-        const normalized = String(providerValue || '').trim().toLowerCase() || 'openai-compatible'
-        const exists = Array.from(select.options).some((opt) => opt.value === normalized)
-        if (!exists) {
-          const custom = document.createElement('option')
-          custom.value = normalized
-          custom.textContent = `${normalized}（当前配置）`
-          custom.dataset.temp = '1'
-          select.appendChild(custom)
-        }
-        select.value = normalized
-        return normalized
       }
 
       const applyToForm = () => {
@@ -1049,252 +934,12 @@
         applyToForm()
       }
 
-      const requestLLM = async (path, options) => {
-        throw new Error('LLM 配置管理已移除')
-      }
-
-      const renderLLMForm = () => {
-        const formBox = getEl('llmForm')
-        const saveBtn = getEl('llmSaveBtn')
-        const name = getEl('llmName')
-        const provider = getEl('llmProvider')
-        const model = getEl('llmModel')
-        const baseUrl = getEl('llmBaseUrl')
-        const apiKey = getEl('llmApiKey')
-        const isActive = getEl('llmIsActive')
-        const isDefault = getEl('llmIsDefault')
-
-        if (formBox) {
-          formBox.style.display = state.llm.formVisible ? 'block' : 'none'
-        }
-        if (!state.llm.formVisible) return
-
-        if (name instanceof HTMLInputElement) name.value = state.llm.form.name
-        if (provider instanceof HTMLSelectElement) ensureProviderInSelect(state.llm.form.provider)
-        if (model instanceof HTMLInputElement) model.value = state.llm.form.model
-        if (baseUrl instanceof HTMLInputElement) baseUrl.value = state.llm.form.baseUrl
-        if (apiKey instanceof HTMLInputElement) apiKey.value = state.llm.form.apiKey
-        if (isActive instanceof HTMLInputElement) isActive.checked = state.llm.form.isActive
-        if (isDefault instanceof HTMLInputElement) isDefault.checked = state.llm.form.isDefault
-        if (saveBtn instanceof HTMLButtonElement) {
-          saveBtn.textContent = state.llm.mode === 'edit' ? '保存修改' : '创建 LLM'
-          saveBtn.disabled = state.llm.saving
-        }
-      }
-
-      const renderLLMList = () => {
-        const listBox = getEl('llmList')
-        if (!(listBox instanceof HTMLElement)) return
-
-        const configs = [...state.llm.configs].sort((a, b) => {
-          if (a.is_default && !b.is_default) return -1
-          if (!a.is_default && b.is_default) return 1
-          return String(a.name || '').localeCompare(String(b.name || ''))
-        })
-
-        if (!configs.length) {
-          listBox.innerHTML =
-            '<div class="llm-empty">LLM 配置管理已从当前版本移除。</div>'
-          return
-        }
-
-        listBox.innerHTML = configs
-          .map((cfg) => {
-            const tags = [
-              cfg.is_default ? '<span class="tag default">默认</span>' : '',
-              cfg.is_active ? '<span class="tag active">启用</span>' : '<span class="tag inactive">停用</span>',
-            ]
-              .filter(Boolean)
-              .join('')
-
-            const deleting = state.llm.deletingId === cfg.id
-            return `
-              <article class="llm-item">
-                <div class="llm-item-head">
-                  <div>
-                    <div class="llm-name">${escapeHtml(cfg.name || '未命名 LLM')}</div>
-                    <div class="llm-meta">Provider: ${escapeHtml(cfg.provider || '-')} · Model: ${escapeHtml(cfg.model || '-')}</div>
-                    <div class="llm-meta">Base URL: ${escapeHtml(cfg.base_url || '(默认)')}</div>
-                  </div>
-                  <div class="llm-actions">
-                    <button type="button" data-action="llm-edit" data-id="${escapeHtml(cfg.id)}">编辑</button>
-                    <button type="button" data-action="llm-default" data-id="${escapeHtml(cfg.id)}" ${cfg.is_default ? 'disabled' : ''}>设为默认</button>
-                    <button type="button" class="danger" data-action="llm-delete" data-id="${escapeHtml(cfg.id)}" ${deleting ? 'disabled' : ''}>${deleting ? '删除中' : '删除'}</button>
-                  </div>
-                </div>
-                <div class="llm-tags">${tags}</div>
-              </article>
-            `
-          })
-          .join('')
-      }
-
-      const openCreateLLMForm = () => {
-        state.llm.mode = 'create'
-        state.llm.editingId = ''
-        state.llm.form = createEmptyLLMForm()
-        state.llm.formVisible = true
-        renderLLMForm()
-      }
-
-      const openEditLLMForm = (id) => {
-        const cfg = state.llm.configs.find((item) => item.id === id)
-        if (!cfg) return
-        state.llm.mode = 'edit'
-        state.llm.editingId = id
-        state.llm.form = {
-          name: cfg.name || '',
-          provider: String(cfg.provider || '').trim().toLowerCase() || 'openai-compatible',
-          model: cfg.model || '',
-          baseUrl: cfg.base_url || '',
-          apiKey: cfg.api_key || '',
-          isActive: Boolean(cfg.is_active),
-          isDefault: Boolean(cfg.is_default),
-        }
-        state.llm.formVisible = true
-        renderLLMForm()
-      }
-
-      const closeLLMForm = () => {
-        state.llm.formVisible = false
-        state.llm.mode = 'create'
-        state.llm.editingId = ''
-        state.llm.form = createEmptyLLMForm()
-        renderLLMForm()
-      }
-
-      const readLLMForm = () => {
-        const name = getEl('llmName')
-        const provider = getEl('llmProvider')
-        const model = getEl('llmModel')
-        const baseUrl = getEl('llmBaseUrl')
-        const apiKey = getEl('llmApiKey')
-        const isActive = getEl('llmIsActive')
-        const isDefault = getEl('llmIsDefault')
-
-        return {
-          name: name instanceof HTMLInputElement ? name.value.trim() : '',
-          provider: provider instanceof HTMLSelectElement ? provider.value.trim().toLowerCase() : '',
-          model: model instanceof HTMLInputElement ? model.value.trim() : '',
-          baseUrl: baseUrl instanceof HTMLInputElement ? baseUrl.value.trim() : '',
-          apiKey: apiKey instanceof HTMLInputElement ? apiKey.value.trim() : '',
-          isActive: isActive instanceof HTMLInputElement ? isActive.checked : true,
-          isDefault: isDefault instanceof HTMLInputElement ? isDefault.checked : false,
-        }
-      }
-
-      const loadLLMConfigs = async () => {
-        state.llm.loading = true
-        state.llm.configs = []
-        renderLLMList()
-        setStatus('LLM 配置管理已移除')
-        state.llm.loading = false
-        renderLLMList()
-      }
-
-      const saveLLMConfig = async () => {
-        if (state.llm.saving) return
-        const next = readLLMForm()
-
-        if (!next.name || !next.provider || !next.model) {
-          throw new Error('名称、Provider、模型为必填项。')
-        }
-        const editing = state.llm.mode === 'edit' ? state.llm.configs.find((cfg) => cfg.id === state.llm.editingId) : null
-        const resolvedApiKey =
-          next.provider === 'ollama'
-            ? next.apiKey || 'ollama'
-            : next.apiKey || (editing && editing.api_key) || ''
-
-        if (next.provider !== 'ollama' && !resolvedApiKey) {
-          throw new Error('API Key 不能为空。')
-        }
-
-        const payload = {
-          name: next.name,
-          provider: next.provider,
-          model: next.model,
-          base_url: next.baseUrl,
-          api_key: resolvedApiKey,
-          is_active: next.isActive,
-          is_default: next.isDefault,
-        }
-
-        state.llm.saving = true
-        renderLLMForm()
-        try {
-          if (state.llm.mode === 'edit' && state.llm.editingId) {
-            await requestLLM(`/llm-configs/${encodeURIComponent(state.llm.editingId)}`, {
-              method: 'PUT',
-              body: JSON.stringify(payload),
-            })
-            setStatus('LLM 已更新')
-          } else {
-            await requestLLM('/llm-configs', {
-              method: 'POST',
-              body: JSON.stringify(payload),
-            })
-            setStatus('LLM 已创建')
-          }
-
-          await loadLLMConfigs()
-          closeLLMForm()
-        } finally {
-          state.llm.saving = false
-          renderLLMForm()
-        }
-      }
-
-      const deleteLLMConfig = async (id) => {
-        if (!id) return
-        const target = state.llm.configs.find((item) => item.id === id)
-        if (!target) return
-        const confirmed = window.confirm(`确认删除 LLM「${target.name || id}」吗？`)
-        if (!confirmed) return
-
-        state.llm.deletingId = id
-        renderLLMList()
-        try {
-          await requestLLM(`/llm-configs/${encodeURIComponent(id)}`, { method: 'DELETE' })
-          setStatus('LLM 已删除')
-          if (state.llm.mode === 'edit' && state.llm.editingId === id) {
-            closeLLMForm()
-          }
-          await loadLLMConfigs()
-        } finally {
-          state.llm.deletingId = ''
-          renderLLMList()
-        }
-      }
-
-      const setDefaultLLMConfig = async (id) => {
-        const target = state.llm.configs.find((item) => item.id === id)
-        if (!target) return
-
-        const payload = {
-          name: target.name || '',
-          provider: target.provider || '',
-          model: target.model || '',
-          base_url: target.base_url || '',
-          api_key: target.api_key || '',
-          is_active: target.is_active !== false,
-          is_default: true,
-        }
-
-        await requestLLM(`/llm-configs/${encodeURIComponent(id)}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        })
-        setStatus('默认 LLM 已更新')
-        await loadLLMConfigs()
-      }
-
       document.addEventListener('click', async (event) => {
         const target = event.target
         if (!(target instanceof HTMLElement)) return
         const actionTarget = target.closest('[data-action]')
         if (!actionTarget) return
         const action = actionTarget.getAttribute('data-action')
-        const id = actionTarget.getAttribute('data-id') || ''
 
         try {
           if (action === 'reload') {
@@ -1306,40 +951,6 @@
           if (action === 'reset') {
             await resetSettings()
             return
-          }
-
-          if (action === 'llm-refresh') {
-            await loadLLMConfigs()
-            return
-          }
-
-          if (action === 'llm-new') {
-            openCreateLLMForm()
-            return
-          }
-
-          if (action === 'llm-cancel') {
-            closeLLMForm()
-            return
-          }
-
-          if (action === 'llm-save') {
-            await saveLLMConfig()
-            return
-          }
-
-          if (action === 'llm-edit' && id) {
-            openEditLLMForm(id)
-            return
-          }
-
-          if (action === 'llm-delete' && id) {
-            await deleteLLMConfig(id)
-            return
-          }
-
-          if (action === 'llm-default' && id) {
-            await setDefaultLLMConfig(id)
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err)

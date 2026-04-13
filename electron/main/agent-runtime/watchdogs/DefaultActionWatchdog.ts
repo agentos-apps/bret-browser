@@ -590,7 +590,6 @@ export class DefaultActionWatchdog implements AgentWatchdog {
         try {
           await frame.executeJavaScript(script)
         } catch {
-          continue
         }
       }
       return { success: true, metadata: { action: payload.action } }
@@ -734,7 +733,6 @@ export class DefaultActionWatchdog implements AgentWatchdog {
         try {
           await frame.executeJavaScript(script)
         } catch {
-          continue
         }
       }
 

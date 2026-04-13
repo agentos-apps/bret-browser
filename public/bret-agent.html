@@ -156,7 +156,7 @@
           radial-gradient(circle at top left, rgba(255, 255, 255, 0.86), transparent 28%),
           linear-gradient(180deg, #fafbfd 0%, var(--bg) 100%);
         color: var(--text);
-        font-family: var(--font-main);
+        font-family: var(--font-main), sans-serif;
         -webkit-font-smoothing: antialiased;
       }
 
@@ -639,7 +639,7 @@
 
       .copy-content {
         padding: 12px 20px 22px;
-        font-family: var(--font-mono);
+        font-family: var(--font-mono), monospace;
         font-size: 15px;
         line-height: 1.72;
         white-space: pre-wrap;
@@ -734,13 +734,13 @@
         border: 1px solid var(--line);
         border-radius: 14px;
         overflow: auto;
-        font-family: var(--font-mono);
+        font-family: var(--font-mono), monospace;
         font-size: 13px;
         line-height: 1.72;
       }
 
       .assistant-prose code {
-        font-family: var(--font-mono);
+        font-family: var(--font-mono), monospace;
       }
 
       .message-card.activity {
@@ -1558,7 +1558,7 @@
           <form id="composerForm" class="composer">
             <input id="composerImageInput" type="file" accept="image/*" multiple hidden />
             <div id="composerAttachments" class="composer-attachments"></div>
-            <textarea id="composerInput" class="composer-input"></textarea>
+            <textarea id="composerInput" class="composer-input" aria-label="输入消息"></textarea>
             <div class="composer-footer">
               <div class="composer-tools">
                 <button id="attachButton" class="mini-btn attach-btn is-hidden" type="button" aria-label="添加图片">
@@ -1602,7 +1602,11 @@
             <path d="M6 6l12 12"></path>
           </svg>
         </button>
-        <img id="imagePreviewContent" alt="图片预览" />
+        <img
+          id="imagePreviewContent"
+          src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
+          alt="图片预览"
+        />
       </div>
     </div>
 
@@ -1615,7 +1619,7 @@
       <div class="dialog-card">
         <div id="sessionDialogTitle" class="dialog-title"></div>
         <div id="sessionDialogCopy" class="dialog-copy"></div>
-        <input id="sessionDialogInput" class="dialog-input" type="text" />
+        <input id="sessionDialogInput" class="dialog-input" type="text" aria-label="会话标题" />
         <div class="dialog-actions">
           <button id="sessionDialogCancel" class="dialog-btn dialog-btn-secondary" type="button"></button>
           <button id="sessionDialogConfirm" class="dialog-btn dialog-btn-primary" type="button"></button>

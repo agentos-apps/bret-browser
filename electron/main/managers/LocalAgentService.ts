@@ -396,7 +396,7 @@ export class LocalAgentService {
   }
 
   private handleAgentMessageChunk(activeRun: ActiveRun, chunk: AgentMessageChunk): void {
-    if (typeof chunk.taskId === 'string' && chunk.taskId) {
+    if (chunk.taskId) {
       activeRun.taskId = chunk.taskId
     }
 
@@ -432,7 +432,7 @@ export class LocalAgentService {
   }
 
   private handleAgentMessage(activeRun: ActiveRun, message: AgentMessage): void {
-    if (typeof message.taskId === 'string' && message.taskId) {
+    if (message.taskId) {
       activeRun.taskId = message.taskId
     }
 
@@ -632,11 +632,7 @@ export class LocalAgentService {
       return true
     }
 
-    if (normalized.startsWith('[user request]') || normalized.startsWith('[context:')) {
-      return true
-    }
-
-    return false
+    return normalized.startsWith('[user request]') || normalized.startsWith('[context:')
   }
 
   private extractTaskStatus(value: unknown): string {
