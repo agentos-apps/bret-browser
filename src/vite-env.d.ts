@@ -3,10 +3,7 @@
 import type { ToolCallInput } from './type/ai-chat';
 import type { BookmarkItem, Tab } from './components/Browser/types';
 import type { AppMenuPayload, BookmarkOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload } from './components/Browser/omniboxTypes';
-import type { ScriptRunOverlaySnapshot } from './components/Browser/ScriptRunOverlayPanel';
-import type { AuthCheckResult, AuthLoginResult, AuthStateChangedPayload } from '../shared/contracts/auth';
 import type { BrowserSettings } from '../shared/contracts/browserSettings';
-import type { OverlayRecordingStateSnapshot, RecordingStopResult } from '../shared/contracts/recording';
 import type { Message } from './type/ai-chat';
 
 type OverlayRect = {
@@ -34,14 +31,6 @@ type OmniboxOverlayPayload = {
   selectedIndex: number;
 };
 
-type UserMenuPayload = {
-  rect: OverlayRect;
-  user: {
-    id: string;
-    username: string;
-  };
-};
-
 type AgentOSConnectionPayload = {
   status: 'connected' | 'reconnecting' | 'disconnected';
   attempt: number;
@@ -62,8 +51,6 @@ interface Window {
     onOmniboxHide: (listener: () => void) => () => void
     onOmniboxEditMenuShow: (listener: (payload: OmniboxEditMenuPayload) => void) => () => void
     onOmniboxEditMenuHide: (listener: () => void) => () => void
-    onUserMenuShow: (listener: (payload: UserMenuPayload) => void) => () => void
-    onUserMenuHide: (listener: () => void) => () => void
     onBookmarksMenuShow: (listener: (payload: BookmarkOverlayPayload) => void) => () => void
     onBookmarksMenuHide: (listener: () => void) => () => void
     onAppMenuShow: (listener: (payload: AppMenuPayload) => void) => () => void
@@ -73,8 +60,6 @@ interface Window {
     onFindInPageUpdate: (listener: (payload: FindInPageOverlayPayload) => void) => () => void
     onFindInPageHide: (listener: () => void) => () => void
     onFindInPageRequest: (listener: () => void) => () => void
-    onScriptRunState: (listener: (payload: ScriptRunOverlaySnapshot | null) => void) => () => void
-    onRecordingState: (listener: (payload: OverlayRecordingStateSnapshot | null) => void) => () => void
     onTabCreated: (listener: (payload: Tab) => void) => () => void
     onTabUpdated: (listener: (payload: { id: number; change: Partial<Tab> }) => void) => () => void
     onTabActive: (listener: (payload: { id: number }) => void) => () => void
@@ -115,8 +100,6 @@ interface Window {
     selectOmniboxSuggestion: (url: string) => void
     performOmniboxEditAction: (action: 'copy' | 'paste') => void
     focusOmnibox: () => void
-    showUserMenu: (payload: UserMenuPayload) => void
-    hideUserMenu: () => void
     showBookmarksMenu: (payload: BookmarkOverlayPayload) => void
     hideBookmarksMenu: () => void
     showAppMenu: (payload: AppMenuPayload) => void
@@ -128,9 +111,6 @@ interface Window {
     updateFindInPageQuery: (query: string) => void
     findInPageNext: () => void
     findInPagePrevious: () => void
-    stopScriptRun: (runId?: string) => Promise<{ ok: boolean; stopped: boolean; runId: string | null }>
-    getRecordingStateSnapshot: () => Promise<OverlayRecordingStateSnapshot | null>
-    refreshRecordingState: () => void
     navigate: (id: number, url: string) => void
     reload: (id: number) => void
     goBack: (id: number) => void
@@ -145,27 +125,6 @@ interface Window {
     updateBookmarkDrag: (id: string, point: { x: number; y: number }) => void
     endBookmarkDrag: (id?: string, point?: { x: number; y: number }) => void
     updateSettings: (patch: Partial<BrowserSettings>) => Promise<BrowserSettings | null>
-  }
-  recordingAPI: {
-    start: () => Promise<{ ok: boolean; error?: string }>
-    stop: () => Promise<RecordingStopResult>
-    getState: () => Promise<OverlayRecordingStateSnapshot | null>
-    clearState: () => Promise<{ ok: boolean; error?: string }>
-    deleteActionAt: (index: number) => Promise<{ ok: boolean; error?: string }>
-    previewExecuteJSAt: (index: number) => Promise<{ ok: boolean; error?: string; action?: unknown; result?: unknown }>
-    setMode: (payload: {
-      extractMode?: boolean
-      extractType?: 'text' | 'html' | 'attribute'
-      aiExtractMode?: boolean
-      aiFormFillMode?: boolean
-    }) => Promise<{ ok: boolean; error?: string; modeState?: {
-      extractMode: boolean
-      extractType: 'text' | 'html' | 'attribute'
-      aiExtractMode: boolean
-      aiFormFillMode: boolean
-      currentActionText: string
-      currentActionTimestamp: number
-    } }>
   }
   agentAPI: {
     readPage: () => Promise<{
@@ -224,9 +183,10 @@ interface Window {
       attachments?: string[];
       metadata?: Record<string, unknown>;
     }>
-    createSession: () => Promise<{
+    createSession: (options?: { surface?: 'sidebar' | 'fullpage' }) => Promise<{
       id: string
       title: string
+      surface: 'sidebar' | 'fullpage'
       createdAt: number
       updatedAt: number
       messages: Message[]
@@ -234,6 +194,7 @@ interface Window {
     listSessions: () => Promise<Array<{
       id: string
       title: string
+      surface: 'sidebar' | 'fullpage'
       createdAt: number
       updatedAt: number
       messages: Message[]
@@ -241,6 +202,7 @@ interface Window {
     getSession: (sessionId: string) => Promise<{
       id: string
       title: string
+      surface: 'sidebar' | 'fullpage'
       createdAt: number
       updatedAt: number
       messages: Message[]
@@ -259,12 +221,14 @@ interface Window {
     upsertSession: (snapshot: {
       id: string
       title: string
+      surface?: 'sidebar' | 'fullpage'
       createdAt: number
       updatedAt: number
       messages: Message[]
     }) => Promise<{
       id: string
       title: string
+      surface: 'sidebar' | 'fullpage'
       createdAt: number
       updatedAt: number
       messages: Message[]
@@ -272,6 +236,7 @@ interface Window {
     deleteSession: (sessionId: string) => Promise<boolean>
     startRun: (payload: {
       sessionId: string
+      surface?: 'sidebar' | 'fullpage'
       message: string
       modelId?: string
       attachments?: Array<{
@@ -293,6 +258,7 @@ interface Window {
       chunk: {
         type: 'message' | 'reasoning' | 'tool_call' | 'done' | 'error' | 'usage'
         content?: string
+        mode?: 'append' | 'replace'
         error?: string
         usage?: {
           totalTokens?: number
@@ -313,21 +279,6 @@ interface Window {
         }
       }
     }) => void) => () => void
-  }
-  authAPI: {
-    check: () => Promise<AuthCheckResult>
-    login: (username: string, password: string) => Promise<AuthLoginResult>
-    register: (username: string, password: string) => Promise<AuthLoginResult>
-    getToken: () => Promise<string | null>
-    logout: () => void
-    onStateChanged: (callback: (data: AuthStateChangedPayload) => void) => () => void
-  }
-  backendAPI?: {
-    getConfig: () => Promise<{
-      baseUrl: string
-      managed: boolean
-      pid: number | null
-    }>
   }
 }
 }

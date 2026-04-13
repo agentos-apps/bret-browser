@@ -15,6 +15,7 @@ export type BrowserShortcutActionContext = {
   goBackActiveTab: () => void
   goForwardActiveTab: () => void
   reloadActiveTab: () => void
+  forceReloadActiveTab: () => void
   switchToLastTab: () => void
   switchToTabByIndex: (index: number) => void
 }
@@ -51,8 +52,14 @@ export function bindBrowserShortcuts(webContents: WebContents, context: BrowserS
         return
       }
       if (!input.shift && key === 'r') {
+        if (process.platform !== 'darwin') return
         event.preventDefault()
         context.reloadActiveTab()
+        return
+      }
+      if (input.shift && key === 'r' && process.platform === 'darwin') {
+        event.preventDefault()
+        context.forceReloadActiveTab()
         return
       }
       if (!input.shift && key === 'f') {
@@ -80,6 +87,16 @@ export function bindBrowserShortcuts(webContents: WebContents, context: BrowserS
         context.switchToLastTab()
         return
       }
+    }
+
+    if (!primaryModifierPressed && !input.alt && key === 'f5') {
+      event.preventDefault()
+      if (input.shift) {
+        context.forceReloadActiveTab()
+      } else {
+        context.reloadActiveTab()
+      }
+      return
     }
 
     if (isAltArrowShortcut(input) && key === 'arrowleft') {
@@ -139,6 +156,12 @@ export function createBrowserShortcutActionContext(context: ManagerContext): Bro
         context.tabManager?.reload(activeTabId)
       }
     },
+    forceReloadActiveTab: () => {
+      const activeTabId = context.tabManager?.getActiveTabId()
+      if (typeof activeTabId === 'number') {
+        context.tabManager?.reloadIgnoringCache(activeTabId)
+      }
+    },
     switchToLastTab: () => {
       const tabs = context.tabManager?.listTabs() ?? []
       if (!tabs.length) return
@@ -162,6 +185,7 @@ export function createBrowserMenu(context: ManagerContext, language: MenuLanguag
         focusOmnibox: 'Focus Address Bar',
         findInPage: 'Find In Page',
         reload: 'Reload',
+        forceReload: 'Force Reload',
         back: 'Back',
         forward: 'Forward',
         newTab: 'New Tab',
@@ -172,6 +196,7 @@ export function createBrowserMenu(context: ManagerContext, language: MenuLanguag
         focusOmnibox: '聚焦地址栏',
         findInPage: '在页面中查找',
         reload: '刷新',
+        forceReload: '强制刷新',
         back: '后退',
         forward: '前进',
         newTab: '新建标签页',
@@ -192,8 +217,13 @@ export function createBrowserMenu(context: ManagerContext, language: MenuLanguag
       },
       {
         label: copy.reload,
-        accelerator: 'CommandOrControl+R',
+        accelerator: process.platform === 'darwin' ? 'Command+R' : 'F5',
         click: () => actions.reloadActiveTab(),
+      },
+      {
+        label: copy.forceReload,
+        accelerator: process.platform === 'darwin' ? 'Command+Shift+R' : 'Shift+F5',
+        click: () => actions.forceReloadActiveTab(),
       },
       { type: 'separator' },
       {

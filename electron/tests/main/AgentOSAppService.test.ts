@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => {
+  let currentHandler: any = null
+  let connectionListener: ((event: { status: string; attempt: number; error?: Error }) => void) | null = null
+
+  const subscribeMock = vi.fn(async (handler: any) => {
+    currentHandler = handler
+  })
+  const registerBundleMock = vi.fn(async () => ({
+    token: 'token',
+    bundleId: 'com.litevar.bretBrowser',
+    appGroupId: 'com.litevar.bretBrowser.shared',
+  }))
+  const cancelAgentOsSubscriptionMock = vi.fn(async () => undefined)
+  const disposeMock = vi.fn(async () => undefined)
+
+  class MockAgentOSSDK {
+    shouldMaintainAgentOsSubscription = true
+    agentOsEventHandler: any
+    agentOsReconnectTask?: Promise<void>
+    agentos = {
+      registerBundle: registerBundleMock,
+      subscribe: subscribeMock,
+      cancelAgentOsSubscription: cancelAgentOsSubscriptionMock,
+      connectionEvents: {
+        subscribe: vi.fn((listener: typeof connectionListener) => {
+          connectionListener = listener
+          return () => {
+            if (connectionListener === listener) {
+              connectionListener = null
+            }
+          }
+        }),
+      },
+    }
+
+    constructor(_options: unknown) {}
+
+    dispose = disposeMock
+    cancelAgentOsSubscription = cancelAgentOsSubscriptionMock
+  }
+
+  return {
+    MockAgentOSSDK,
+    subscribeMock,
+    registerBundleMock,
+    cancelAgentOsSubscriptionMock,
+    disposeMock,
+    emitConnectionEvent: (event: { status: string; attempt: number; error?: Error }) => connectionListener?.(event),
+    emitWelcome: async (welcome: Record<string, unknown>) => currentHandler?.onWelcome(welcome),
+    reset: () => {
+      currentHandler = null
+      connectionListener = null
+    },
+  }
+})
+
+vi.mock('agentos-sdk-ts', () => ({
+  AgentOSSDK: mocks.MockAgentOSSDK,
+  AgentOSEventHandler: class {},
+  AgentOSSubscribeConnectionStatus: {
+    connected: 'connected',
+    reconnecting: 'reconnecting',
+    disconnected: 'disconnected',
+    reconnected: 'reconnected',
+  },
+}))
+
+import { AgentOSAppService } from '../../main/managers/AgentOSAppService'
+
+describe('AgentOSAppService', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.reset()
+  })
+
+  it('收到 welcome 时即使缺少 connection event 也会切到 connected', async () => {
+    const service = new AgentOSAppService()
+    const snapshots: Array<{ status: string; attempt: number; error?: string }> = []
+
+    service.onConnectionSnapshot((snapshot) => {
+      snapshots.push(snapshot)
+    })
+
+    await service.start()
+    await service.reconnect()
+
+    expect(service.getConnectionSnapshot()).toEqual({ status: 'reconnecting', attempt: 0 })
+
+    await mocks.emitWelcome({
+      bundleId: 'com.litevar.bretBrowser',
+      appGroupId: 'com.litevar.bretBrowser.shared',
+    })
+
+    expect(service.getConnectionSnapshot()).toEqual({ status: 'connected', attempt: 0 })
+    expect(snapshots.at(-1)).toEqual({ status: 'connected', attempt: 0 })
+  })
+
+  it('connection event 仍然可以覆盖 welcome 兜底状态', async () => {
+    const service = new AgentOSAppService()
+
+    await service.start()
+    await mocks.emitWelcome({
+      bundleId: 'com.litevar.bretBrowser',
+      appGroupId: 'com.litevar.bretBrowser.shared',
+    })
+
+    mocks.emitConnectionEvent({
+      status: 'disconnected',
+      attempt: 3,
+      error: new Error('network lost'),
+    })
+
+    expect(service.getConnectionSnapshot()).toEqual({
+      status: 'disconnected',
+      attempt: 3,
+      error: 'network lost',
+    })
+  })
+})

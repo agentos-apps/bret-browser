@@ -3,7 +3,6 @@ import type { BookmarkItem, Tab } from './types';
 import type { BrowserSettings } from '../../../shared/contracts/browserSettings';
 import { BookmarksBar } from './BookmarksBar';
 import { Omnibox } from './Omnibox';
-import { UserMenuButton } from './UserMenuButton';
 import imgRefresh from '../../assets/images/refresh.svg';
 import imgForwardArrow from '../../assets/images/forward-arrow.svg';
 import imgBackArrow from '../../assets/images/back-arrow.svg';
@@ -85,7 +84,6 @@ type ActiveDownloadIndicator = {
 export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChange, onToggleSidebar, isSidebarOpen }) => {
   const { t } = useI18n();
   const [containerWidth, setContainerWidth] = useState(0);
-  const [user, setUser] = useState<{ id: string; username: string } | null>(null);
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [browserSettings, setBrowserSettings] = useState<BrowserSettings | null>(null);
   const [activeDownload, setActiveDownload] = useState<ActiveDownloadIndicator>(null);
@@ -123,26 +121,6 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
   const isCompact = tabWidth < TAB_COMPACT_WIDTH;
   const isMinimal = tabWidth <= TAB_MIN_WIDTH + 20;
   const activeTab = useMemo(() => tabs.find((tab) => tab.id === activeTabId) || null, [tabs, activeTabId]);
-
-  useEffect(() => {
-    window.authAPI?.check().then((result) => {
-      if (result.state === 'authenticated' && result.user) {
-        setUser(result.user);
-      }
-    });
-
-    const unsubscribe = window.authAPI?.onStateChanged?.((data) => {
-      if (data.state === 'authenticated' && data.user) {
-        setUser(data.user);
-      } else {
-        setUser(null);
-      }
-    });
-
-    return () => {
-      unsubscribe?.();
-    };
-  }, []);
 
   useEffect(() => {
     window.shellEventAPI?.requestBookmarksSync?.();
@@ -232,7 +210,12 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
 
   const isBundledInternalPage = (url?: string | null) => {
     if (!url) return false;
-    return /\/(?:new-tab|bret-(?:settings|history|downloads|tools|agent|error))\.html(?:$|[?#])/i.test(url);
+    return /\/(?:new-tab|bret-(?:settings|history|downloads|agent|error))\.html(?:$|[?#])/i.test(url);
+  };
+
+  const isNewTabPage = (url?: string | null) => {
+    if (!url) return false;
+    return /^bret:\/\/newtab(?:$|[/?#])/i.test(url) || /\/new-tab\.html(?:$|[?#])/i.test(url);
   };
 
   const isInternalPage = (url?: string | null) => {
@@ -259,9 +242,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
 
   const handleHeaderMouseDownCapture = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
-    if (target?.closest('[data-user-menu-button]')) return;
     if (target?.closest('[data-app-menu-button]')) return;
-    window.browserAPI?.hideUserMenu();
     window.browserAPI?.hideAppMenu();
   };
 
@@ -322,7 +303,22 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
     window.browserAPI?.createTab('bret://downloads');
   };
 
-  const isAssistantEnabled = isAssistantAvailableForUrl(activeTab?.url);
+  const shouldOpenFullAgentPage = isNewTabPage(activeTab?.url);
+  const isAssistantEnabled = shouldOpenFullAgentPage || isAssistantAvailableForUrl(activeTab?.url);
+
+  const handleAssistantClick = useCallback(() => {
+    if (shouldOpenFullAgentPage) {
+      if (activeTabId !== null) {
+        window.browserAPI?.navigate(activeTabId, 'bret://agent');
+        return;
+      }
+      window.browserAPI?.createTab('bret://agent');
+      return;
+    }
+
+    if (!isAssistantAvailableForUrl(activeTab?.url)) return;
+    onToggleSidebar?.();
+  }, [activeTab?.url, activeTabId, onToggleSidebar, shouldOpenFullAgentPage]);
 
   useEffect(() => {
     if (!isSidebarOpen || isAssistantEnabled) return;
@@ -524,9 +520,11 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                   ? 'bg-transparent text-[var(--text-faint)] opacity-40 cursor-not-allowed'
                   : isSidebarOpen
                   ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
+                  : shouldOpenFullAgentPage
+                  ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
                   : 'bg-transparent text-[var(--text-soft)] hover:bg-[var(--surface-alt)]'
               }`}
-              onClick={isAssistantEnabled ? onToggleSidebar : undefined}
+              onClick={isAssistantEnabled ? handleAssistantClick : undefined}
               disabled={!isAssistantEnabled}
             >
               <span
@@ -551,8 +549,6 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                 <circle cx="19" cy="12" r="1.8" />
               </svg>
             </button>
-
-            <UserMenuButton user={user} />
           </div>
 
           {showBookmarksBar && (

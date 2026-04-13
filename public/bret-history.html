@@ -439,6 +439,49 @@
       .item:hover {
         background-color: var(--surface-soft);
       }
+
+      .sections {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .bucket-section {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .bucket-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 4px;
+      }
+
+      .bucket-title {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .bucket-summary {
+        color: var(--text-soft);
+        font-size: 13px;
+      }
+
+      .bucket-footer {
+        display: flex;
+        justify-content: center;
+      }
+
+      .sections-empty {
+        padding: 80px 0;
+        text-align: center;
+        color: var(--text-soft);
+      }
     </style>
   </head>
   <body>
@@ -465,10 +508,12 @@
       </div>
 
       <div class="stats" id="stats"></div>
-      <section class="list" id="list"></section>
+      <section class="sections" id="sections"></section>
     </main>
 
     <script>
+      const PAGE_SIZE = 50
+      const BUCKET_ORDER = ['today', 'week', 'month', 'older']
       const DEFAULT_SETTINGS = {
         language: 'system',
         theme: 'system',
@@ -481,11 +526,18 @@
           clearAll: '清空全部',
           searchPlaceholder: '搜索标题或网址...',
           statsSummary: '共 {total} 条访问记录',
-          statsFiltered: '找到了 {filtered} 条匹配记录 (共 {total} 条)',
+          statsFiltered: '找到了 {total} 条匹配记录',
           empty: '暂无相关记录',
+          loading: '加载中...',
           untitledPage: '未命名页面',
           visitCount: '访问 {count} 次',
           remove: '移除',
+          loadMore: '加载更多',
+          today: '当天',
+          week: '本周',
+          month: '本月',
+          older: '更早期',
+          bucketSummary: '已加载 {loaded} / 共 {total} 条',
         },
         en: {
           pageTitle: 'History',
@@ -493,11 +545,18 @@
           clearAll: 'Clear all',
           searchPlaceholder: 'Search title or URL...',
           statsSummary: '{total} visits total',
-          statsFiltered: '{filtered} matches found ({total} total)',
+          statsFiltered: '{total} matches found',
           empty: 'No matching history',
+          loading: 'Loading...',
           untitledPage: 'Untitled page',
           visitCount: '{count} visits',
           remove: 'Remove',
+          loadMore: 'Load more',
+          today: 'Today',
+          week: 'This Week',
+          month: 'This Month',
+          older: 'Earlier',
+          bucketSummary: '{loaded} loaded / {total} total',
         },
       }
 
@@ -559,8 +618,6 @@
         updateStaticCopy()
       }
 
-      const toArray = (value) => (Array.isArray(value) ? value : [])
-
       const escapeHtml = (value) =>
         String(value || '')
           .replace(/&/g, '&amp;')
@@ -587,83 +644,148 @@
       }
 
       const state = {
-        records: [],
         query: '',
+        requestVersion: 0,
+        buckets: {
+          today: { records: [], total: 0, hasMore: false, loading: false },
+          week: { records: [], total: 0, hasMore: false, loading: false },
+          month: { records: [], total: 0, hasMore: false, loading: false },
+          older: { records: [], total: 0, hasMore: false, loading: false },
+        },
       }
 
-      const getFiltered = () => {
-        const query = state.query.trim().toLowerCase()
-        if (!query) return state.records
-        return state.records.filter((item) => {
-          const title = String(item.title || '').toLowerCase()
-          const url = String(item.url || '').toLowerCase()
-          return title.includes(query) || url.includes(query)
-        })
-      }
+      const getBucketState = (bucket) => state.buckets[bucket]
 
       const render = () => {
         const statsEl = document.getElementById('stats')
-        const listEl = document.getElementById('list')
-        if (!statsEl || !listEl) return
+        const sectionsEl = document.getElementById('sections')
+        if (!statsEl || !sectionsEl) return
 
-        const filtered = getFiltered()
-        const total = state.records.length
-        const filteredCount = filtered.length
-
+        const total = BUCKET_ORDER.reduce((sum, bucket) => sum + getBucketState(bucket).total, 0)
         statsEl.textContent = state.query
-          ? t('statsFiltered', { filtered: filteredCount, total })
+          ? t('statsFiltered', { total })
           : t('statsSummary', { total })
 
-        if (!filtered.length) {
-          listEl.innerHTML = `<div class="empty">${escapeHtml(t('empty'))}</div>`
+        const visibleBuckets = BUCKET_ORDER.filter((bucket) => getBucketState(bucket).total > 0)
+        if (!visibleBuckets.length) {
+          sectionsEl.innerHTML = `<div class="empty sections-empty">${escapeHtml(t('empty'))}</div>`
           return
         }
 
-        listEl.innerHTML = filtered
-          .map((item) => {
-            return `
-              <article class="item">
-                <div class="item-content">
-                  <h2 class="item-title">${escapeHtml(item.title || item.url || t('untitledPage'))}</h2>
-                  <a class="item-url" href="${escapeHtml(item.url || '')}">${escapeHtml(item.url || '--')}</a>
-                  <div class="item-meta">
-                    <span>${escapeHtml(formatTime(item.lastVisited))}</span>
-                    <span class="dot">·</span>
-                    <span>${escapeHtml(t('visitCount', { count: item.visitCount || 1 }))}</span>
+        sectionsEl.innerHTML = visibleBuckets
+          .map((bucket) => {
+            const bucketState = getBucketState(bucket)
+            const items = bucketState.records
+              .map((item) => `
+                <article class="item">
+                  <div class="item-content">
+                    <h2 class="item-title">${escapeHtml(item.title || item.url || t('untitledPage'))}</h2>
+                    <a class="item-url" href="${escapeHtml(item.url || '')}">${escapeHtml(item.url || '--')}</a>
+                    <div class="item-meta">
+                      <span>${escapeHtml(formatTime(item.lastVisited))}</span>
+                      <span class="dot">·</span>
+                      <span>${escapeHtml(t('visitCount', { count: item.visitCount || 1 }))}</span>
+                    </div>
                   </div>
+                  <div class="item-actions">
+                    <button type="button" data-action="remove" data-id="${escapeHtml(item.id)}">${escapeHtml(t('remove'))}</button>
+                  </div>
+                </article>
+              `)
+              .join('')
+
+            const listContent = items || `<div class="empty">${escapeHtml(t('loading'))}</div>`
+            const loadMore = bucketState.hasMore
+              ? `<div class="bucket-footer"><button type="button" data-action="load-more" data-bucket="${escapeHtml(bucket)}" ${bucketState.loading ? 'disabled' : ''}>${escapeHtml(bucketState.loading ? t('loading') : t('loadMore'))}</button></div>`
+              : ''
+
+            return `
+              <section class="bucket-section">
+                <div class="bucket-header">
+                  <h2 class="bucket-title">${escapeHtml(t(bucket))}</h2>
+                  <div class="bucket-summary">${escapeHtml(t('bucketSummary', { loaded: bucketState.records.length, total: bucketState.total }))}</div>
                 </div>
-                <div class="item-actions">
-                  <button type="button" data-action="remove" data-id="${escapeHtml(item.id)}">${escapeHtml(t('remove'))}</button>
-                </div>
-              </article>
+                <div class="list">${listContent}</div>
+                ${loadMore}
+              </section>
             `
           })
           .join('')
       }
 
+      const normalizeQueryResult = (payload, bucket) => {
+        const safeBucket = BUCKET_ORDER.includes(payload && payload.bucket) ? payload.bucket : bucket
+        return {
+          bucket: safeBucket,
+          records: Array.isArray(payload && payload.records) ? payload.records : [],
+          total: typeof payload?.total === 'number' ? payload.total : 0,
+          hasMore: Boolean(payload && payload.hasMore),
+        }
+      }
 
-      const loadRecords = (records) => {
-        state.records = toArray(records)
+      const loadBucket = async (bucket, append = false, version = state.requestVersion) => {
+        const bucketState = getBucketState(bucket)
+        bucketState.loading = true
         render()
+
+        try {
+          const payload = await window.historyAPI.queryHistory({
+            bucket,
+            query: state.query,
+            limit: PAGE_SIZE,
+            offset: append ? bucketState.records.length : 0,
+          })
+          if (version !== state.requestVersion) return
+
+          const result = normalizeQueryResult(payload, bucket)
+          bucketState.records = append ? bucketState.records.concat(result.records) : result.records
+          bucketState.total = result.total
+          bucketState.hasMore = result.hasMore
+        } finally {
+          if (version === state.requestVersion) {
+            bucketState.loading = false
+            render()
+          }
+        }
       }
 
-      const removeRecord = (recordId) => {
+      const refreshAllBuckets = async () => {
+        state.requestVersion += 1
+        const version = state.requestVersion
+        BUCKET_ORDER.forEach((bucket) => {
+          const bucketState = getBucketState(bucket)
+          bucketState.records = []
+          bucketState.total = 0
+          bucketState.hasMore = false
+          bucketState.loading = true
+        })
+        render()
+        await Promise.all(BUCKET_ORDER.map((bucket) => loadBucket(bucket, false, version)))
+      }
+
+      const removeRecord = async (recordId) => {
         if (!recordId) return
-        window.location.href = `bret://history?action=remove&id=${encodeURIComponent(recordId)}`
+        await window.historyAPI.removeHistoryRecord(recordId)
+        await refreshAllBuckets()
       }
 
-      const clearAll = () => {
-        window.location.href = 'bret://history?action=clear'
+      const clearAll = async () => {
+        await window.historyAPI.clearHistory()
+        await refreshAllBuckets()
       }
 
+      let searchTimer = null
       document.getElementById('searchInput')?.addEventListener('input', (event) => {
         const target = event.target
         if (!(target instanceof HTMLInputElement)) return
         state.query = target.value || ''
-        render()
+        if (searchTimer) window.clearTimeout(searchTimer)
+        searchTimer = window.setTimeout(() => {
+          void refreshAllBuckets()
+        }, 250)
       })
 
-      document.addEventListener('click', (event) => {
+      document.addEventListener('click', async (event) => {
         const target = event.target
         if (!(target instanceof HTMLElement)) return
         const actionTarget = target.closest('[data-action]')
@@ -671,32 +793,30 @@
 
         const action = actionTarget.getAttribute('data-action')
         if (action === 'reload') {
-          render()
+          await refreshAllBuckets()
           return
         }
 
         if (action === 'clear') {
-          clearAll()
+          await clearAll()
           return
         }
 
-        if (action === 'clear-filter') {
-          const input = document.getElementById('searchInput')
-          if (input instanceof HTMLInputElement) {
-            input.value = ''
+        if (action === 'load-more') {
+          const bucket = actionTarget.getAttribute('data-bucket')
+          if (bucket && BUCKET_ORDER.includes(bucket)) {
+            await loadBucket(bucket, true, state.requestVersion)
           }
-          state.query = ''
-          render()
           return
         }
 
         if (action === 'remove') {
-          removeRecord(actionTarget.getAttribute('data-id'))
+          await removeRecord(actionTarget.getAttribute('data-id'))
         }
       })
 
-      window.addEventListener('bret:history:update', (event) => {
-        loadRecords(event.detail)
+      window.addEventListener('bret:history:update', () => {
+        void refreshAllBuckets()
       })
 
       window.addEventListener('bret:settings:update', (event) => {
@@ -713,7 +833,7 @@
 
       settingsState.settings = { ...settingsState.settings, ...(window.__BRET_SETTINGS__ || {}) }
       applyPreferences()
-      loadRecords(window.__BRET_HISTORY__)
+      void refreshAllBuckets()
     </script>
   </body>
 </html>

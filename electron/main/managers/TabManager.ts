@@ -9,6 +9,8 @@ import { bindBrowserShortcuts, type BrowserShortcutActionContext } from '../shor
 import { DEFAULT_BROWSER_SETTINGS, INTERNAL_PAGE_FILE_MAP } from './tab-manager/constants'
 import { TabContextMenuService } from './tab-manager/TabContextMenuService'
 import { NavigationErrorRenderer } from './tab-manager/NavigationErrorRenderer'
+import { HistoryDatabase } from './HistoryDatabase'
+import { DownloadDatabase } from './DownloadDatabase'
 import { PRELOAD_PATH } from '../constants'
 import {
   isBookmarksBarMode,
@@ -21,20 +23,20 @@ import {
 } from './tab-manager/browserSettings'
 import {
   loadBookmarksFromDisk,
-  loadDownloadsFromDisk,
-  loadHistoryFromDisk,
   saveBookmarksToDisk,
-  saveDownloadsToDisk,
-  saveHistoryToDisk,
 } from './tab-manager/persistence'
 import type {
   BookmarkFolder,
   BookmarkItem,
   BookmarkLink,
+  DownloadQueryOptions,
+  DownloadQueryResult,
   BrowserSettings,
   ConsoleMessageEntry,
   DownloadRecord,
   HistoryRecord,
+  HistoryQueryOptions,
+  HistoryQueryResult,
   InternalPageName,
   NetworkRequestEntry,
   Tab,
@@ -64,10 +66,9 @@ export class TabManager {
   private networkLogs: Map<number, NetworkRequestEntry[]> = new Map()
   private webContentsIdToTabId: Map<number, number> = new Map()
   private downloadRecords: DownloadRecord[] = []
-  private historyRecords: HistoryRecord[] = []
+  private dismissedDownloadRecordIds: Set<string> = new Set()
   private bookmarkItems: BookmarkItem[] = []
   private nextDownloadRecordId = 1
-  private nextHistoryRecordId = 1
   private nextBookmarkRecordId = 1
   private networkHooked = false
   private downloadsHooked = false
@@ -76,13 +77,13 @@ export class TabManager {
   private settingsStoragePath: string
   private historyStoragePath: string
   private bookmarksStoragePath: string
-  private downloadsStoragePath: string
+  private downloadsLegacyStoragePath: string
   private faviconCacheDir: string
+  private historyDatabase: HistoryDatabase
+  private downloadDatabase: DownloadDatabase
   private browserSettings: BrowserSettings
-  private getBackendBaseUrl: () => string
   private readonly maxLogEntries = 200
-  private readonly maxDownloadRecords = 200
-  private readonly maxHistoryRecords = 500
+  private readonly historySyncLimit = 200
   private readonly defaultBookmarkFavicon = '/logo_pure.png'
   private pendingBookmarkFaviconUpdates: Map<number, string> = new Map()
   private browserShortcutActions: BrowserShortcutActionContext | null = null
@@ -96,7 +97,6 @@ export class TabManager {
     layoutManager: ViewLayoutManager,
     publicPath: string,
     broadcastToUI?: (channel: string, payload?: any) => void,
-    getBackendBaseUrl?: () => string,
     onBrowserSettingsUpdated?: (settings: BrowserSettings) => void,
   ) {
     this.window = window
@@ -104,7 +104,6 @@ export class TabManager {
     this.publicPath = publicPath
     this.newTabUrl = this.resolvePublicFileUrl('new-tab.html')
     this.broadcastToUI = broadcastToUI
-    this.getBackendBaseUrl = getBackendBaseUrl || (() => process.env.BRET_BROWSER_BACKEND_URL || 'http://127.0.0.1:8080')
     this.onBrowserSettingsUpdated = onBrowserSettingsUpdated
     this.contextMenuService = new TabContextMenuService(this.window, (url) => {
       this.createTab(url)
@@ -115,16 +114,16 @@ export class TabManager {
     this.settingsStoragePath = path.join(userDataPath, 'browser-settings.json')
     this.historyStoragePath = path.join(userDataPath, 'browser-history.json')
     this.bookmarksStoragePath = path.join(userDataPath, 'browser-bookmarks.json')
-    this.downloadsStoragePath = path.join(userDataPath, 'browser-downloads.json')
+    this.downloadsLegacyStoragePath = path.join(userDataPath, 'browser-downloads.json')
     this.faviconCacheDir = path.join(userDataPath, 'favicon-cache')
+    this.historyDatabase = new HistoryDatabase(path.join(userDataPath, 'browser-history.db'), this.historyStoragePath)
+    this.downloadDatabase = new DownloadDatabase(path.join(userDataPath, 'browser-downloads.db'), this.downloadsLegacyStoragePath)
     fs.mkdirSync(this.faviconCacheDir, { recursive: true })
     
     this.browserSettings = loadSettingsFromDisk(this.settingsStoragePath)
-    this.historyRecords = loadHistoryFromDisk(this.historyStoragePath)
     this.bookmarkItems = loadBookmarksFromDisk(this.bookmarksStoragePath)
-    this.downloadRecords = loadDownloadsFromDisk(this.downloadsStoragePath)
+    this.downloadRecords = this.downloadDatabase.listAll()
     
-    this.nextHistoryRecordId = this.deriveNextId(this.historyRecords, 'history')
     this.nextBookmarkRecordId = this.deriveNextBookmarkId(this.bookmarkItems)
     this.nextDownloadRecordId = this.deriveNextId(this.downloadRecords, 'download')
     this.applyNativeThemeSource()
@@ -379,7 +378,6 @@ export class TabManager {
       this.syncDownloadsToTab(tab)
       this.syncHistoryToTab(tab)
       this.syncSettingsToTab(tab)
-      this.syncToolsConfigToTab(tab)
       void this.resolveTabFavicon(tab)
       if (this.activeTabId === id) {
         this.syncFindInPageOverlay()
@@ -387,11 +385,6 @@ export class TabManager {
       if (this.isNewTabPageUrl(tab.url)) {
         this.sendToUI('tab:new-tab:did-finish-load', { id })
       }
-    })
-
-    view.webContents.on('focus', () => {
-      if (this.activeTabId !== id) return
-      this.sendToUI('overlay:usermenu:hide')
     })
 
     view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -511,7 +504,6 @@ export class TabManager {
 
     this.activeTabId = id
     this.sendToUI('tab:active', { id })
-    this.syncToolsConfigToTab(newTab)
     this.syncChromeVisibility()
     this.syncFindInPageOverlay()
   }
@@ -644,6 +636,10 @@ export class TabManager {
     this.tabs.get(id)?.view.webContents.reload()
   }
 
+  reloadIgnoringCache(id: number) {
+    this.tabs.get(id)?.view.webContents.reloadIgnoringCache()
+  }
+
   goBack(id: number) {
     this.tabs.get(id)?.view.webContents.goBack()
   }
@@ -754,7 +750,31 @@ export class TabManager {
 
   getDownloadRecords(limit = 50): DownloadRecord[] {
     const safeLimit = Math.max(1, limit)
-    return this.downloadRecords.slice(0, safeLimit).map((item) => ({ ...item }))
+    return this.downloadDatabase.listRecent(safeLimit)
+  }
+
+  queryDownloadRecords(options: DownloadQueryOptions): DownloadQueryResult {
+    const bucket = options?.bucket
+    if (bucket !== 'today' && bucket !== 'week' && bucket !== 'month' && bucket !== 'older') {
+      return { bucket: 'today', records: [], total: 0, hasMore: false }
+    }
+    return this.downloadDatabase.query(options)
+  }
+
+  removeDownloadRecord(id: string) {
+    const changed = this.downloadDatabase.remove(id)
+    if (!changed) return false
+    this.dismissedDownloadRecordIds.add(id)
+    this.downloadRecords = this.downloadRecords.filter((item) => item.id !== id)
+    this.broadcastDownloadsUpdate()
+    return true
+  }
+
+  clearDownloadRecords() {
+    this.downloadRecords.forEach((item) => this.dismissedDownloadRecordIds.add(item.id))
+    this.downloadDatabase.clear()
+    this.downloadRecords = []
+    this.broadcastDownloadsUpdate()
   }
 
   getActiveDownloadIndicator() {
@@ -824,7 +844,28 @@ export class TabManager {
   }
 
   getHistoryRecords(): HistoryRecord[] {
-    return this.historyRecords.map((item) => ({ ...item }))
+    return this.historyDatabase.listRecent(this.historySyncLimit)
+  }
+
+  queryHistoryRecords(options: HistoryQueryOptions): HistoryQueryResult {
+    const bucket = options?.bucket
+    if (bucket !== 'today' && bucket !== 'week' && bucket !== 'month' && bucket !== 'older') {
+      return { bucket: 'today', records: [], total: 0, hasMore: false }
+    }
+    return this.historyDatabase.query(options)
+  }
+
+  removeHistoryRecord(id: string) {
+    const changed = this.historyDatabase.remove(id)
+    if (changed) {
+      this.broadcastHistoryUpdate()
+    }
+    return changed
+  }
+
+  clearHistoryRecords() {
+    this.historyDatabase.clear()
+    this.broadcastHistoryUpdate()
   }
 
   getBookmarks(): BookmarkItem[] {
@@ -1322,10 +1363,7 @@ export class TabManager {
 
   private updateHistoryFavicon(url: string, favicon: string) {
     if (!url || !favicon || !this.shouldTrackHistory(url)) return
-    const existing = this.historyRecords.find((item) => item.url === url)
-    if (!existing || existing.favicon === favicon) return
-    existing.favicon = favicon
-    saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
+    if (!this.historyDatabase.updateByUrl(url, { favicon })) return
     this.broadcastHistoryUpdate()
   }
 
@@ -1410,10 +1448,6 @@ export class TabManager {
     return url.toLowerCase().startsWith('bret://settings')
   }
 
-  private isToolsPageUrl(url: string) {
-    return url.toLowerCase().startsWith('bret://tools')
-  }
-
   private isAgentPageUrl(url: string) {
     return url.toLowerCase().startsWith('bret://agent')
   }
@@ -1460,7 +1494,6 @@ export class TabManager {
     if (lower.startsWith('bret://downloads')) return language === 'en' ? 'Downloads' : '下载管理'
     if (lower.startsWith('bret://settings')) return language === 'en' ? 'Settings' : '设置'
     if (lower.startsWith('bret://history')) return language === 'en' ? 'History' : '历史记录'
-    if (lower.startsWith('bret://tools')) return language === 'en' ? 'Tools' : '工具管理'
     if (this.isAgentPageUrl(lower)) return language === 'en' ? 'Bret Agent' : 'Bret 助手'
     if (this.isNewTabPageUrl(lower)) return language === 'en' ? 'New Tab' : '新标签页'
     return null
@@ -1531,21 +1564,18 @@ export class TabManager {
     if (!action) return
 
     if (action === 'clear') {
-      this.downloadRecords = []
-      saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
+      this.clearDownloadRecords()
     }
 
     if (action === 'remove') {
       const recordId = params.get('id')
       if (recordId) {
-        this.downloadRecords = this.downloadRecords.filter((item) => item.id !== recordId)
-        saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
+        this.removeDownloadRecord(recordId)
       }
     }
 
     params.delete('action')
     params.delete('id')
-    this.broadcastDownloadsUpdate()
   }
 
   private applyHistoryAction(params: URLSearchParams) {
@@ -1553,15 +1583,13 @@ export class TabManager {
     if (!action) return
 
     if (action === 'clear') {
-      this.historyRecords = []
-      saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
+      this.historyDatabase.clear()
     }
 
     if (action === 'remove') {
       const recordId = params.get('id')
       if (recordId) {
-        this.historyRecords = this.historyRecords.filter((item) => item.id !== recordId)
-        saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
+        this.historyDatabase.remove(recordId)
       }
     }
 
@@ -1625,55 +1653,18 @@ export class TabManager {
 
   private recordHistoryEntry(url: string, title?: string, favicon?: string) {
     if (!this.shouldTrackHistory(url)) return
-
-    const now = Date.now()
     const normalizedUrl = String(url)
-    const existing = this.historyRecords.find((item) => item.url === normalizedUrl)
-
-    if (existing) {
-      existing.lastVisited = now
-      existing.visitCount += 1
-      if (title) {
-        existing.title = title
-      }
-      if (favicon) {
-        existing.favicon = favicon
-      }
-      this.historyRecords = [
-        existing,
-        ...this.historyRecords.filter((item) => item.id !== existing.id),
-      ]
-      saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
-      this.broadcastHistoryUpdate()
-      return
-    }
-
-    const record: HistoryRecord = {
-      id: `history-${this.nextHistoryRecordId++}`,
+    this.historyDatabase.upsertVisit({
       url: normalizedUrl,
       title: title || normalizedUrl,
       favicon,
-      lastVisited: now,
-      visitCount: 1,
-    }
-
-    this.historyRecords.unshift(record)
-    if (this.historyRecords.length > this.maxHistoryRecords) {
-      this.historyRecords = this.historyRecords.slice(0, this.maxHistoryRecords)
-    }
-    saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
+    })
     this.broadcastHistoryUpdate()
   }
 
   private updateHistoryTitle(url: string, title: string, favicon?: string) {
     if (!title || !this.shouldTrackHistory(url)) return
-    const existing = this.historyRecords.find((item) => item.url === url)
-    if (!existing) return
-    existing.title = title
-    if (favicon) {
-      existing.favicon = favicon
-    }
-    saveHistoryToDisk(this.historyStoragePath, this.historyRecords)
+    if (!this.historyDatabase.updateByUrl(url, { title, favicon })) return
     this.broadcastHistoryUpdate()
   }
 
@@ -1748,22 +1739,22 @@ export class TabManager {
       startedAt: Date.now(),
     }
 
+    this.dismissedDownloadRecordIds.delete(record.id)
     this.downloadRecords.unshift(record)
-    if (this.downloadRecords.length > this.maxDownloadRecords) {
-      this.downloadRecords = this.downloadRecords.slice(0, this.maxDownloadRecords)
-    }
-    saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
+    this.downloadDatabase.upsert(record)
     this.broadcastDownloadsUpdate()
 
     item.on('updated', (_, state) => {
+      if (this.dismissedDownloadRecordIds.has(record.id)) return
       record.receivedBytes = item.getReceivedBytes()
       record.totalBytes = item.getTotalBytes()
       record.state = state === 'interrupted' ? 'interrupted' : item.isPaused() ? 'paused' : 'in_progress'
-      saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
+      this.downloadDatabase.upsert(record)
       this.broadcastDownloadsUpdate()
     })
 
     item.once('done', (_, state) => {
+      if (this.dismissedDownloadRecordIds.has(record.id)) return
       record.receivedBytes = item.getReceivedBytes()
       record.totalBytes = item.getTotalBytes()
       record.savePath = item.getSavePath() || record.savePath
@@ -1771,7 +1762,7 @@ export class TabManager {
       if (state === 'completed') record.state = 'completed'
       if (state === 'cancelled') record.state = 'cancelled'
       if (state === 'interrupted') record.state = 'interrupted'
-      saveDownloadsToDisk(this.downloadsStoragePath, this.downloadRecords)
+      this.downloadDatabase.upsert(record)
       this.broadcastDownloadsUpdate()
     })
   }
@@ -1786,10 +1777,8 @@ export class TabManager {
   private syncDownloadsToTab(tab: Tab) {
     if (!this.isDownloadsPageUrl(tab.url)) return
 
-    const payload = JSON.stringify(this.downloadRecords).replace(/</g, '\\u003c')
     const script = `
-      window.__BRET_DOWNLOADS__ = ${payload};
-      window.dispatchEvent(new CustomEvent('bret:downloads:update', { detail: window.__BRET_DOWNLOADS__ }));
+      window.dispatchEvent(new CustomEvent('bret:downloads:update'));
     `
 
     tab.view.webContents.executeJavaScript(script, true).catch(() => {
@@ -1807,10 +1796,8 @@ export class TabManager {
   private syncHistoryToTab(tab: Tab) {
     if (!this.isHistoryPageUrl(tab.url)) return
 
-    const payload = JSON.stringify(this.historyRecords).replace(/</g, '\\u003c')
     const script = `
-      window.__BRET_HISTORY__ = ${payload};
-      window.dispatchEvent(new CustomEvent('bret:history:update', { detail: window.__BRET_HISTORY__ }));
+      window.dispatchEvent(new CustomEvent('bret:history:update'));
     `
 
     tab.view.webContents.executeJavaScript(script, true).catch(() => {
@@ -1833,37 +1820,14 @@ export class TabManager {
       !this.isNewTabPageUrl(tab.url) &&
       !this.isDownloadsPageUrl(tab.url) &&
       !this.isHistoryPageUrl(tab.url) &&
-      !this.isToolsPageUrl(tab.url) &&
       !this.isAgentPageUrl(tab.url) &&
       !this.isErrorPageUrl(tab.url)
     ) return
 
     const payload = JSON.stringify(this.browserSettings).replace(/</g, '\\u003c')
-    const settingsConfigPayload = JSON.stringify({
-      baseUrl: this.getBackendBaseUrl(),
-    }).replace(/</g, '\\u003c')
     const script = `
       window.__BRET_SETTINGS__ = ${payload};
-      window.__BRET_SETTINGS_CONFIG__ = ${settingsConfigPayload};
-      window.dispatchEvent(new CustomEvent('bret:settings:config', { detail: window.__BRET_SETTINGS_CONFIG__ }));
       window.dispatchEvent(new CustomEvent('bret:settings:update', { detail: window.__BRET_SETTINGS__ }));
-    `
-
-    tab.view.webContents.executeJavaScript(script, true).catch(() => {
-      // 忽略页面尚未就绪导致的注入失败
-    })
-  }
-
-  private syncToolsConfigToTab(tab: Tab) {
-    if (!this.isToolsPageUrl(tab.url)) return
-
-    const payload = JSON.stringify({
-      baseUrl: this.getBackendBaseUrl(),
-    }).replace(/</g, '\\u003c')
-
-    const script = `
-      window.__BRET_TOOLS_CONFIG__ = ${payload};
-      window.dispatchEvent(new CustomEvent('bret:tools:config', { detail: window.__BRET_TOOLS_CONFIG__ }));
     `
 
     tab.view.webContents.executeJavaScript(script, true).catch(() => {

@@ -14,8 +14,10 @@ import {
   type ToolReturn,
   type UserTask,
 } from 'agentos-sdk-ts'
+import { getOpenToolFunctionsForSurface, type AgentSurface } from '../agent-runtime/toolRegistry'
 import type { AgentExecutor } from './AgentExecutor'
 import { LocalAgentDatabase } from './LocalAgentDatabase'
+import { logMainInfo } from '../utils/logger'
 
 type MessageContext = {
   type?: string
@@ -50,6 +52,7 @@ type CompletionUsage = {
 type SessionSnapshot = {
   id: string
   title: string
+  surface: AgentSurface
   createdAt: number
   updatedAt: number
   messages: unknown[]
@@ -59,9 +62,12 @@ type ActiveRun = {
   runId: string
   sessionId: string
   sender: WebContents
+  surface: AgentSurface
   aborted: boolean
   abortController: AbortController
   taskId?: string
+  streamedAssistantText: string
+  streamedReasoningText: string
 }
 
 type AgentToolCallStreamChunk = {
@@ -82,6 +88,12 @@ type AgentToolCallStreamChunk = {
   }
 }
 
+type AgentTextStreamChunk = {
+  type: 'message' | 'reasoning'
+  content?: string
+  mode?: 'append' | 'replace'
+}
+
 type AgentTaskStatusStreamChunk = {
   type: 'task_status'
   status: string
@@ -89,224 +101,9 @@ type AgentTaskStatusStreamChunk = {
   error?: string
 }
 
-type JsonSchema = {
-  type?: string | string[]
-  description?: string
-  properties?: Record<string, JsonSchema>
-  items?: JsonSchema
-  enum?: unknown[]
-  required?: string[]
-  additionalProperties?: boolean
-}
-
-type AgentSurface = 'sidebar' | 'fullpage'
-
 const DEFAULT_AGENTOS_BASE_URL = process.env.BRET_AGENTOS_BASE_URL || process.env.AGENTOS_BASE_URL || 'http://127.0.0.1:8888'
 const DEFAULT_AGENTOS_BUNDLE_ID = process.env.BRET_AGENTOS_BUNDLE_ID || 'com.litevar.bretBrowser'
 const DEFAULT_AGENTOS_APP_GROUP_ID = process.env.BRET_AGENTOS_APP_GROUP_ID || 'com.litevar.bretBrowser.shared'
-
-const SIDEBAR_TOOLS = [
-  {
-    type: 'function',
-    function: {
-      name: 'snapshot',
-      description: 'Inspect the active page and return a semantic snapshot with stable element IDs before interacting.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'elementAction',
-      description: 'Interact with an element on the active page by stable element ID.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['click', 'input', 'select', 'focus', 'blur', 'hover', 'scrollIntoView'] },
-          id: { type: ['string', 'number'] },
-          value: { type: 'string' },
-          label: { type: 'string' },
-          clear: { type: 'boolean' },
-          align: { type: 'string', enum: ['start', 'center', 'end', 'nearest'] },
-          frameId: { type: 'number' },
-        },
-        required: ['action', 'id'],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'navigate',
-      description: 'Navigate the active tab or open a URL in a new tab.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['to', 'back', 'forward', 'refresh'] },
-          url: { type: 'string' },
-          newTab: { type: 'boolean' },
-        },
-        required: ['action'],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'tabs',
-      description: 'List, create, switch, or close browser tabs.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['list', 'new', 'close', 'switch'] },
-          id: { type: ['string', 'number'] },
-          url: { type: 'string' },
-        },
-        required: ['action'],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'keyboard',
-      description: 'Type text, press keys, or send keyboard shortcuts to the active page.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['press', 'type', 'shortcut'] },
-          key: { type: 'string' },
-          text: { type: 'string' },
-          modifiers: { type: 'array', items: { type: 'string' } },
-        },
-        required: ['action'],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'pageAction',
-      description: 'Scroll or wait on the active page when a specific element action is not needed.',
-      parameters: {
-        type: 'object',
-        properties: {
-          action: { type: 'string', enum: ['scroll', 'wait'] },
-          direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] },
-          amount: { type: 'number' },
-          x: { type: 'number' },
-          y: { type: 'number' },
-          ms: { type: 'number' },
-        },
-        required: ['action'],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'takeScreenshot',
-      description: 'Capture the active page for visual confirmation.',
-      parameters: {
-        type: 'object',
-        properties: {
-          rect: {
-            type: 'object',
-            properties: {
-              x: { type: 'number' },
-              y: { type: 'number' },
-              width: { type: 'number' },
-              height: { type: 'number' },
-            },
-            required: ['x', 'y', 'width', 'height'],
-            additionalProperties: false,
-          },
-        },
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'getPageInfo',
-      description: 'Read high-level metadata about the active page.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'extract',
-      description: 'Extract data from the active page by element id or script.',
-      parameters: {
-        type: 'object',
-        properties: {
-          id: { type: ['string', 'number'] },
-          script: { type: 'string' },
-          frameId: { type: 'number' },
-        },
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'waitFor',
-      description: 'Wait for a specific element or text to appear on the active page.',
-      parameters: {
-        type: 'object',
-        properties: {
-          id: { type: ['string', 'number'] },
-          text: { type: 'string' },
-          timeoutMs: { type: 'number' },
-          intervalMs: { type: 'number' },
-          frameId: { type: 'number' },
-        },
-        additionalProperties: false,
-      },
-    },
-  },
-] as const
-
-const FULLPAGE_TOOLS = [
-  {
-    type: 'function',
-    function: {
-      name: 'navigateToUrl',
-      description: 'Open a URL in a page tab, then switch into sidebar mode to continue working on that page.',
-      parameters: {
-        type: 'object',
-        properties: {
-          url: { type: 'string' },
-        },
-        required: ['url'],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'searchWeb',
-      description: 'Search the web for a query, open the results page in a page tab, then switch into sidebar mode.',
-      parameters: {
-        type: 'object',
-        properties: {
-          query: { type: 'string' },
-        },
-        required: ['query'],
-        additionalProperties: false,
-      },
-    },
-  },
-] as const
 
 export class LocalAgentService {
   private readonly db = new LocalAgentDatabase()
@@ -319,14 +116,21 @@ export class LocalAgentService {
     private readonly sdk: AgentOSSDK = new AgentOSSDK({ baseUrl: DEFAULT_AGENTOS_BASE_URL, receiveTimeout: 0 }),
   ) {}
 
-  async createSession(sender?: WebContents): Promise<SessionSnapshot> {
+  async createSession(sourceUrl?: string, requestedSurface?: AgentSurface): Promise<SessionSnapshot> {
     await this.ensureSdkReady()
-    const capability = await this.buildCapability(this.resolveSurface(sender))
+    const surface = requestedSurface || this.resolveSurface(sourceUrl)
+    const capability = await this.buildCapability(surface)
+    logMainInfo('LocalAgentService', '初始化会话能力', {
+      sourceUrl,
+      requestedSurface,
+      surface,
+      tools: getOpenToolFunctionsForSurface(surface).map((tool) => tool.name),
+    })
     const response = await this.sdk.agentkit.initSession({ capability }) as { sessionId?: string }
     const sessionId = typeof response?.sessionId === 'string' && response.sessionId.trim()
       ? response.sessionId.trim()
       : randomUUID()
-    return this.db.createSession(sessionId)
+    return this.db.createSession(sessionId, surface)
   }
 
   listSessions(): SessionSnapshot[] {
@@ -365,23 +169,36 @@ export class LocalAgentService {
 
   async startRun(
     sender: WebContents,
+    sourceUrl: string | undefined,
+    requestedSurface: AgentSurface | undefined,
     input: {
       sessionId: string
       message: string
       modelId?: string
       attachments?: ImageAttachment[]
       contexts?: MessageContext[]
+      surface?: AgentSurface
     }
   ): Promise<{ runId: string }> {
     await this.ensureSdkReady()
 
     const runId = randomUUID()
+    const surface = requestedSurface || input.surface || this.resolveSurface(sourceUrl)
+    logMainInfo('LocalAgentService', '启动会话运行', {
+      sessionId: input.sessionId,
+      sourceUrl,
+      requestedSurface,
+      surface,
+    })
     const activeRun: ActiveRun = {
       runId,
       sessionId: input.sessionId,
       sender,
+      surface,
       aborted: false,
       abortController: new AbortController(),
+      streamedAssistantText: '',
+      streamedReasoningText: '',
     }
     this.activeRuns.set(runId, activeRun)
 
@@ -449,7 +266,7 @@ export class LocalAgentService {
         input.message,
         input.contexts,
         input.attachments,
-        this.resolveSurface(activeRun.sender)
+        activeRun.surface
       )
 
       const stream = await this.sdk.withAppAuthRetry((token) =>
@@ -551,7 +368,6 @@ export class LocalAgentService {
   private async buildCapability(surface: AgentSurface): Promise<Capability> {
     const modelId = await this.getModelId()
     const isSidebar = surface === 'sidebar'
-    const functions = isSidebar ? SIDEBAR_TOOLS : FULLPAGE_TOOLS
     return {
       systemPrompt: [
         'You are Bret, a browser-side AI assistant.',
@@ -579,19 +395,14 @@ export class LocalAgentService {
               ? 'Sidebar page tools provided by Bret.'
               : 'Fullpage navigation entry tools provided by Bret.',
           },
-          functions: functions.map((tool) => ({
-            name: tool.function.name,
-            description: tool.function.description,
-            parameters: toOpenToolParameters(tool.function.parameters as JsonSchema),
-          })),
+          functions: getOpenToolFunctionsForSurface(surface),
         }),
       },
       enableThinking: true,
     }
   }
 
-  private resolveSurface(sender?: WebContents): AgentSurface {
-    const currentUrl = typeof sender?.getURL === 'function' ? sender.getURL() : ''
+  private resolveSurface(currentUrl?: string): AgentSurface {
     if (!currentUrl) return 'fullpage'
     try {
       const parsed = new URL(currentUrl)
@@ -622,13 +433,15 @@ export class LocalAgentService {
 
     if (loweredType.includes('reason')) {
       if (text) {
-        this.sendChunk(activeRun, { type: 'reasoning', content: text })
+        activeRun.streamedReasoningText += text
+        this.sendTextChunk(activeRun, 'reasoning', text, 'append')
       }
       return
     }
 
     if (loweredType.includes('text') && role === 'agent' && to === 'user' && text && !this.shouldSuppressAgentText(loweredType, text)) {
-      this.sendChunk(activeRun, { type: 'message', content: text })
+      activeRun.streamedAssistantText += text
+      this.sendTextChunk(activeRun, 'message', text, 'append')
       return
     }
 
@@ -664,19 +477,28 @@ export class LocalAgentService {
     }
 
     if (reasoningText && loweredType.includes('reason') && !this.shouldSuppressAgentText(loweredType, reasoningText)) {
-      this.sendChunk(activeRun, { type: 'reasoning', content: reasoningText })
+      if (reasoningText !== activeRun.streamedReasoningText) {
+        activeRun.streamedReasoningText = reasoningText
+        this.sendTextChunk(activeRun, 'reasoning', reasoningText, 'replace')
+      }
       return
     }
 
     if (loweredType.includes('reason')) {
       if (contentText && !this.shouldSuppressAgentText(loweredType, contentText)) {
-        this.sendChunk(activeRun, { type: 'reasoning', content: contentText })
+        if (contentText !== activeRun.streamedReasoningText) {
+          activeRun.streamedReasoningText = contentText
+          this.sendTextChunk(activeRun, 'reasoning', contentText, 'replace')
+        }
       }
       return
     }
 
     if (loweredType.includes('text') && role === 'agent' && to === 'user' && contentText && !this.shouldSuppressAgentText(loweredType, contentText)) {
-      this.sendChunk(activeRun, { type: 'message', content: contentText })
+      if (contentText !== activeRun.streamedAssistantText) {
+        activeRun.streamedAssistantText = contentText
+        this.sendTextChunk(activeRun, 'message', contentText, 'replace')
+      }
     }
   }
 
@@ -747,6 +569,16 @@ export class LocalAgentService {
       ...(taskId ? { taskId } : {}),
       ...(error ? { error } : {}),
     }
+    this.sendChunk(activeRun, chunk)
+  }
+
+  private sendTextChunk(
+    activeRun: ActiveRun,
+    type: AgentTextStreamChunk['type'],
+    content: string,
+    mode: AgentTextStreamChunk['mode'],
+  ): void {
+    const chunk: AgentTextStreamChunk = { type, content, mode }
     this.sendChunk(activeRun, chunk)
   }
 
@@ -938,76 +770,5 @@ function safeJsonParse(value: string): unknown {
     return JSON.parse(value)
   } catch {
     return value
-  }
-}
-
-function toOpenToolParameters(schema: JsonSchema | undefined): Array<{
-  name: string
-  schema: Record<string, unknown>
-  required: boolean
-  description?: string
-}> {
-  const properties = schema?.properties || {}
-  const requiredSet = new Set(Array.isArray(schema?.required) ? schema.required : [])
-
-  return Object.entries(properties).map(([name, propertySchema]) => ({
-    name,
-    schema: toOpenToolSchema(propertySchema),
-    required: requiredSet.has(name),
-    ...(propertySchema.description ? { description: propertySchema.description } : {}),
-  }))
-}
-
-function toOpenToolSchema(schema: JsonSchema | undefined): Record<string, unknown> {
-  const resolvedType = resolveSchemaType(schema?.type)
-  const result: Record<string, unknown> = {
-    type: resolvedType,
-  }
-
-  if (schema?.description) {
-    result.description = schema.description
-  }
-
-  if (Array.isArray(schema?.enum) && schema.enum.length) {
-    result.enum = schema.enum
-  }
-
-  if (schema?.items) {
-    result.items = toOpenToolSchema(schema.items)
-  }
-
-  if (schema?.properties && Object.keys(schema.properties).length) {
-    result.properties = Object.fromEntries(
-      Object.entries(schema.properties).map(([key, value]) => [key, toOpenToolSchema(value)])
-    )
-  }
-
-  if (Array.isArray(schema?.required) && schema.required.length) {
-    result.required = schema.required
-  }
-
-  return result
-}
-
-function resolveSchemaType(type: string | string[] | undefined): string {
-  if (Array.isArray(type)) {
-    if (type.includes('string')) return 'string'
-    if (type.includes('integer')) return 'integer'
-    if (type.includes('number')) return 'number'
-    if (type.includes('boolean')) return 'boolean'
-    if (type.includes('array')) return 'array'
-    if (type.includes('object')) return 'object'
-  }
-
-  switch (type) {
-    case 'integer':
-    case 'number':
-    case 'boolean':
-    case 'array':
-    case 'object':
-    case 'string':
-      return type
-    default:
-      return 'string'
   }
 }

@@ -1,18 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AppMenuPayload, BookmarkOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload, OmniboxOverlayPayload, UserMenuPayload } from '@/components/Browser/omniboxTypes';
+import type { AppMenuPayload, BookmarkOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload, OmniboxOverlayPayload } from '@/components/Browser/omniboxTypes';
 import { AppMenuOverlay } from '@/components/Browser/AppMenuOverlay';
 import { BookmarksOverlay, resolveBookmarksOverlayBounds } from '@/components/Browser/BookmarksOverlay';
 import { FindInPageOverlay, resolveFindInPageOverlayBounds } from '@/components/Browser/FindInPageOverlay';
 import { OmniboxEditMenuOverlay, resolveOmniboxEditMenuBounds } from '@/components/Browser/OmniboxEditMenuOverlay';
 import { OmniboxOverlay, resolveOmniboxOverlayBounds } from '@/components/Browser/OmniboxOverlay';
-import { ScriptRecordingOverlay } from '@/components/Browser/ScriptRecordingOverlay';
-import {
-  getDefaultScriptRunPosition,
-  resolveScriptRunOverlayBounds,
-  ScriptRunOverlayPanel,
-  type ScriptRunOverlaySnapshot,
-} from '@/components/Browser/ScriptRunOverlayPanel';
-import { UserMenuOverlay } from '@/components/Browser/UserMenuOverlay';
 import type { BookmarkItem } from '@/components/Browser/types';
 
 function findBookmarkItem(items: BookmarkItem[], id: string): BookmarkItem | null {
@@ -27,140 +19,41 @@ function findBookmarkItem(items: BookmarkItem[], id: string): BookmarkItem | nul
 }
 
 export const OverlayViewApp: React.FC = () => {
-  const SCRIPT_RUN_PANEL_SHOW_DELAY_MS = 350;
   const [omnibox, setOmnibox] = useState<OmniboxOverlayPayload | null>(null);
   const [omniboxEditMenu, setOmniboxEditMenu] = useState<OmniboxEditMenuPayload | null>(null);
   const [appMenu, setAppMenu] = useState<AppMenuPayload | null>(null);
-  const [userMenu, setUserMenu] = useState<UserMenuPayload | null>(null);
   const [bookmarksMenu, setBookmarksMenu] = useState<BookmarkOverlayPayload | null>(null);
   const [findInPage, setFindInPage] = useState<FindInPageOverlayPayload | null>(null);
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [bookmarkDrag, setBookmarkDrag] = useState<{ id: string; x: number; y: number } | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-  const [recordingOverlayVisible, setRecordingOverlayVisible] = useState(false);
-  const [scriptPanelBounds, setScriptPanelBounds] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-  const [scriptEntryRequestNonce, setScriptEntryRequestNonce] = useState(0);
-  const [scriptRunOverlay, setScriptRunOverlay] = useState<ScriptRunOverlaySnapshot | null>(null);
-  const [scriptRunPosition, setScriptRunPosition] = useState<{ x: number; y: number } | null>(null);
-  const hideTimerRef = useRef<number | null>(null);
-  const showDelayTimerRef = useRef<number | null>(null);
-  const pendingScriptRunRef = useRef<ScriptRunOverlaySnapshot | null>(null);
-  const activeRunIdRef = useRef<string | null>(null);
-  const dismissedRunIdRef = useRef<string | null>(null);
-  const scriptGroupActiveRef = useRef(false);
   const [windowMetrics, setWindowMetrics] = useState<{ width: number; height: number }>({
     width: Math.max(window.innerWidth || 0, 1),
     height: Math.max(window.innerHeight || 0, 1),
   });
 
-  const clearScriptRunHideTimer = useCallback(() => {
-    if (hideTimerRef.current) {
-      window.clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
-    }
-  }, []);
-
-  const clearScriptRunShowDelayTimer = useCallback(() => {
-    if (showDelayTimerRef.current) {
-      window.clearTimeout(showDelayTimerRef.current);
-      showDelayTimerRef.current = null;
-    }
-  }, []);
-
-  const clearPendingScriptRun = useCallback(() => {
-    clearScriptRunShowDelayTimer();
-    pendingScriptRunRef.current = null;
-  }, [clearScriptRunShowDelayTimer]);
-
-  const closeSidebarForScriptRun = useCallback(async () => {
-    await new Promise<void>((resolve) => {
-      let settled = false;
-      const cleanup = window.shellEventAPI.onSidebarSet((payload) => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        if (payload?.open) {
-          window.browserAPI?.toggleSidebar();
-        }
-        resolve();
-      });
-
-      window.shellEventAPI.requestSidebarState();
-      window.setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        resolve();
-      }, 500);
-    });
-  }, []);
-
-  const applyScriptRunOverlay = useCallback((payload: ScriptRunOverlaySnapshot) => {
-    activeRunIdRef.current = payload.runId;
-    setScriptRunOverlay(payload);
-    if (payload.status === 'running') {
-      clearScriptRunHideTimer();
-      return;
-    }
-    clearScriptRunHideTimer();
-    hideTimerRef.current = window.setTimeout(() => {
-      dismissedRunIdRef.current = null;
-      activeRunIdRef.current = null;
-      setScriptRunOverlay(null);
-    }, 5000);
-  }, [clearScriptRunHideTimer]);
-
-  const hideAndResetScriptRunOverlay = useCallback((dismissRunId?: string) => {
-    clearPendingScriptRun();
-    clearScriptRunHideTimer();
-    if (dismissRunId) {
-      dismissedRunIdRef.current = dismissRunId;
-    }
-    activeRunIdRef.current = null;
-    setScriptRunOverlay(null);
-  }, [clearPendingScriptRun, clearScriptRunHideTimer]);
-
   useEffect(() => {
     const removeOmniboxShow = window.shellEventAPI.onOmniboxShow((payload: OmniboxOverlayPayload) => {
-      if (scriptGroupActiveRef.current) return;
       setOmnibox(payload);
-      setUserMenu(null);
       setFindInPage(null);
     });
     const removeOmniboxUpdate = window.shellEventAPI.onOmniboxUpdate((payload: OmniboxOverlayPayload) => {
-      if (scriptGroupActiveRef.current) return;
       setOmnibox(payload);
-      setUserMenu(null);
     });
     const removeOmniboxHide = window.shellEventAPI.onOmniboxHide(() => {
       setOmnibox(null);
       setHoverIndex(null);
     });
     const removeOmniboxEditMenuShow = window.shellEventAPI.onOmniboxEditMenuShow((payload: OmniboxEditMenuPayload) => {
-      if (scriptGroupActiveRef.current) return;
       setOmniboxEditMenu(payload);
     });
     const removeOmniboxEditMenuHide = window.shellEventAPI.onOmniboxEditMenuHide(() => {
       setOmniboxEditMenu(null);
     });
-    const removeUserMenuShow = window.shellEventAPI.onUserMenuShow((payload: UserMenuPayload) => {
-      if (scriptGroupActiveRef.current) return;
-      // 用户菜单显示时仅清理 overlay 内部的 omnibox 状态，避免 request-close 回流把菜单边界清空。
-      setOmnibox(null);
-      setOmniboxEditMenu(null);
-      setHoverIndex(null);
-      setUserMenu(payload);
-      setFindInPage(null);
-    });
-    const removeUserMenuHide = window.shellEventAPI.onUserMenuHide(() => {
-      setUserMenu(null);
-    });
     const removeAppMenuShow = window.shellEventAPI.onAppMenuShow((payload: AppMenuPayload) => {
-      if (scriptGroupActiveRef.current) return;
       setOmnibox(null);
       setOmniboxEditMenu(null);
       setHoverIndex(null);
-      setUserMenu(null);
       setBookmarksMenu(null);
       setFindInPage(null);
       setAppMenu(payload);
@@ -169,11 +62,9 @@ export const OverlayViewApp: React.FC = () => {
       setAppMenu(null);
     });
     const removeBookmarksMenuShow = window.shellEventAPI.onBookmarksMenuShow((payload: BookmarkOverlayPayload) => {
-      if (scriptGroupActiveRef.current) return;
       setOmnibox(null);
       setOmniboxEditMenu(null);
       setHoverIndex(null);
-      setUserMenu(null);
       setFindInPage(null);
       setBookmarksMenu(payload);
     });
@@ -181,11 +72,9 @@ export const OverlayViewApp: React.FC = () => {
       setBookmarksMenu(null);
     });
     const removeFindInPageShow = window.shellEventAPI.onFindInPageShow((payload: FindInPageOverlayPayload) => {
-      if (scriptGroupActiveRef.current) return;
       setOmnibox(null);
       setOmniboxEditMenu(null);
       setHoverIndex(null);
-      setUserMenu(null);
       setAppMenu(null);
       setBookmarksMenu(null);
       setFindInPage(payload);
@@ -206,55 +95,6 @@ export const OverlayViewApp: React.FC = () => {
       }
       setBookmarkDrag(null);
     });
-    const removeScriptRunState = window.shellEventAPI.onScriptRunState((payload: ScriptRunOverlaySnapshot | null) => {
-      if (!payload || payload.visible === false) {
-        clearPendingScriptRun();
-        clearScriptRunHideTimer();
-        dismissedRunIdRef.current = null;
-        activeRunIdRef.current = null;
-        setScriptRunOverlay(null);
-        return;
-      }
-      if (dismissedRunIdRef.current && payload.runId === dismissedRunIdRef.current) {
-        return;
-      }
-      if (dismissedRunIdRef.current && payload.runId !== dismissedRunIdRef.current) {
-        dismissedRunIdRef.current = null;
-      }
-
-      const activeRunId = activeRunIdRef.current;
-      const pendingRunId = pendingScriptRunRef.current?.runId || null;
-      const isNewRunningStart = payload.status === 'running' && !activeRunId && !pendingRunId;
-
-      if (isNewRunningStart) {
-        pendingScriptRunRef.current = payload;
-        clearScriptRunShowDelayTimer();
-        showDelayTimerRef.current = window.setTimeout(() => {
-          showDelayTimerRef.current = null;
-          const pending = pendingScriptRunRef.current;
-          pendingScriptRunRef.current = null;
-          if (!pending) return;
-          if (dismissedRunIdRef.current && pending.runId === dismissedRunIdRef.current) return;
-          applyScriptRunOverlay(pending);
-        }, SCRIPT_RUN_PANEL_SHOW_DELAY_MS);
-        return;
-      }
-
-      if (pendingRunId && pendingRunId === payload.runId) {
-        pendingScriptRunRef.current = payload;
-        if (payload.status !== 'running') {
-          clearScriptRunShowDelayTimer();
-          const pending = pendingScriptRunRef.current;
-          pendingScriptRunRef.current = null;
-          if (!pending) return;
-          applyScriptRunOverlay(pending);
-        }
-        return;
-      }
-
-      clearPendingScriptRun();
-      applyScriptRunOverlay(payload);
-    });
     const removeWindowMetrics = window.shellEventAPI.onWindowMetrics((metrics) => {
       if (typeof metrics?.width === 'number' && typeof metrics?.height === 'number') {
         setWindowMetrics({ width: metrics.width, height: metrics.height });
@@ -270,8 +110,6 @@ export const OverlayViewApp: React.FC = () => {
       removeOmniboxHide();
       removeOmniboxEditMenuShow();
       removeOmniboxEditMenuHide();
-      removeUserMenuShow();
-      removeUserMenuHide();
       removeAppMenuShow();
       removeAppMenuHide();
       removeBookmarksMenuShow();
@@ -281,14 +119,9 @@ export const OverlayViewApp: React.FC = () => {
       removeFindInPageHide();
       removeBookmarksUpdate();
       removeBookmarkDragState();
-      removeScriptRunState();
       removeWindowMetrics();
-      clearPendingScriptRun();
-      clearScriptRunHideTimer();
-      activeRunIdRef.current = null;
-      dismissedRunIdRef.current = null;
     };
-  }, [applyScriptRunOverlay, clearPendingScriptRun, clearScriptRunHideTimer, clearScriptRunShowDelayTimer]);
+  }, []);
 
   useEffect(() => {
     if (!bookmarkDrag) return;
@@ -312,8 +145,6 @@ export const OverlayViewApp: React.FC = () => {
     };
   }, [bookmarkDrag]);
 
-  const scriptRunVisible = Boolean(scriptRunOverlay?.visible);
-  const scriptGroupVisible = Boolean(scriptRunVisible || recordingOverlayVisible);
   const viewportBounds = useMemo(
     () => ({
       x: 0,
@@ -323,11 +154,7 @@ export const OverlayViewApp: React.FC = () => {
     }),
     [windowMetrics],
   );
-  const activeGroup: 'none' | 'script' | 'usermenu' | 'appmenu' | 'bookmarks' | 'omnibox' | 'find' = scriptGroupVisible
-    ? 'script'
-    : userMenu
-      ? 'usermenu'
-    : appMenu
+  const activeGroup: 'none' | 'appmenu' | 'bookmarks' | 'omnibox' | 'find' = appMenu
       ? 'appmenu'
     : bookmarksMenu
       ? 'bookmarks'
@@ -345,10 +172,6 @@ export const OverlayViewApp: React.FC = () => {
     window.browserAPI?.selectOmniboxSuggestion(url);
   }, []);
 
-  const handleCloseUserMenu = useCallback(() => {
-    window.browserAPI?.hideUserMenu();
-  }, []);
-
   const handleCloseAppMenu = useCallback(() => {
     window.browserAPI?.hideAppMenu();
   }, []);
@@ -363,24 +186,6 @@ export const OverlayViewApp: React.FC = () => {
 
   const handleCloseOmniboxEditMenu = useCallback(() => {
     window.browserAPI?.hideOmniboxEditMenu();
-  }, []);
-
-  const handleStopScriptRun = useCallback(async (runId: string) => {
-    hideAndResetScriptRunOverlay(runId);
-    try {
-      await window.browserAPI?.stopScriptRun(runId);
-    } catch (error) {
-      console.warn('[OverlayViewApp] 停止脚本回放失败', error);
-    }
-  }, [hideAndResetScriptRunOverlay]);
-
-  const handleOpenScriptRecordingEntry = useCallback(() => {
-    setOmnibox(null);
-    setHoverIndex(null);
-    setUserMenu(null);
-    setScriptPanelBounds(null);
-    setRecordingOverlayVisible(true);
-    setScriptEntryRequestNonce((prev) => prev + 1);
   }, []);
 
   useEffect(() => {
@@ -420,81 +225,14 @@ export const OverlayViewApp: React.FC = () => {
     () => (findInPage ? resolveFindInPageOverlayBounds(findInPage, windowMetrics) : null),
     [findInPage, windowMetrics],
   );
-  const scriptRunBounds = useMemo(() => {
-    if (!scriptRunOverlay?.visible || !scriptRunPosition) return null;
-    return resolveScriptRunOverlayBounds(scriptRunPosition, windowMetrics);
-  }, [scriptRunOverlay, scriptRunPosition, windowMetrics]);
-
-  useEffect(() => {
-    if (!scriptRunVisible) return;
-    void closeSidebarForScriptRun();
-  }, [closeSidebarForScriptRun, scriptRunVisible]);
-
-  useEffect(() => {
-    if (!scriptRunOverlay?.visible) {
-      setScriptRunPosition(null);
-      return;
-    }
-    setScriptRunPosition((prev) => prev ?? getDefaultScriptRunPosition(windowMetrics));
-  }, [scriptRunOverlay?.runId, scriptRunOverlay?.visible, windowMetrics]);
-
-  useEffect(() => {
-    scriptGroupActiveRef.current = scriptGroupVisible;
-  }, [scriptGroupVisible]);
-
-  useEffect(() => {
-    if (!scriptGroupVisible) return;
-    if (omnibox) {
-      setOmnibox(null);
-      setOmniboxEditMenu(null);
-      setHoverIndex(null);
-      window.browserAPI?.hideOmnibox();
-    }
-    if (omniboxEditMenu) {
-      setOmniboxEditMenu(null);
-      window.browserAPI?.hideOmniboxEditMenu();
-    }
-    if (userMenu) {
-      setUserMenu(null);
-      window.browserAPI?.hideUserMenu();
-    }
-    if (appMenu) {
-      setAppMenu(null);
-      window.browserAPI?.hideAppMenu();
-    }
-    if (bookmarksMenu) {
-      setBookmarksMenu(null);
-      window.browserAPI?.hideBookmarksMenu();
-    }
-    if (findInPage) {
-      setFindInPage(null);
-      window.browserAPI?.hideFindInPage();
-    }
-  }, [appMenu, bookmarksMenu, findInPage, omnibox, omniboxEditMenu, scriptGroupVisible, userMenu]);
-
-  useEffect(() => {
-    if (scriptGroupVisible) return;
-    setScriptPanelBounds(null);
-  }, [scriptGroupVisible]);
-
   const isOverlayActive = activeGroup !== 'none' || Boolean(omniboxEditMenu) || Boolean(bookmarkDrag);
-  const overlayRootPointerClass = activeGroup === 'usermenu' || activeGroup === 'appmenu' || activeGroup === 'bookmarks' || activeGroup === 'find' || Boolean(omniboxEditMenu)
+  const overlayRootPointerClass = activeGroup === 'appmenu' || activeGroup === 'bookmarks' || activeGroup === 'find' || Boolean(omniboxEditMenu)
     || Boolean(bookmarkDrag)
     ? 'pointer-events-auto'
     : 'pointer-events-none';
   const overlayViewBounds = useMemo(() => {
     if (!isOverlayActive) return null;
     if (omniboxEditMenu) {
-      return viewportBounds;
-    }
-    if (activeGroup === 'script' && !scriptRunVisible) {
-      return scriptPanelBounds;
-    }
-    if (activeGroup === 'script' && scriptRunVisible) {
-      return scriptRunBounds;
-    }
-    if (activeGroup === 'usermenu') {
-      // 用户菜单需要覆盖整个窗口，才能稳定接收菜单外点击并关闭自身。
       return viewportBounds;
     }
     if (activeGroup === 'appmenu') {
@@ -519,9 +257,6 @@ export const OverlayViewApp: React.FC = () => {
     omniboxBounds,
     bookmarksBounds,
     findInPageBounds,
-    scriptPanelBounds,
-    scriptRunBounds,
-    scriptRunVisible,
     omniboxEditMenu,
     bookmarkDrag,
     viewportBounds,
@@ -554,15 +289,6 @@ export const OverlayViewApp: React.FC = () => {
           payload={omniboxEditMenu}
           viewport={windowMetrics}
           onClose={handleCloseOmniboxEditMenu}
-        />
-      )}
-
-      {activeGroup === 'usermenu' && userMenu && (
-        <UserMenuOverlay
-          payload={userMenu}
-          viewport={windowMetrics}
-          onClose={handleCloseUserMenu}
-          onScriptRecordEntry={handleOpenScriptRecordingEntry}
         />
       )}
 
@@ -612,25 +338,6 @@ export const OverlayViewApp: React.FC = () => {
         </div>
       )}
 
-      <ScriptRecordingOverlay
-        windowMetrics={windowMetrics}
-        hasOmniboxOverlay={activeGroup === 'omnibox'}
-        entryRequestNonce={scriptEntryRequestNonce}
-        suspended={scriptRunVisible}
-        onOverlayVisibleChange={setRecordingOverlayVisible}
-        onPanelBoundsChange={setScriptPanelBounds}
-      />
-
-      {scriptRunOverlay && scriptRunOverlay.visible && (
-        <ScriptRunOverlayPanel
-          state={scriptRunOverlay}
-          viewport={windowMetrics}
-          position={scriptRunPosition ?? getDefaultScriptRunPosition(windowMetrics)}
-          onPositionChange={setScriptRunPosition}
-          onClose={() => void handleStopScriptRun(scriptRunOverlay.runId)}
-          contained
-        />
-      )}
     </div>
   );
 };

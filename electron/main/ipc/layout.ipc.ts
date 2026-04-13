@@ -5,7 +5,7 @@ function isAssistantDisabledUrl(url: string | undefined | null) {
   if (typeof url !== 'string' || !url) return false
   const lower = url.toLowerCase()
   if (lower.startsWith('bret://')) return true
-  return /\/(?:new-tab|bret-(?:settings|history|downloads|tools|agent|error))\.html(?:$|[?#])/.test(lower)
+  return /\/(?:new-tab|bret-(?:settings|history|downloads|agent|error))\.html(?:$|[?#])/.test(lower)
 }
 
 /**
@@ -53,9 +53,41 @@ export function registerLayoutHandlers(context: ManagerContext) {
     event.sender.send('browser:history:update', context.tabManager.getHistoryRecords())
   })
 
+  ipcMain.handle('browser:history:query', async (_event, options) => {
+    if (!context.tabManager || !options || typeof options !== 'object') return null
+    return context.tabManager.queryHistoryRecords(options)
+  })
+
+  ipcMain.handle('browser:history:remove', async (_event, id) => {
+    if (!context.tabManager || typeof id !== 'string' || !id) return false
+    return context.tabManager.removeHistoryRecord(id)
+  })
+
+  ipcMain.handle('browser:history:clear', async () => {
+    if (!context.tabManager) return false
+    context.tabManager.clearHistoryRecords()
+    return true
+  })
+
   ipcMain.on('shell:downloads:active:sync:request', (event) => {
     if (!context.tabManager) return
     event.sender.send('browser:downloads:active-update', context.tabManager.getActiveDownloadIndicator())
+  })
+
+  ipcMain.handle('browser:downloads:query', async (_event, options) => {
+    if (!context.tabManager || !options || typeof options !== 'object') return null
+    return context.tabManager.queryDownloadRecords(options)
+  })
+
+  ipcMain.handle('browser:downloads:remove', async (_event, id) => {
+    if (!context.tabManager || typeof id !== 'string' || !id) return false
+    return context.tabManager.removeDownloadRecord(id)
+  })
+
+  ipcMain.handle('browser:downloads:clear', async () => {
+    if (!context.tabManager) return false
+    context.tabManager.clearDownloadRecords()
+    return true
   })
 
   // 请求窗口尺寸

@@ -1,8 +1,6 @@
 import { ipcRenderer, contextBridge } from 'electron'
-import { isAgentPage, isSettingsPage, isShellViewPage, isToolsPage, resolveDevServerOrigin } from './pageGuards'
-import type { AuthStateChangedPayload } from '../../shared/contracts/auth'
+import { isAgentPage, isDownloadsPage, isHistoryPage, isSettingsPage, isShellViewPage, resolveDevServerOrigin } from './pageGuards'
 import type { BrowserSettings } from '../../shared/contracts/browserSettings'
-import type { OverlayRecordingStateSnapshot } from '../../shared/contracts/recording'
 import type { ToolCall } from '../main/agent-runtime/toolTypes'
 
 const DEV_SERVER_ORIGIN = resolveDevServerOrigin(process.env.VITE_DEV_SERVER_URL)
@@ -76,13 +74,6 @@ type BookmarkOverlayPayload = {
   } | null
   activeTabId?: number | null
 }
-type UserMenuPayload = {
-  rect: OverlayRect
-  user: {
-    id: string
-    username: string
-  }
-}
 type AppMenuPayload = {
   rect: OverlayRect
 }
@@ -96,6 +87,19 @@ type FindInPageOverlayPayload = {
   query: string
   activeMatchOrdinal: number
   matches: number
+}
+type HistoryBucket = 'today' | 'week' | 'month' | 'older'
+type HistoryQueryPayload = {
+  bucket: HistoryBucket
+  query?: string
+  limit?: number
+  offset?: number
+}
+type DownloadBucket = 'today' | 'week' | 'month' | 'older'
+type DownloadQueryPayload = {
+  bucket: DownloadBucket
+  limit?: number
+  offset?: number
 }
 
 function onIpcEvent<T>(channel: string, listener: (payload: T) => void): Cleanup {
@@ -132,8 +136,6 @@ const browserBridge = {
   selectOmniboxSuggestion: (url: string) => ipcRenderer.send('shell:omnibox:select', { url }),
   performOmniboxEditAction: (action: 'copy' | 'paste') => ipcRenderer.send('shell:omnibox:edit-action', { action }),
   focusOmnibox: () => ipcRenderer.send('shell:omnibox:focus'),
-  showUserMenu: (payload: UserMenuPayload) => ipcRenderer.send('shell:overlay:usermenu:show', payload),
-  hideUserMenu: () => ipcRenderer.send('shell:overlay:usermenu:hide'),
   showBookmarksMenu: (payload: BookmarkOverlayPayload) => ipcRenderer.send('shell:overlay:bookmarks:show', payload),
   hideBookmarksMenu: () => ipcRenderer.send('shell:overlay:bookmarks:hide'),
   showAppMenu: (payload: AppMenuPayload) => ipcRenderer.send('shell:overlay:appmenu:show', payload),
@@ -145,9 +147,6 @@ const browserBridge = {
   updateFindInPageQuery: (query: string) => ipcRenderer.send('shell:find:query', { query }),
   findInPageNext: () => ipcRenderer.send('shell:find:next'),
   findInPagePrevious: () => ipcRenderer.send('shell:find:previous'),
-  stopScriptRun: (runId?: string) => ipcRenderer.invoke('shell:script-run:stop', { runId }),
-  getRecordingStateSnapshot: () => ipcRenderer.invoke('shell:recording:state:snapshot'),
-  refreshRecordingState: () => ipcRenderer.send('shell:recording:state:refresh'),
   
   // Navigation
   navigate: (id: number, url: string) => ipcRenderer.send('shell:navigate', { id, url }),
@@ -177,8 +176,6 @@ const shellEventBridge = {
   onOmniboxHide: (listener: () => void) => onIpcSignal('overlay:omnibox:hide', listener),
   onOmniboxEditMenuShow: (listener: (payload: OmniboxEditMenuPayload) => void) => onIpcEvent('overlay:omnibox-edit-menu:show', listener),
   onOmniboxEditMenuHide: (listener: () => void) => onIpcSignal('overlay:omnibox-edit-menu:hide', listener),
-  onUserMenuShow: (listener: (payload: unknown) => void) => onIpcEvent('overlay:usermenu:show', listener),
-  onUserMenuHide: (listener: () => void) => onIpcSignal('overlay:usermenu:hide', listener),
   onBookmarksMenuShow: (listener: (payload: BookmarkOverlayPayload) => void) => onIpcEvent('overlay:bookmarks:show', listener),
   onBookmarksMenuHide: (listener: () => void) => onIpcSignal('overlay:bookmarks:hide', listener),
   onAppMenuShow: (listener: (payload: AppMenuPayload) => void) => onIpcEvent('overlay:appmenu:show', listener),
@@ -188,8 +185,6 @@ const shellEventBridge = {
   onFindInPageUpdate: (listener: (payload: FindInPageOverlayPayload) => void) => onIpcEvent('overlay:find:update', listener),
   onFindInPageHide: (listener: () => void) => onIpcSignal('overlay:find:hide', listener),
   onFindInPageRequest: (listener: () => void) => onIpcSignal('find:request-open', listener),
-  onScriptRunState: (listener: (payload: unknown) => void) => onIpcEvent('overlay:script-run:state', listener),
-  onRecordingState: (listener: (payload: OverlayRecordingStateSnapshot | null) => void) => onIpcEvent('overlay:recording:state', listener),
   onTabCreated: (listener: (payload: unknown) => void) => onIpcEvent('tab:created', listener),
   onTabUpdated: (listener: (payload: TabUpdatedPayload) => void) => onIpcEvent('tab:updated', listener),
   onTabActive: (listener: (payload: TabIdPayload) => void) => onIpcEvent('tab:active', listener),
@@ -212,25 +207,10 @@ const shellEventBridge = {
   onOmniboxFocus: (listener: () => void) => onIpcSignal('omnibox:focus', listener),
 }
 
-const recordingBridge = {
-  start: () => ipcRenderer.invoke('shell:recording:start'),
-  stop: () => ipcRenderer.invoke('shell:recording:stop'),
-  getState: () => ipcRenderer.invoke('shell:recording:state:get'),
-  clearState: () => ipcRenderer.invoke('shell:recording:state:clear'),
-  deleteActionAt: (index: number) => ipcRenderer.invoke('shell:recording:action:delete', { index }),
-  previewExecuteJSAt: (index: number) => ipcRenderer.invoke('shell:recording:action:preview-js', { index }),
-  setMode: (payload: {
-    extractMode?: boolean
-    extractType?: 'text' | 'html' | 'attribute'
-    aiExtractMode?: boolean
-    aiFormFillMode?: boolean
-  }) => ipcRenderer.invoke('shell:recording:mode:set', payload),
-}
-
 const agentBridge = {
   readPage: () => ipcRenderer.invoke('agent:read-page'),
   executeTool: (toolCall: ToolCall) => ipcRenderer.invoke('agent:tool', toolCall),
-  createSession: () => ipcRenderer.invoke('agent:session:create'),
+  createSession: (options?: { surface?: 'sidebar' | 'fullpage' }) => ipcRenderer.invoke('agent:session:create', options),
   listSessions: () => ipcRenderer.invoke('agent:session:list'),
   getSession: (sessionId: string) => ipcRenderer.invoke('agent:session:get', sessionId),
   listModels: () => ipcRenderer.invoke('agent:model:list'),
@@ -241,41 +221,16 @@ const agentBridge = {
   onStreamEvent: (listener: (payload: unknown) => void) => onIpcEvent('agent:stream-event', listener),
 }
 
-const TOOLS_PAGE_ALLOWED_TOOLS = new Set(['scriptRun'])
-
-const toolsAgentBridge = {
-  executeTool: async (toolCall: ToolCall) => {
-    const toolName = typeof toolCall?.name === 'string' ? toolCall.name : ''
-    if (!TOOLS_PAGE_ALLOWED_TOOLS.has(toolName)) {
-      return {
-        success: false,
-        error: {
-          type: 'policy',
-          message: `bret://tools 仅允许调用: ${Array.from(TOOLS_PAGE_ALLOWED_TOOLS).join(', ')}`,
-        },
-      }
-    }
-    return ipcRenderer.invoke('agent:tool', toolCall)
-  },
+const historyBridge = {
+  queryHistory: (payload: HistoryQueryPayload) => ipcRenderer.invoke('browser:history:query', payload),
+  clearHistory: () => ipcRenderer.invoke('browser:history:clear'),
+  removeHistoryRecord: (id: string) => ipcRenderer.invoke('browser:history:remove', id),
 }
 
-const authBridge = {
-  check: () => ipcRenderer.invoke('auth:check'),
-  login: (username: string, password: string) =>
-    ipcRenderer.invoke('auth:login', { username, password }),
-  register: (username: string, password: string) =>
-    ipcRenderer.invoke('auth:register', { username, password }),
-  getToken: () => ipcRenderer.invoke('auth:token'),
-  logout: () => ipcRenderer.send('auth:logout'),
-  onStateChanged: (callback: (data: AuthStateChangedPayload) => void) => {
-    const subscription = (_event: Electron.IpcRendererEvent, data: AuthStateChangedPayload) => callback(data)
-    ipcRenderer.on('auth:state-changed', subscription)
-    return () => ipcRenderer.removeListener('auth:state-changed', subscription)
-  },
-}
-
-const backendBridge = {
-  getConfig: () => ipcRenderer.invoke('backend:get-config'),
+const downloadsBridge = {
+  queryDownloads: (payload: DownloadQueryPayload) => ipcRenderer.invoke('browser:downloads:query', payload),
+  clearDownloads: () => ipcRenderer.invoke('browser:downloads:clear'),
+  removeDownloadRecord: (id: string) => ipcRenderer.invoke('browser:downloads:remove', id),
 }
 
 const currentUrl = parseCurrentUrl()
@@ -284,19 +239,15 @@ const isShellPage = currentUrl ? isShellViewPage(currentUrl, DEV_SERVER_ORIGIN) 
 if (currentUrl && isShellPage) {
   contextBridge.exposeInMainWorld('shellEventAPI', shellEventBridge)
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
-  contextBridge.exposeInMainWorld('recordingAPI', recordingBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
-  contextBridge.exposeInMainWorld('authAPI', authBridge)
-  contextBridge.exposeInMainWorld('backendAPI', backendBridge)
-} else if (currentUrl && isToolsPage(currentUrl)) {
-  contextBridge.exposeInMainWorld('agentAPI', toolsAgentBridge)
-  contextBridge.exposeInMainWorld('authAPI', authBridge)
 } else if (currentUrl && isSettingsPage(currentUrl)) {
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
-  contextBridge.exposeInMainWorld('authAPI', authBridge)
+} else if (currentUrl && isHistoryPage(currentUrl)) {
+  contextBridge.exposeInMainWorld('historyAPI', historyBridge)
+} else if (currentUrl && isDownloadsPage(currentUrl)) {
+  contextBridge.exposeInMainWorld('downloadsAPI', downloadsBridge)
 } else if (currentUrl && isAgentPage(currentUrl)) {
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
-  contextBridge.exposeInMainWorld('authAPI', authBridge)
 }
 
 if (!isShellPage && typeof window !== 'undefined' && typeof document !== 'undefined') {

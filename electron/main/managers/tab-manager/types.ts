@@ -32,7 +32,7 @@ export type NetworkRequestEntry = {
   timestamp: number
 }
 
-export type InternalPageName = 'downloads' | 'settings' | 'history' | 'tools' | 'agent'
+export type InternalPageName = 'downloads' | 'settings' | 'history' | 'agent'
 
 export type DownloadRecordState = 'in_progress' | 'paused' | 'completed' | 'cancelled' | 'interrupted'
 
@@ -48,6 +48,21 @@ export type DownloadRecord = {
   completedAt?: number
 }
 
+export type DownloadBucket = 'today' | 'week' | 'month' | 'older'
+
+export type DownloadQueryOptions = {
+  bucket: DownloadBucket
+  limit?: number
+  offset?: number
+}
+
+export type DownloadQueryResult = {
+  bucket: DownloadBucket
+  records: DownloadRecord[]
+  total: number
+  hasMore: boolean
+}
+
 export type HistoryRecord = {
   id: string
   url: string
@@ -55,6 +70,22 @@ export type HistoryRecord = {
   favicon?: string
   lastVisited: number
   visitCount: number
+}
+
+export type HistoryBucket = 'today' | 'week' | 'month' | 'older'
+
+export type HistoryQueryOptions = {
+  bucket: HistoryBucket
+  query?: string
+  limit?: number
+  offset?: number
+}
+
+export type HistoryQueryResult = {
+  bucket: HistoryBucket
+  records: HistoryRecord[]
+  total: number
+  hasMore: boolean
 }
 
 export type BookmarkFolder = {

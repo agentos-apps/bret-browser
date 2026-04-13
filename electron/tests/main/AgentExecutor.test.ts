@@ -10,13 +10,6 @@ const mocks = vi.hoisted(() => ({
   dispatchVisualMock: vi.fn<() => Promise<ActionResult>>(),
   buildCaptureRectMock: vi.fn(),
   readPageFromTabMock: vi.fn(),
-  scriptLibraryGetMock: vi.fn(),
-  scriptLibraryListMock: vi.fn(),
-  scriptLibraryUpsertMock: vi.fn(),
-  scriptLibraryRemoveMock: vi.fn(),
-  scriptLibraryImportMock: vi.fn(),
-  scriptRunnerRunMock: vi.fn(),
-  scriptRunnerStopMock: vi.fn(),
 }))
 
 vi.mock('../../main/agent-runtime', () => ({
@@ -41,23 +34,6 @@ vi.mock('../../main/agent-runtime/readPage', () => ({
 
 vi.mock('../../main/agent-runtime/refStore', () => ({
   RefStore: class {},
-}))
-
-vi.mock('../../main/agent-runtime/scriptLibrary', () => ({
-  ScriptLibrary: class {
-    get = mocks.scriptLibraryGetMock
-    list = mocks.scriptLibraryListMock
-    upsert = mocks.scriptLibraryUpsertMock
-    remove = mocks.scriptLibraryRemoveMock
-    importFromFile = mocks.scriptLibraryImportMock
-  },
-}))
-
-vi.mock('../../main/managers/ScriptRunner', () => ({
-  ScriptRunner: class {
-    run = mocks.scriptRunnerRunMock
-    stop = mocks.scriptRunnerStopMock
-  },
 }))
 
 import { AgentExecutor } from '../../main/managers/AgentExecutor'
@@ -153,39 +129,6 @@ describe('AgentExecutor', () => {
       success: true,
       extracted_content: JSON.stringify({ ok: true, value: 42 }),
       metadata: { result: { ok: true, value: 42 } },
-    })
-  })
-
-  it('执行脚本读取时校验 id，并返回脚本内容', async () => {
-    mocks.scriptLibraryGetMock.mockResolvedValue({
-      id: 'script-1',
-      name: '示例脚本',
-      script: 'console.log(1)',
-    })
-    const { executor } = createExecutor()
-
-    const success = await executor.executeTool({
-      name: 'scriptGet',
-      args: { id: 'script-1' },
-    })
-    const failure = await executor.executeTool({
-      name: 'scriptGet',
-      args: {},
-    })
-
-    expect(success).toMatchObject({
-      success: true,
-      metadata: {
-        script: {
-          id: 'script-1',
-          name: '示例脚本',
-          script: 'console.log(1)',
-        },
-      },
-    })
-    expect(failure).toMatchObject({
-      success: false,
-      error: { type: 'validation', message: '必须提供脚本 id' },
     })
   })
 

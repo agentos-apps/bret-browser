@@ -34,6 +34,7 @@ describe('browserShortcuts', () => {
       goBackActiveTab: vi.fn(),
       goForwardActiveTab: vi.fn(),
       reloadActiveTab: vi.fn(),
+      forceReloadActiveTab: vi.fn(),
       switchToLastTab: vi.fn(),
       switchToTabByIndex: vi.fn(),
     }
@@ -48,12 +49,19 @@ describe('browserShortcuts', () => {
     bindBrowserShortcuts(webContents as never, actions)
 
     webContents.emitBeforeInput({ type: 'keyDown', key: 'l', ...primaryInput })
-    webContents.emitBeforeInput({ type: 'keyDown', key: 'r', ...primaryInput })
     webContents.emitBeforeInput({ type: 'keyDown', key: 'f', ...primaryInput })
     webContents.emitBeforeInput({ type: 'keyDown', key: 't', ...primaryInput })
     webContents.emitBeforeInput({ type: 'keyDown', key: 'w', ...primaryInput })
     webContents.emitBeforeInput({ type: 'keyDown', key: '1', ...primaryInput })
     webContents.emitBeforeInput({ type: 'keyDown', key: '9', ...primaryInput })
+
+    if (process.platform === 'darwin') {
+      webContents.emitBeforeInput({ type: 'keyDown', key: 'r', control: false, meta: true, alt: false, shift: false })
+      webContents.emitBeforeInput({ type: 'keyDown', key: 'r', control: false, meta: true, alt: false, shift: true })
+    } else {
+      webContents.emitBeforeInput({ type: 'keyDown', key: 'F5', control: false, meta: false, alt: false, shift: false })
+      webContents.emitBeforeInput({ type: 'keyDown', key: 'F5', control: false, meta: false, alt: false, shift: true })
+    }
 
     if (process.platform === 'darwin') {
       webContents.emitBeforeInput({ type: 'keyDown', key: '[', control: false, meta: true, alt: false, shift: false })
@@ -65,6 +73,7 @@ describe('browserShortcuts', () => {
 
     expect(actions.focusOmnibox).toHaveBeenCalledTimes(1)
     expect(actions.reloadActiveTab).toHaveBeenCalledTimes(1)
+    expect(actions.forceReloadActiveTab).toHaveBeenCalledTimes(1)
     expect(actions.showFindInPage).toHaveBeenCalledTimes(1)
     expect(actions.createTab).toHaveBeenCalledTimes(1)
     expect(actions.closeActiveTab).toHaveBeenCalledTimes(1)
@@ -87,6 +96,7 @@ describe('browserShortcuts', () => {
     const createTab = vi.fn()
     const closeTab = vi.fn()
     const reload = vi.fn()
+    const reloadIgnoringCache = vi.fn()
     const goBack = vi.fn()
     const goForward = vi.fn()
     const showFindInPage = vi.fn()
@@ -96,13 +106,14 @@ describe('browserShortcuts', () => {
     const getActiveTabId = vi.fn(() => 12)
 
     const actions = createBrowserShortcutActionContext({
-      tabManager: { createTab, closeTab, reload, goBack, goForward, showFindInPage, setActiveTab, listTabs, getActiveTabId },
+      tabManager: { createTab, closeTab, reload, reloadIgnoringCache, goBack, goForward, showFindInPage, setActiveTab, listTabs, getActiveTabId },
       shellViewManager: { focusOmnibox },
     } as never)
 
     actions.createTab()
     actions.closeActiveTab()
     actions.reloadActiveTab()
+    actions.forceReloadActiveTab()
     actions.showFindInPage()
     actions.goBackActiveTab()
     actions.goForwardActiveTab()
@@ -113,6 +124,7 @@ describe('browserShortcuts', () => {
     expect(createTab).toHaveBeenCalledTimes(1)
     expect(closeTab).toHaveBeenCalledWith(12)
     expect(reload).toHaveBeenCalledWith(12)
+    expect(reloadIgnoringCache).toHaveBeenCalledWith(12)
     expect(showFindInPage).toHaveBeenCalledTimes(1)
     expect(goBack).toHaveBeenCalledWith(12)
     expect(goForward).toHaveBeenCalledWith(12)
@@ -125,6 +137,7 @@ describe('browserShortcuts', () => {
     const createTab = vi.fn()
     const closeTab = vi.fn()
     const reload = vi.fn()
+    const reloadIgnoringCache = vi.fn()
     const goBack = vi.fn()
     const goForward = vi.fn()
     const showFindInPage = vi.fn()
@@ -135,6 +148,7 @@ describe('browserShortcuts', () => {
         createTab,
         closeTab,
         reload,
+        reloadIgnoringCache,
         goBack,
         goForward,
         showFindInPage,
@@ -149,14 +163,16 @@ describe('browserShortcuts', () => {
     items[0].click?.(undefined as never, undefined as never, undefined as never)
     items[1].click?.(undefined as never, undefined as never, undefined as never)
     items[2].click?.(undefined as never, undefined as never, undefined as never)
-    items[4].click?.(undefined as never, undefined as never, undefined as never)
+    items[3].click?.(undefined as never, undefined as never, undefined as never)
     items[5].click?.(undefined as never, undefined as never, undefined as never)
-    items[7].click?.(undefined as never, undefined as never, undefined as never)
+    items[6].click?.(undefined as never, undefined as never, undefined as never)
     items[8].click?.(undefined as never, undefined as never, undefined as never)
+    items[9].click?.(undefined as never, undefined as never, undefined as never)
 
     expect(focusOmnibox).toHaveBeenCalledTimes(1)
     expect(showFindInPage).toHaveBeenCalledTimes(1)
     expect(reload).toHaveBeenCalledWith(3)
+    expect(reloadIgnoringCache).toHaveBeenCalledWith(3)
     expect(goBack).toHaveBeenCalledWith(3)
     expect(goForward).toHaveBeenCalledWith(3)
     expect(createTab).toHaveBeenCalledTimes(1)

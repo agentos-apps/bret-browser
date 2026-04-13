@@ -178,6 +178,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({
   const blurTimeoutRef = useRef<number | null>(null);
   const focusRetryTimeoutRef = useRef<number | null>(null);
   const focusRetryTokenRef = useRef(0);
+  const isComposingRef = useRef(false);
   const activeTabRef = useRef<Tab | null>(activeTab);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -553,6 +554,10 @@ export const Omnibox: React.FC<OmniboxProps> = ({
   };
 
   const handleNavigate = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || isComposingRef.current || e.nativeEvent.keyCode === 229) {
+      return;
+    }
+
     if (e.key === 'ArrowDown') {
       if (!suggestions.length) return;
       e.preventDefault();
@@ -693,6 +698,12 @@ export const Omnibox: React.FC<OmniboxProps> = ({
           text-[var(--text)] text-[14px] truncate select-text placeholder:text-[var(--text-faint)] focus:border-transparent focus:shadow-none"
           value={urlInput}
           onChange={handleInputChange}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={() => {
+            isComposingRef.current = false;
+          }}
           onKeyDown={handleNavigate}
           onFocus={handleInputFocus}
           onBlur={handleInputBlur}

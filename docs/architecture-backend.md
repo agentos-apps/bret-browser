@@ -118,35 +118,19 @@ graph TB
     
     %% 浏览器管理
     BrowserMgr -->|创建/切换实例状态| BrowserInstance
-    BrowserMgr -->|委托 Electron 工具调用| BretBrowserTools
-    
     %% LLM 管理
     LLMMgr -->|加载配置| LLMConfig
-    AgentMgr -->|获取配置| LLMMgr
     
     %% 数据持久化
     Handler -.->|读写| BoltDB
-    AgentMgr -.->|读写| BoltDB
     BrowserMgr -.->|读写| BoltDB
     LLMMgr -.->|读写| BoltDB
-    MCPServer -.->|读写| BoltDB
     
     BoltDB -->|存储| User
-    BoltDB -->|存储| AgentSession
     BoltDB -->|存储| BrowserInstanceModel
     BoltDB -->|存储| LLMConfigModel
-    BoltDB -->|存储| MCPServiceModel
     BoltDB -->|存储| Script
     
-    %% 回调注册
-    ElectronApp -->|注册回调地址| ToolRegistry
-    CallbackRegistry -->|存储映射| ClientCallbacks[(Client ID → Callback URL)]
-    
-    style AgentMgr fill:#E94B3C
-    style AgentLLM fill:#F39C12
-    style CallbackRegistry fill:#50C878
-    style BretBrowserTools fill:#50C878
-    style MCPServer fill:#9B59B6
     style BoltDB fill:#3498DB
 ```
 
@@ -164,18 +148,7 @@ graph TB
 ##### Handler (主处理器)
 - 管理浏览器实例的 CRUD 操作
 - 管理 LLM 配置的 CRUD 操作
-- 管理 MCP 服务的 CRUD 操作
 - 用户认证和授权
-
-##### AgentHandler (Agent 处理器)
-- 创建和管理 Agent 会话
-- 处理 Agent 消息发送
-- 管理会话历史记录
-
-##### ToolRegistryHandler (工具注册处理器)
-- 接收 Electron App 的回调地址注册
-- 维护 `client_id` 到回调 URL 的映射
-- 提供工具列表查询接口
 
 ##### ChatHandler (聊天处理器)
 - 提供简化的聊天 API

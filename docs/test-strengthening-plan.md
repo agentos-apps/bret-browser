@@ -128,21 +128,12 @@ backend/
       auth_flow_test.go
       scripts_crud_test.go
       llm_configs_test.go
-      mcp_services_test.go
-      tool_register_test.go
-    agent/
-      session_flow_test.go
-      tool_call_bridge_test.go
-    bridge/
-      callback_registry_integration_test.go
 ```
 
 说明：
 
 - `helpers/` 统一放测试工厂、临时数据库、认证 header 构造、假依赖。
 - `api/` 放 HTTP 路由和 handler 级集成测试。
-- `agent/` 放会话、上下文、工具调用场景测试。
-- `bridge/` 放 Electron callback 桥接相关测试。
 
 ### electron
 

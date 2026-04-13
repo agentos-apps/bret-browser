@@ -4,7 +4,6 @@ export const INTERNAL_PAGE_FILE_MAP: Record<InternalPageName, string> = {
   downloads: 'bret-downloads.html',
   settings: 'bret-settings.html',
   history: 'bret-history.html',
-  tools: 'bret-tools.html',
   agent: 'bret-agent.html',
 }
 

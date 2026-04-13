@@ -703,97 +703,6 @@
         </div>
       </div>
 
-      <div class="section">
-        <h2 class="section-title">LLM 管理</h2>
-        <div class="group">
-          <article class="row">
-            <div class="llm-toolbar">
-              <div>
-                <div class="row-title">用户 LLM 配置</div>
-                <div class="row-desc">Provider 提供常见选项，同时包含 OpenAI 标准与 Anthropic 标准；填写了 Base URL 会优先生效。新建会话会优先使用你的默认 LLM；未设置时自动回退系统内置 LLM。</div>
-              </div>
-              <div class="actions">
-                <button type="button" data-action="llm-refresh">刷新 LLM</button>
-                <button type="button" class="primary" data-action="llm-new">新建 LLM</button>
-              </div>
-            </div>
-
-            <div id="llmList" class="llm-list"></div>
-
-            <div id="llmForm" class="llm-form" style="display:none;">
-              <div class="llm-form-grid">
-                <div>
-                  <label class="field-label" for="llmName">名称 *</label>
-                  <input id="llmName" class="input" type="text" placeholder="例如：我的 OpenAI" />
-                </div>
-                <div>
-                  <label class="field-label" for="llmProvider">Provider *</label>
-                  <select id="llmProvider" class="select">
-                    <option value="openai-compatible">openai 标准</option>
-                    <option value="anthropic-compatible">anthropic 标准</option>
-                    <option value="openai">openai（官方）</option>
-                    <option value="anthropic">anthropic（官方）</option>
-                    <option value="claude">claude</option>
-                    <option value="gemini">gemini</option>
-                    <option value="mistral">mistral</option>
-                    <option value="deepseek">deepseek</option>
-                    <option value="groq">groq</option>
-                    <option value="cohere">cohere</option>
-                    <option value="xai">xai</option>
-                    <option value="together">together</option>
-                    <option value="novita">novita</option>
-                    <option value="openrouter">openrouter</option>
-                    <option value="qwen">qwen</option>
-                    <option value="siliconflow">siliconflow</option>
-                    <option value="doubao">doubao</option>
-                    <option value="ernie">ernie</option>
-                    <option value="spark">spark</option>
-                    <option value="chatglm">chatglm</option>
-                    <option value="360">360</option>
-                    <option value="hunyuan">hunyuan</option>
-                    <option value="moonshot">moonshot</option>
-                    <option value="baichuan">baichuan</option>
-                    <option value="minimax">minimax</option>
-                    <option value="yi">yi</option>
-                    <option value="stepfun">stepfun</option>
-                    <option value="coze">coze</option>
-                    <option value="ollama">ollama</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="field-label" for="llmModel">模型 *</label>
-                  <input id="llmModel" class="input" type="text" placeholder="例如：gpt-4o-mini" />
-                </div>
-                <div>
-                  <label class="field-label" for="llmBaseUrl">Base URL（可选）</label>
-                  <input id="llmBaseUrl" class="input" type="text" placeholder="例如：https://api.openai.com/v1" />
-                </div>
-                <div class="full">
-                  <label class="field-label" for="llmApiKey">API Key（ollama 可留空）</label>
-                  <input id="llmApiKey" class="input" type="password" placeholder="sk-..." autocomplete="off" />
-                </div>
-                <div class="full">
-                  <label class="checkbox-item">
-                    <input id="llmIsActive" type="checkbox" checked />
-                    <span class="checkbox-label">启用该 LLM</span>
-                  </label>
-                </div>
-                <div class="full">
-                  <label class="checkbox-item">
-                    <input id="llmIsDefault" type="checkbox" />
-                    <span class="checkbox-label">设为默认 LLM</span>
-                  </label>
-                </div>
-              </div>
-              <div class="llm-form-actions">
-                <button type="button" data-action="llm-cancel">取消</button>
-                <button id="llmSaveBtn" type="button" class="primary" data-action="llm-save">保存 LLM</button>
-              </div>
-            </div>
-          </article>
-        </div>
-      </div>
-
       <div class="footer">
         <div id="status" class="status">设置已是最新</div>
         <button id="saveBtn" type="button" class="primary" data-action="save">保存通用设置</button>
@@ -801,7 +710,6 @@
     </main>
 
     <script>
-      const DEFAULT_BACKEND_BASE_URL = 'http://127.0.0.1:8080'
       const DEFAULTS = {
         searchEngine: 'google',
         homePage: 'bret://newtab',
@@ -1153,48 +1061,8 @@
         }))
       }
 
-      const getBackendApiBase = () => {
-        const fromConfig =
-          window.__BRET_SETTINGS_CONFIG__ && typeof window.__BRET_SETTINGS_CONFIG__.baseUrl === 'string'
-            ? window.__BRET_SETTINGS_CONFIG__.baseUrl
-            : ''
-        const base = (fromConfig || DEFAULT_BACKEND_BASE_URL).replace(/\/+$/, '')
-        return `${base}/api/v1`
-      }
-
       const requestLLM = async (path, options) => {
-        const headers = { 'Content-Type': 'application/json' }
-        const tokenGetter = window.authAPI && typeof window.authAPI.getToken === 'function' ? window.authAPI.getToken : null
-        if (!tokenGetter) {
-          throw new Error('当前页面未获取到鉴权能力，请重启应用后重试。')
-        }
-        const token = await tokenGetter()
-        if (token) headers.Authorization = `Bearer ${token}`
-
-        const response = await fetch(`${getBackendApiBase()}${path}`, {
-          ...options,
-          headers: { ...headers, ...(options && options.headers ? options.headers : {}) },
-        })
-
-        const raw = await response.text()
-        let data = null
-        if (raw) {
-          try {
-            data = JSON.parse(raw)
-          } catch {
-            data = raw
-          }
-        }
-
-        if (!response.ok) {
-          const message =
-            typeof data === 'string'
-              ? data
-              : (data && (data.error || data.message)) || `请求失败 (${response.status})`
-          throw new Error(message)
-        }
-
-        return data
+        throw new Error('LLM 配置管理已移除')
       }
 
       const renderLLMForm = () => {
@@ -1238,7 +1106,7 @@
 
         if (!configs.length) {
           listBox.innerHTML =
-            '<div class="llm-empty">当前没有用户 LLM。新建会话会自动使用系统内置 LLM（在 backend 配置中设置）。</div>'
+            '<div class="llm-empty">LLM 配置管理已从当前版本移除。</div>'
           return
         }
 
@@ -1329,15 +1197,11 @@
 
       const loadLLMConfigs = async () => {
         state.llm.loading = true
+        state.llm.configs = []
         renderLLMList()
-        try {
-          const data = await requestLLM('/llm-configs', { method: 'GET' })
-          state.llm.configs = Array.isArray(data && data.configs) ? data.configs : []
-          setStatus('LLM 列表已同步')
-        } finally {
-          state.llm.loading = false
-          renderLLMList()
-        }
+        setStatus('LLM 配置管理已移除')
+        state.llm.loading = false
+        renderLLMList()
       }
 
       const saveLLMConfig = async () => {
@@ -1447,7 +1311,6 @@
         try {
           if (action === 'reload') {
             applyToForm()
-            await loadLLMConfigs()
             setStatus(translate('statusReloaded'))
             return
           }
@@ -1544,12 +1407,6 @@
 
       applyIncomingSettings(window.__BRET_SETTINGS__)
       trackUnsavedInput()
-      loadLLMConfigs().catch((err) => {
-        const message = err instanceof Error ? err.message : String(err)
-        setStatus(translate('llmLoadFailed', { message }))
-      })
-      renderLLMForm()
-      renderLLMList()
     </script>
   </body>
 </html>

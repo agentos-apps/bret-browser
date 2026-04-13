@@ -70,6 +70,7 @@ export type AgentStreamChunk =
   | {
       type: 'message'
       content?: string
+      mode?: 'append' | 'replace'
     }
   | {
       type: 'tool_call'

@@ -42,14 +42,19 @@ export function isShellViewPage(url: URL, devServerOrigin: string | null) {
   return false
 }
 
-export function isToolsPage(url: URL) {
-  if (url.protocol !== 'file:') return false
-  return getFileNameFromUrl(url) === 'bret-tools.html'
-}
-
 export function isSettingsPage(url: URL) {
   if (url.protocol !== 'file:') return false
   return getFileNameFromUrl(url) === 'bret-settings.html'
+}
+
+export function isHistoryPage(url: URL) {
+  if (url.protocol !== 'file:') return false
+  return getFileNameFromUrl(url) === 'bret-history.html'
+}
+
+export function isDownloadsPage(url: URL) {
+  if (url.protocol !== 'file:') return false
+  return getFileNameFromUrl(url) === 'bret-downloads.html'
 }
 
 export function isAgentPage(url: URL) {

@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 type SessionSnapshot = {
   id: string
   title: string
+  surface: 'sidebar' | 'fullpage'
   createdAt: number
   updatedAt: number
   messages: unknown[]
@@ -93,6 +94,7 @@ type NormalizedMessage = {
 type SessionRow = {
   id: string
   title: string
+  surface: 'sidebar' | 'fullpage'
   created_at: number
   updated_at: number
 }
@@ -208,7 +210,7 @@ export class LocalAgentDatabase {
 
   listSessions(): SessionSnapshot[] {
     const rows = this.db.prepare(`
-      SELECT id, title, created_at, updated_at
+      SELECT id, title, surface, created_at, updated_at
       FROM agent_sessions
       ORDER BY updated_at DESC, created_at DESC
     `).all() as SessionRow[]
@@ -216,6 +218,7 @@ export class LocalAgentDatabase {
     return rows.map((row) => ({
       id: row.id,
       title: row.title || '新聊天',
+      surface: row.surface === 'sidebar' ? 'sidebar' : 'fullpage',
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       messages: this.listSessionMessages({ sessionId: row.id }),
@@ -224,7 +227,7 @@ export class LocalAgentDatabase {
 
   getSession(sessionId: string): SessionSnapshot | null {
     const row = this.db.prepare(`
-      SELECT id, title, created_at, updated_at
+      SELECT id, title, surface, created_at, updated_at
       FROM agent_sessions
       WHERE id = ?
       LIMIT 1
@@ -235,6 +238,7 @@ export class LocalAgentDatabase {
     return {
       id: row.id,
       title: row.title || '新聊天',
+      surface: row.surface === 'sidebar' ? 'sidebar' : 'fullpage',
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       messages: this.listSessionMessages({ sessionId }),
@@ -273,10 +277,11 @@ export class LocalAgentDatabase {
     return this.mapMessages(rows)
   }
 
-  createSession(sessionId: string, createdAt = Date.now()): SessionSnapshot {
+  createSession(sessionId: string, surface: 'sidebar' | 'fullpage', createdAt = Date.now()): SessionSnapshot {
     const snapshot: SessionSnapshot = {
       id: sessionId,
       title: '新聊天',
+      surface,
       createdAt,
       updatedAt: createdAt,
       messages: [],
@@ -293,6 +298,7 @@ export class LocalAgentDatabase {
     const title = typeof snapshot.title === 'string' && snapshot.title.trim()
       ? snapshot.title.trim()
       : '新聊天'
+    const surface = snapshot.surface === 'sidebar' ? 'sidebar' : 'fullpage'
     const createdAt = parseTimestamp(snapshot.createdAt)
     const updatedAt = parseTimestamp(snapshot.updatedAt, createdAt)
 
@@ -300,15 +306,17 @@ export class LocalAgentDatabase {
       transaction: <T extends (...args: never[]) => unknown>(fn: T) => T
     }).transaction(() => {
       this.db.prepare(`
-        INSERT INTO agent_sessions (id, title, created_at, updated_at)
-        VALUES (@id, @title, @created_at, @updated_at)
+        INSERT INTO agent_sessions (id, title, surface, created_at, updated_at)
+        VALUES (@id, @title, @surface, @created_at, @updated_at)
         ON CONFLICT(id) DO UPDATE SET
           title = excluded.title,
+          surface = excluded.surface,
           created_at = excluded.created_at,
           updated_at = excluded.updated_at
       `).run({
         id: snapshot.id,
         title,
+        surface,
         created_at: createdAt,
         updated_at: updatedAt,
       })
@@ -399,6 +407,7 @@ export class LocalAgentDatabase {
     return {
       id: snapshot.id,
       title,
+      surface,
       createdAt,
       updatedAt,
       messages: normalizedMessages,
@@ -418,6 +427,7 @@ export class LocalAgentDatabase {
       CREATE TABLE IF NOT EXISTS agent_sessions (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
+        surface TEXT NOT NULL DEFAULT 'fullpage',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -480,6 +490,11 @@ export class LocalAgentDatabase {
       ON agent_message_attachments(session_id, message_id, sequence_index);
     `)
 
+    const sessionColumns = this.db.prepare(`PRAGMA table_info(agent_sessions)`).all() as Array<{ name: string }>
+    if (!sessionColumns.some((column) => column.name === 'surface')) {
+      this.db.exec(`ALTER TABLE agent_sessions ADD COLUMN surface TEXT NOT NULL DEFAULT 'fullpage';`)
+    }
+
     this.importLegacyMessagesJson()
   }
 
@@ -501,6 +516,7 @@ export class LocalAgentDatabase {
       this.upsertSession({
         id: row.id,
         title: row.title || '新聊天',
+        surface: 'fullpage',
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         messages: parseJson<unknown[]>(row.messages_json, []),

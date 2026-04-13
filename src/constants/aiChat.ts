@@ -46,19 +46,8 @@ export const toolNameLabels: Record<string, string> = {
   consoleMessages: '控制台消息',
   networkRequests: '网络请求',
   downloadRecords: '下载记录',
-  scriptRun: '脚本执行',
-  scriptList: '脚本列表',
-  scriptGet: '脚本详情',
-  scriptUpsert: '脚本保存',
-  scriptDelete: '脚本删除',
-  scriptImport: '脚本导入',
   navigateToUrl: '打开网页',
   searchWeb: '网页搜索',
-  fileops: '文件操作',
-  bark: 'Bark 推送',
-  git: 'Git 执行',
-  pyexec: 'Python 执行',
-  webfetch: '网页抓取',
 };
 
 // 动作标签映射

@@ -177,34 +177,6 @@ export function formatToolCallLabel(toolCall: ToolCall): string {
   if (name === 'searchWeb') {
     return `${nameLabel} ${args.query ?? ''}`.trim();
   }
-  
-  if (name === 'fileops') {
-    return `${nameLabel} ${args.action ?? ''}`.trim();
-  }
-  
-  if (name === 'git') {
-    return `${nameLabel} ${args.command ?? ''}`.trim();
-  }
-  
-  if (name === 'pyexec') {
-    return nameLabel;
-  }
-  
-  if (name === 'webfetch') {
-    return `${nameLabel} ${args.url ?? ''}`.trim();
-  }
-  
-  if (name === 'scriptList' || name === 'scriptImport') {
-    return nameLabel;
-  }
-  
-  if (name === 'scriptGet' || name === 'scriptDelete') {
-    return `${nameLabel} ${args.id ?? ''}`.trim();
-  }
-  
-  if (name === 'scriptUpsert') {
-    return `${nameLabel} ${args.name ?? ''}`.trim();
-  }
-  
+
   return nameLabel;
 }

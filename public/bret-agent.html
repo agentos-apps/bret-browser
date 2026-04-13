@@ -12,6 +12,7 @@
       const LAUNCH_NEW_SESSION_PARAM = 'newSession'
       const LAUNCH_AUTO_SEND_PARAM = 'autoSend'
       const isSidebarSurface = pageUrlParams.get('surface') === 'sidebar'
+      const currentSurface = isSidebarSurface ? 'sidebar' : 'fullpage'
       const NARROW_LAYOUT_BREAKPOINT = isSidebarSurface ? 760 : 560
       const settingsState = {
         settings: {},
@@ -1646,6 +1647,7 @@
       let delayedTooltipTimer = null
       let delayedTooltipTarget = null
       let shouldStickToBottom = true
+      let isComposerComposing = false
 
       function applyTranslations() {
         searchInputEl.placeholder = t('searchPlaceholder')
@@ -2295,6 +2297,7 @@
           state.messages = []
           restoreDraft(null)
         }
+        persistActiveView()
         renderSessionList()
         renderMessages()
       }
@@ -2383,6 +2386,7 @@
         return {
           id: raw.id,
           title: deriveSessionTitle(messages),
+          surface: raw && raw.surface === 'sidebar' ? 'sidebar' : 'fullpage',
           updatedAt: parseTimestamp(raw.updated_at || raw.updatedAt),
           createdAt: parseTimestamp(raw.created_at || raw.createdAt),
           messages,
@@ -2468,7 +2472,18 @@
 
         const rest = source.slice(lastIndex)
         if (rest.trim()) {
-          blocks.push({ type: 'text', value: rest })
+          const openFenceMatch = rest.match(/([\s\S]*?)```([\w-]*)\n?([\s\S]*)$/)
+          if (openFenceMatch) {
+            const before = openFenceMatch[1] || ''
+            const lang = openFenceMatch[2] || ''
+            const code = openFenceMatch[3] || ''
+            if (before.trim()) {
+              blocks.push({ type: 'text', value: before })
+            }
+            blocks.push({ type: 'code', lang, value: code })
+          } else {
+            blocks.push({ type: 'text', value: rest })
+          }
         }
 
         return blocks.map((block) => {
@@ -2565,6 +2580,26 @@
             '</div>' +
           '</section>'
         )
+      }
+
+      function mergeStreamContent(currentContent, nextContent) {
+        const current = String(currentContent || '')
+        const next = String(nextContent || '')
+        if (!next) return current
+        if (!current) return next
+        if (next === current) return current
+
+        // Some agent streams send deltas first, then a final full snapshot.
+        // In that case we should replace the streamed draft instead of duplicating it.
+        if (next.startsWith(current)) {
+          return next
+        }
+
+        if (current.endsWith(next)) {
+          return current
+        }
+
+        return current + next
       }
 
       function renderBubbleCopyButton(message, align) {
@@ -2693,6 +2728,7 @@
         const snapshot = {
           id: sessionId,
           title: deriveSessionTitle(state.messages),
+          surface: currentSurface,
           createdAt: parseTimestamp(current?.createdAt || current?.created_at),
           updatedAt: Date.now(),
           messages: state.messages.map(serializeMessage),
@@ -2727,6 +2763,18 @@
       function resizeComposer() {
         composerInputEl.style.height = '28px'
         composerInputEl.style.height = Math.min(Math.max(composerInputEl.scrollHeight, 28), 220) + 'px'
+      }
+
+      function focusComposerInput() {
+        if (!composerInputEl || state.sessionExpired || composerInputEl.disabled) return
+        const focus = () => {
+          if (!composerInputEl || state.sessionExpired || composerInputEl.disabled) return
+          composerInputEl.focus({ preventScroll: true })
+          const end = composerInputEl.value.length
+          composerInputEl.setSelectionRange(end, end)
+        }
+        runtimeWindow.requestAnimationFrame(focus)
+        runtimeWindow.setTimeout(focus, 120)
       }
 
       function isSessionExpiredError(errorMessage) {
@@ -2822,6 +2870,7 @@
         const rawSessions = await agentApi.listSessions().catch(() => [])
         state.sessions = rawSessions
           .map(mapSession)
+          .filter((session) => session.surface === currentSurface)
           .sort((a, b) => b.updatedAt - a.updatedAt)
 
         const nextActiveId = preferredSessionId !== undefined
@@ -2837,6 +2886,7 @@
         renderSessionList()
         renderMessages()
         restoreScrollPosition(nextActiveId)
+        focusComposerInput()
       }
 
       async function activateSession(sessionId) {
@@ -2848,6 +2898,7 @@
         state.sessionExpired = false
         state.isDraftSessionView = false
         const session = mapSession(raw)
+        if (session.surface !== currentSurface) return
         state.activeSessionId = session.id
         state.messages = session.messages.slice()
         const index = state.sessions.findIndex((item) => item.id === session.id)
@@ -2862,12 +2913,13 @@
         renderMessages()
         restoreDraft(session.id)
         restoreScrollPosition(session.id)
+        focusComposerInput()
       }
 
       async function ensureSession() {
         if (state.activeSessionId) return state.activeSessionId
         if (!agentApi || typeof agentApi.createSession !== 'function') return null
-        const created = await agentApi.createSession().catch(() => null)
+        const created = await agentApi.createSession({ surface: currentSurface }).catch(() => null)
         if (!created || !created.id) return null
         state.sessionExpired = false
         state.isDraftSessionView = false
@@ -2958,6 +3010,7 @@
 
         const runResult = await agentApi.startRun({
           sessionId,
+          surface: currentSurface,
           message: content,
           modelId: state.selectedModelId || undefined,
           attachments: attachments.map((item) => ({
@@ -3023,7 +3076,7 @@
             void refreshSessions(sessionId)
           }
 
-          const appendAssistantMessage = (displayType, nextContent) => {
+          const appendAssistantMessage = (displayType, nextContent, mode) => {
             if (!nextContent) return null
             if (displayType === 'reasoning') {
               if (!reasoningMessage) {
@@ -3038,10 +3091,12 @@
               }
               const processingText = t('processing')
               const current = String(reasoningMessage.content || '')
-              if (!current || current === processingText) {
+              if (mode === 'replace') {
+                reasoningMessage.content = nextContent
+              } else if (!current || current === processingText) {
                 reasoningMessage.content = nextContent
               } else {
-                reasoningMessage.content += nextContent
+                reasoningMessage.content = mergeStreamContent(current, nextContent)
               }
               reasoningMessage.timestamp = Date.now()
               return reasoningMessage
@@ -3057,7 +3112,9 @@
               }
               state.messages = state.messages.concat([assistantMessage])
             }
-            assistantMessage.content += nextContent
+            assistantMessage.content = mode === 'replace'
+              ? nextContent
+              : mergeStreamContent(assistantMessage.content, nextContent)
             assistantMessage.timestamp = Date.now()
             return assistantMessage
           }
@@ -3097,7 +3154,7 @@
           if (chunk.type === 'message') {
             const nextContent = typeof chunk.content === 'string' ? chunk.content : ''
             if (!nextContent || isInternalAgentText(nextContent)) return
-            appendAssistantMessage('assistant', nextContent)
+            appendAssistantMessage('assistant', nextContent, chunk.mode)
             renderMessages({ followBottom: shouldStickToBottom })
             void persistSession(sessionId)
             return
@@ -3106,7 +3163,7 @@
           if (chunk.type === 'reasoning') {
             const nextContent = typeof chunk.content === 'string' ? chunk.content : ''
             if (!nextContent || isInternalAgentText(nextContent)) return
-            appendAssistantMessage('reasoning', nextContent)
+            appendAssistantMessage('reasoning', nextContent, chunk.mode)
             renderMessages({ followBottom: shouldStickToBottom })
             void persistSession(sessionId)
             return
@@ -3178,6 +3235,7 @@
         renderMessages()
         restoreDraft(null)
         restoreScrollPosition(null)
+        focusComposerInput()
       }
 
       async function handleLaunchRequest(launchRequest) {
@@ -3191,6 +3249,9 @@
         resizeComposer()
         syncComposerUi()
         saveCurrentDraft()
+        if (!launchRequest.autoSend) {
+          focusComposerInput()
+        }
         if (launchRequest.autoSend) {
           await sendMessage()
         }
@@ -3329,6 +3390,14 @@
         saveCurrentDraft()
       })
 
+      composerInputEl.addEventListener('compositionstart', () => {
+        isComposerComposing = true
+      })
+
+      composerInputEl.addEventListener('compositionend', () => {
+        isComposerComposing = false
+      })
+
       composerFormEl.addEventListener('dragover', (event) => {
         if (state.sessionExpired) return
         const hasFiles = Array.from(event.dataTransfer?.items || []).some((item) => item.kind === 'file')
@@ -3355,6 +3424,10 @@
       })
 
       composerInputEl.addEventListener('keydown', (event) => {
+        if (event.isComposing || isComposerComposing || event.keyCode === 229) {
+          return
+        }
+
         if (event.key === 'Enter' && !event.shiftKey) {
           event.preventDefault()
           if (state.isLoading) {
@@ -3470,6 +3543,7 @@
       syncComposerUi()
       renderSessionList()
       renderMessages()
+      focusComposerInput()
       void loadModels()
       const launchRequest = readLaunchRequest()
       if (launchRequest) {

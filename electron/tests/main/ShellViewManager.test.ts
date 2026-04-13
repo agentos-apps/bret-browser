@@ -98,6 +98,7 @@ describe('ShellViewManager', () => {
       goBackActiveTab: vi.fn(),
       goForwardActiveTab: vi.fn(),
       reloadActiveTab: vi.fn(),
+      forceReloadActiveTab: vi.fn(),
       switchToLastTab: vi.fn(),
       switchToTabByIndex: vi.fn(),
     })

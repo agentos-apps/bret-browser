@@ -17,8 +17,13 @@ export type AgentOSConnectionSnapshot = {
 }
 
 class BretAgentOSEventHandler extends AgentOSEventHandler {
+  constructor(private readonly callbacks: { onWelcome?: () => void } = {}) {
+    super()
+  }
+
   async onWelcome(welcome: Welcome): Promise<void> {
     console.info('[AgentOS appkit]', JSON.stringify({ event: 'welcome', welcome }))
+    this.callbacks.onWelcome?.()
   }
 
   async onCallApp(call: Call): Promise<void> {
@@ -123,7 +128,14 @@ export class AgentOSAppService {
       hasToken: Boolean(auth.token),
     }))
 
-    await this.sdk.agentos.subscribe(new BretAgentOSEventHandler(), {
+    await this.sdk.agentos.subscribe(new BretAgentOSEventHandler({
+      onWelcome: () => {
+        this.updateConnectionSnapshot({
+          status: 'connected',
+          attempt: 0,
+        })
+      },
+    }), {
       autoReconnect: true,
       maxReconnectAttempts: 1000,
       reconnectDelay: 1000,

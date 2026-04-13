@@ -31,12 +31,6 @@ jobs:
           node-version: 20
           cache: pnpm
 
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -45,9 +39,3 @@ jobs:
 
       - name: Electron tests
         run: pnpm test:electron
-
-      - name: Backend unit tests
-        run: pnpm test:backend:go
-
-      - name: Backend integration tests
-        run: pnpm test:backend:integration

@@ -1,10 +1,17 @@
 import { ipcMain } from 'electron'
 import type { ManagerContext } from '../types'
+import { getMainDebugLogPath, logMainInfo } from '../utils/logger'
 
 /**
  * 注册 Agent 相关的 IPC 处理器
  */
 export function registerAgentHandlers(context: ManagerContext) {
+  const resolveEventUrl = (event: Electron.IpcMainInvokeEvent) => {
+    const frameUrl = typeof event.senderFrame?.url === 'string' ? event.senderFrame.url : ''
+    if (frameUrl) return frameUrl
+    return typeof event.sender?.getURL === 'function' ? event.sender.getURL() : ''
+  }
+
   // 读取当前页面内容
   ipcMain.handle('agent:read-page', async () => {
     return await context.agentExecutor?.readPage()
@@ -15,8 +22,10 @@ export function registerAgentHandlers(context: ManagerContext) {
     return await context.agentExecutor?.executeTool(toolCall)
   })
 
-  ipcMain.handle('agent:session:create', async (event) => {
-    return context.localAgentService?.createSession(event.sender) || null
+  ipcMain.handle('agent:session:create', async (event, options?: { surface?: 'sidebar' | 'fullpage' }) => {
+    const sourceUrl = resolveEventUrl(event)
+    logMainInfo('agent.ipc', 'agent:session:create', { sourceUrl, requestedSurface: options?.surface, debugLogPath: getMainDebugLogPath() })
+    return context.localAgentService?.createSession(sourceUrl, options?.surface) || null
   })
 
   ipcMain.handle('agent:session:list', async () => {
@@ -47,7 +56,12 @@ export function registerAgentHandlers(context: ManagerContext) {
     if (!context.localAgentService) {
       throw new Error('LocalAgentService not initialized')
     }
-    return await context.localAgentService.startRun(event.sender, payload)
+    const sourceUrl = resolveEventUrl(event)
+    const requestedSurface = payload && typeof payload === 'object' && !Array.isArray(payload) && typeof (payload as { surface?: unknown }).surface === 'string'
+      ? ((payload as { surface: 'sidebar' | 'fullpage' }).surface)
+      : undefined
+    logMainInfo('agent.ipc', 'agent:run:start', { sourceUrl, requestedSurface, debugLogPath: getMainDebugLogPath() })
+    return await context.localAgentService.startRun(event.sender, sourceUrl, requestedSurface, payload)
   })
 
   ipcMain.handle('agent:run:stop', async (_, runId?: string) => {

@@ -30,14 +30,6 @@ export type OmniboxEditMenuPayload = {
   canCopy: boolean;
 };
 
-export type UserMenuPayload = {
-  rect: OverlayRect;
-  user: {
-    id: string;
-    username: string;
-  };
-};
-
 export type AppMenuPayload = {
   rect: OverlayRect;
 };

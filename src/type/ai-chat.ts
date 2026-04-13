@@ -55,19 +55,8 @@ export type ToolCallName =
   | 'consoleMessages'
   | 'networkRequests'
   | 'downloadRecords'
-  | 'scriptRun'
-  | 'scriptList'
-  | 'scriptGet'
-  | 'scriptUpsert'
-  | 'scriptDelete'
-  | 'scriptImport'
   | 'navigateToUrl'
-  | 'searchWeb'
-  | 'fileops'
-  | 'bark'
-  | 'git'
-  | 'pyexec'
-  | 'webfetch';
+  | 'searchWeb';
 
 export type ElementIdentifier = number | string;
 
@@ -139,30 +128,6 @@ export type PageInfoToolArgs = Record<string, never>;
 
 export type EvaluateToolArgs = {
   script?: string;
-  scriptId?: string;
-};
-
-export type ScriptListToolArgs = Record<string, never>;
-
-export type ScriptGetToolArgs = {
-  id: string;
-};
-
-export type ScriptUpsertToolArgs = {
-  id?: string;
-  name: string;
-  description?: string;
-  script: string;
-  tags?: string[];
-};
-
-export type ScriptDeleteToolArgs = {
-  id: string;
-};
-
-export type ScriptImportToolArgs = {
-  path: string;
-  name?: string;
 };
 
 export type BrowserDragToolArgs = {
@@ -230,60 +195,6 @@ export type BrowserDownloadRecordsToolArgs = {
   limit?: number;
 };
 
-export type BrowserScriptRunAction = {
-  type: string;
-  timestamp?: number;
-  selector?: string;
-  xpath?: string;
-  value?: string;
-  url?: string;
-  duration?: number;
-  x?: number;
-  y?: number;
-  text?: string;
-  tag_name?: string;
-  key?: string;
-  js_code?: string;
-  variable_name?: string;
-  file_paths?: string[];
-  attrs?: Record<string, string>;
-  extract_type?: string;
-  attribute_name?: string;
-  scroll_x?: number;
-  scroll_y?: number;
-  condition?: {
-    variable?: string;
-    operator?: string;
-    value?: string;
-    enabled?: boolean;
-  };
-  accessibility?: {
-    role?: string;
-    name?: string;
-    value?: string;
-  };
-};
-
-export type BrowserScriptRunToolArgs = {
-  scriptId?: string;
-  scriptName?: string;
-  startUrl?: string;
-  actions: BrowserScriptRunAction[];
-  variables?: Record<string, string>;
-  options?: {
-    closeOnFinish?: boolean;
-    stopOnError?: boolean;
-    maxStepRetry?: number;
-    stepDelayMs?: number;
-    showOverlayPanel?: boolean;
-    openInNewTab?: boolean;
-    waitForPageReady?: boolean;
-    pageReadyTimeoutMs?: number;
-    pageReadyStableMs?: number;
-    pageReadyPollMs?: number;
-  };
-};
-
 export type ToolCallArgsMap = {
   snapshot: ReadPageToolArgs;
   elementAction: ElementActionToolArgs;
@@ -306,19 +217,8 @@ export type ToolCallArgsMap = {
   consoleMessages: BrowserConsoleMessagesToolArgs;
   networkRequests: BrowserNetworkRequestsToolArgs;
   downloadRecords: BrowserDownloadRecordsToolArgs;
-  scriptRun: BrowserScriptRunToolArgs;
-  scriptList: ScriptListToolArgs;
-  scriptGet: ScriptGetToolArgs;
-  scriptUpsert: ScriptUpsertToolArgs;
-  scriptDelete: ScriptDeleteToolArgs;
-  scriptImport: ScriptImportToolArgs;
   navigateToUrl: { url: string };
   searchWeb: { query: string };
-  fileops: Record<string, unknown>;
-  bark: Record<string, unknown>;
-  git: Record<string, unknown>;
-  pyexec: Record<string, unknown>;
-  webfetch: Record<string, unknown>;
 };
 
 export type ToolCallInput<T extends ToolCallName = ToolCallName> = {

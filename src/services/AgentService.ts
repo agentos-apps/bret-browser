@@ -1,8 +1,8 @@
 import type { AgentConfig, ChatCallbacks, Message, MessageContext } from '../type/ai-chat'
-import { AgentApiClient } from './agent/AgentApiClient'
-import { AgentSSEParser } from './agent/AgentSSEParser'
 import { AgentSessionStore } from './agent/AgentSessionStore'
 import { ToolCallMapper } from './agent/ToolCallMapper'
+
+export type AgentSurface = 'sidebar' | 'fullpage'
 
 export type BackendAgentToolCall = {
   id?: string
@@ -33,6 +33,7 @@ export type BackendAgentMessage = {
 export type BackendAgentSession = {
   id: string
   title?: string
+  surface?: AgentSurface
   created_at?: string | number
   updated_at?: string | number
   messages?: BackendAgentMessage[]
@@ -41,6 +42,7 @@ export type BackendAgentSession = {
 type SessionSnapshot = {
   id: string
   title: string
+  surface?: AgentSurface
   createdAt: number
   updatedAt: number
   messages: Message[]
@@ -51,6 +53,7 @@ type AgentRunStreamPayload = {
   chunk: {
     type: 'message' | 'reasoning' | 'tool_call' | 'done' | 'error' | 'usage'
     content?: string
+    mode?: 'append' | 'replace'
     error?: string
     usage?: {
       totalTokens?: number
@@ -107,6 +110,7 @@ const fromSnapshot = (snapshot: SessionSnapshot | null): BackendAgentSession | n
   return {
     id: snapshot.id,
     title: snapshot.title,
+    surface: snapshot.surface,
     created_at: snapshot.createdAt,
     updated_at: snapshot.updatedAt,
     messages: Array.isArray(snapshot.messages) ? snapshot.messages.map(toBackendMessage) : [],
@@ -114,28 +118,14 @@ const fromSnapshot = (snapshot: SessionSnapshot | null): BackendAgentSession | n
 }
 
 export class AgentService {
-  private currentAgent: AgentConfig
   private readonly sessionStore = new AgentSessionStore()
-  private readonly sseParser = new AgentSSEParser()
   private readonly toolCallMapper = new ToolCallMapper()
-  private readonly apiClient: AgentApiClient
-  private activeController: AbortController | null = null
   private activeRunId: string | null = null
 
-  constructor(agentConfig: AgentConfig) {
-    this.currentAgent = agentConfig
-    this.apiClient = new AgentApiClient({
-      getAgentConfig: () => this.currentAgent,
-      getAuthToken: () => this.getAuthToken(),
-      ensureBackendBridge: () => this.ensureBackendBridge(),
-    })
-  }
+  constructor(_agentConfig: AgentConfig) {}
 
-  updateConfig(agentConfig: Partial<AgentConfig>): void {
-    this.currentAgent = {
-      ...this.currentAgent,
-      ...agentConfig,
-    }
+  updateConfig(_agentConfig: Partial<AgentConfig>): void {
+    return
   }
 
   async startNewSession(): Promise<string | null> {
@@ -145,9 +135,7 @@ export class AgentService {
 
   async createAgentSession(): Promise<BackendAgentSession | null> {
     if (typeof window.agentAPI?.createSession !== 'function') {
-      const session = await this.apiClient.createSession() as BackendAgentSession | null
-      this.sessionStore.setSessionId(session?.id || null)
-      return session
+      throw new Error('agentAPI.createSession is not available')
     }
     const snapshot = await window.agentAPI.createSession()
     const session = fromSnapshot(snapshot)
@@ -157,7 +145,7 @@ export class AgentService {
 
   async listAgentSessions(): Promise<BackendAgentSession[]> {
     if (typeof window.agentAPI?.listSessions !== 'function') {
-      return await this.apiClient.listSessions() as BackendAgentSession[]
+      throw new Error('agentAPI.listSessions is not available')
     }
     const snapshots = await window.agentAPI.listSessions()
     return snapshots
@@ -167,7 +155,7 @@ export class AgentService {
 
   async getAgentSession(sessionId: string): Promise<BackendAgentSession | null> {
     if (typeof window.agentAPI?.getSession !== 'function') {
-      return await this.apiClient.getSession(sessionId) as BackendAgentSession | null
+      throw new Error('agentAPI.getSession is not available')
     }
     return fromSnapshot(await window.agentAPI.getSession(sessionId))
   }
@@ -180,11 +168,10 @@ export class AgentService {
   }
 
   async deleteAgentSession(sessionId: string): Promise<void> {
-    if (typeof window.agentAPI?.deleteSession === 'function') {
-      await window.agentAPI.deleteSession(sessionId)
-    } else {
-      await this.apiClient.deleteSession(sessionId)
+    if (typeof window.agentAPI?.deleteSession !== 'function') {
+      throw new Error('agentAPI.deleteSession is not available')
     }
+    await window.agentAPI.deleteSession(sessionId)
     if (this.sessionStore.getSessionId() === sessionId) {
       this.sessionStore.clear()
     }
@@ -226,7 +213,7 @@ export class AgentService {
     }
 
     if (typeof window.agentAPI?.startRun !== 'function') {
-      return this.sendMessageViaBackend(sessionId, content, callbacks, options)
+      throw new Error('agentAPI.startRun is not available')
     }
 
     this.stopCurrentRun()
@@ -243,6 +230,7 @@ export class AgentService {
     callbacks?.onRunStart?.(runId)
 
     return await new Promise<void>((resolve, reject) => {
+      let messageBuffer = ''
       const unsubscribe = window.agentAPI.onStreamEvent((payload: AgentRunStreamPayload) => {
         if (!payload || payload.runId !== runId) {
           return
@@ -252,6 +240,7 @@ export class AgentService {
         if (chunk.type === 'message') {
           const text = typeof chunk.content === 'string' ? chunk.content : ''
           if (text) {
+            messageBuffer += text
             callbacks?.onChunk?.(text)
           }
           return
@@ -302,151 +291,18 @@ export class AgentService {
           if (this.activeRunId === runId) {
             this.activeRunId = null
           }
-          callbacks?.onComplete?.('')
+          callbacks?.onComplete?.(messageBuffer)
           resolve()
         }
       })
     })
   }
 
-  private async getAuthToken(): Promise<string | null> {
-    const getter = window.authAPI?.getToken
-    if (!getter) return null
-    return getter()
-  }
-
-  private async ensureBackendBridge(): Promise<void> {
-    const ensure = (window.agentAPI as typeof window.agentAPI & {
-      ensureBackendBridge?: (token?: string | null) => Promise<void>
-    } | undefined)?.ensureBackendBridge
-    if (!ensure) return
-    const token = await this.getAuthToken()
-    await ensure(token)
-  }
-
-  private async sendMessageViaBackend(
-    sessionId: string,
-    content: string,
-    callbacks?: ChatCallbacks,
-    options?: {
-      contexts?: MessageContext[]
-      attachments?: Array<{
-        name?: string
-        mimeType?: string
-        dataUrl: string
-      }>
-    }
-  ): Promise<void> {
-    this.stopCurrentRun()
-    this.toolCallMapper.reset()
-
-    const controller = new AbortController()
-    this.activeController = controller
-
-    try {
-      const response = await this.apiClient.sendMessage(
-        sessionId,
-        content,
-        Array.isArray(options?.contexts) ? options.contexts : [],
-        controller.signal
-      )
-
-      if (!response.ok || !response.body) {
-        const error = new Error(`发送消息失败: ${response.status} ${await response.text()}`)
-        callbacks?.onError?.(error)
-        throw error
-      }
-
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder('utf-8')
-      let buffer = ''
-      let fullMessage = ''
-      let hadError = false
-
-      while (true) {
-        const { value, done } = await reader.read()
-        if (done) {
-          if (buffer.trim()) {
-            hadError = this.handleParsedChunk(buffer, callbacks, (text) => {
-              fullMessage += text
-            }) || hadError
-          }
-          break
-        }
-
-        buffer += decoder.decode(value, { stream: true })
-
-        let boundary = buffer.indexOf('\n\n')
-        while (boundary !== -1) {
-          const chunk = buffer.slice(0, boundary)
-          buffer = buffer.slice(boundary + 2)
-          const shouldStop = this.handleParsedChunk(chunk, callbacks, (text) => {
-            fullMessage += text
-          })
-          if (shouldStop) {
-            hadError = true
-            await reader.cancel()
-            break
-          }
-          boundary = buffer.indexOf('\n\n')
-        }
-      }
-
-      if (!hadError) {
-        callbacks?.onComplete?.(fullMessage)
-      }
-    } catch (error: unknown) {
-      if (AgentService.isAbortError(error)) {
-        throw new AgentRunAbortedError()
-      }
-      const err = error instanceof Error ? error : new Error(String(error))
-      callbacks?.onError?.(err)
-      throw err
-    } finally {
-      if (this.activeController === controller) {
-        this.activeController = null
-      }
-    }
-  }
-
-  private handleParsedChunk(
-    raw: string,
-    callbacks: ChatCallbacks | undefined,
-    onText: (text: string) => void
-  ): boolean {
-    let shouldStop = false
-
-    for (const data of this.sseParser.parseEventChunk(raw)) {
-      if (data.type === 'message') {
-        const cleanText = (data.content || '').replace(/\uFFFD/g, '')
-        if (cleanText) {
-          onText(cleanText)
-          callbacks?.onChunk?.(cleanText)
-        }
-        continue
-      }
-
-      if (data.type === 'tool_call' && data.tool_call) {
-        const mapped = this.toolCallMapper.map(data.tool_call)
-        callbacks?.onToolCall?.(mapped.toolCall)
-        continue
-      }
-
-      if (data.type === 'error' && data.error) {
-        callbacks?.onError?.(new Error(data.error))
-        shouldStop = true
-      }
-    }
-
-    return shouldStop
-  }
-
   async sendToolResult(_toolCallId?: string, _result?: any): Promise<void> {
     return
   }
 
-  switchAgent(agentConfig: AgentConfig): void {
-    this.currentAgent = agentConfig
+  switchAgent(_agentConfig: AgentConfig): void {
     this.stopCurrentRun()
     this.sessionStore.clear()
     this.toolCallMapper.reset()
@@ -466,9 +322,7 @@ export class AgentService {
       this.activeRunId = null
       return true
     }
-    if (!this.activeController) return false
-    this.activeController.abort()
-    return true
+    return false
   }
 
   stopRun(runId?: string): boolean {
@@ -483,15 +337,5 @@ export class AgentService {
 
   static isRunAbortedError(error: unknown): boolean {
     return error instanceof AgentRunAbortedError
-  }
-
-  private static isAbortError(error: unknown): boolean {
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      return true
-    }
-    if (error instanceof Error) {
-      return error.name === 'AbortError'
-    }
-    return false
   }
 }

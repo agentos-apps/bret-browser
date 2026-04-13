@@ -11,8 +11,6 @@ import {
 } from '../agent-runtime'
 import { readPageFromTab } from '../agent-runtime/readPage'
 import { RefStore } from '../agent-runtime/refStore'
-import { ScriptLibrary } from '../agent-runtime/scriptLibrary'
-import { ScriptRunner } from './ScriptRunner'
 import type {
   BrowserDragToolArgs,
   BrowserConsoleMessagesToolArgs,
@@ -22,16 +20,11 @@ import type {
   BrowserHandleDialogToolArgs,
   BrowserDownloadRecordsToolArgs,
   BrowserNetworkRequestsToolArgs,
-  BrowserScriptRunToolArgs,
   BrowserResizeToolArgs,
   BrowserWaitForToolArgs,
   CapturePageToolArgs,
   EvaluateToolArgs,
   PageInfoToolArgs,
-  ScriptDeleteToolArgs,
-  ScriptGetToolArgs,
-  ScriptImportToolArgs,
-  ScriptUpsertToolArgs,
   ToolCall,
   ToolCallArgsMap,
   ToolCallName,
@@ -42,8 +35,6 @@ export class AgentExecutor {
   private eventBus: AgentEventBus
   private dispatchers: ToolDispatchers
   private refStore: RefStore
-  private scriptLibrary: ScriptLibrary
-  private scriptRunner: ScriptRunner
 
   constructor(
     private tabManager: TabManager,
@@ -53,14 +44,6 @@ export class AgentExecutor {
     } = {}
   ) {
     this.refStore = new RefStore()
-    this.scriptLibrary = new ScriptLibrary()
-    this.scriptRunner = new ScriptRunner(
-      (toolName, toolArgs) =>
-        Promise.resolve(this.executeToolByName(toolName, toolArgs as Record<string, unknown>)),
-      (snapshot) => {
-        this.options.sendToOverlay?.('overlay:script-run:state', snapshot)
-      }
-    )
     this.eventBus = new AgentEventBus(
       { tabManager, refStore: this.refStore },
       [new CrashWatchdog(), new SecurityWatchdog(), new DefaultActionWatchdog()]
@@ -91,10 +74,6 @@ export class AgentExecutor {
     }
 
     return run(() => this.executeToolByName(toolName, args))
-  }
-
-  stopScriptRun(runId?: string): { ok: boolean; stopped: boolean; runId: string | null } {
-    return this.scriptRunner.stop(runId)
   }
 
   private executeToolByName(toolName: ToolCallName, args: Record<string, unknown>): Promise<ActionResult> | ActionResult {
@@ -129,24 +108,6 @@ export class AgentExecutor {
     }
     if (toolName === 'evaluate') {
       return this.evaluateScript(getArgs<'evaluate'>())
-    }
-    if (toolName === 'scriptRun') {
-      return this.scriptRunner.run(getArgs<'scriptRun'>() as BrowserScriptRunToolArgs)
-    }
-    if (toolName === 'scriptList') {
-      return this.listScripts()
-    }
-    if (toolName === 'scriptGet') {
-      return this.getScript(getArgs<'scriptGet'>())
-    }
-    if (toolName === 'scriptUpsert') {
-      return this.upsertScript(getArgs<'scriptUpsert'>())
-    }
-    if (toolName === 'scriptDelete') {
-      return this.deleteScript(getArgs<'scriptDelete'>())
-    }
-    if (toolName === 'scriptImport') {
-      return this.importScript(getArgs<'scriptImport'>())
     }
     if (toolName === 'drag') {
       return this.dragElement(getArgs<'drag'>())
@@ -403,15 +364,7 @@ export class AgentExecutor {
     const tab = this.tabManager.getActiveTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
 
-    const scriptId = typeof args?.scriptId === 'string' ? args.scriptId : ''
     let script = typeof args?.script === 'string' ? args.script : ''
-    if (scriptId) {
-      const preset = await this.scriptLibrary.get(scriptId)
-      if (!preset) {
-        return this.error('validation', '脚本不存在', { scriptId })
-      }
-      script = preset.script
-    }
     if (!script.trim()) {
       return this.error('validation', '必须提供脚本内容')
     }
@@ -447,67 +400,6 @@ export class AgentExecutor {
       return JSON.stringify(value)
     } catch {
       return String(value)
-    }
-  }
-
-  private async listScripts(): Promise<ActionResult> {
-    try {
-      const scripts = await this.scriptLibrary.list()
-      const summary = scripts.map((item) => ({
-        id: item.id,
-        name: item.name,
-        description: item.description,
-        tags: item.tags || [],
-        source: item.source,
-        updatedAt: item.updatedAt,
-      }))
-      return { success: true, extracted_content: this.safeSerialize(summary), metadata: { scripts: summary } }
-    } catch (error: any) {
-      return this.error('execution', error?.message || '获取脚本库失败')
-    }
-  }
-
-  private async getScript(args: ScriptGetToolArgs): Promise<ActionResult> {
-    const id = typeof args?.id === 'string' ? args.id : ''
-    if (!id) return this.error('validation', '必须提供脚本 id')
-    const script = await this.scriptLibrary.get(id)
-    if (!script) return this.error('validation', '脚本不存在', { id })
-    return { success: true, extracted_content: this.safeSerialize(script), metadata: { script } }
-  }
-
-  private async upsertScript(args: ScriptUpsertToolArgs): Promise<ActionResult> {
-    const name = typeof args?.name === 'string' ? args.name.trim() : ''
-    const script = typeof args?.script === 'string' ? args.script : ''
-    if (!name) return this.error('validation', '必须提供脚本名称')
-    if (!script.trim()) return this.error('validation', '必须提供脚本内容')
-    const tags = Array.isArray(args?.tags) ? args.tags.map((tag: any) => String(tag)) : []
-    const result = await this.scriptLibrary.upsert({
-      id: typeof args?.id === 'string' ? args.id : undefined,
-      name,
-      description: typeof args?.description === 'string' ? args.description : undefined,
-      script,
-      tags,
-      source: 'local',
-    })
-    return { success: true, extracted_content: this.safeSerialize(result), metadata: { script: result } }
-  }
-
-  private async deleteScript(args: ScriptDeleteToolArgs): Promise<ActionResult> {
-    const id = typeof args?.id === 'string' ? args.id : ''
-    if (!id) return this.error('validation', '必须提供脚本 id')
-    const removed = await this.scriptLibrary.remove(id)
-    if (!removed) return this.error('validation', '脚本不存在', { id })
-    return { success: true, metadata: { id } }
-  }
-
-  private async importScript(args: ScriptImportToolArgs): Promise<ActionResult> {
-    const filePath = typeof args?.path === 'string' ? args.path : ''
-    if (!filePath) return this.error('validation', '必须提供脚本文件路径')
-    try {
-      const imported = await this.scriptLibrary.importFromFile(filePath, typeof args?.name === 'string' ? args.name : undefined)
-      return { success: true, extracted_content: this.safeSerialize(imported), metadata: { scripts: imported } }
-    } catch (error: any) {
-      return this.error('execution', error?.message || '导入脚本失败')
     }
   }
 

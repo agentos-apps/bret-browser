@@ -173,43 +173,53 @@
         border-color: #f1998e;
       }
 
-      .stats {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-        gap: 16px;
-        margin-bottom: 32px;
-      }
-
-      .stat {
-        background: var(--color-textSecondary);
-        border-radius: var(--radius-md);
-        padding: 16px;
-        border: 1px solid transparent;
-        transition: border-color 0.2s;
-      }
-      
-      .stat:hover {
-        border-color: var(--color-border);
-      }
-
-      .stat-label {
-        font-size: 12px;
-        font-weight: 500;
-        color: var(--color-textSecondary);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-      }
-
-      .stat-value {
-        margin-top: 8px;
-        font-size: 24px;
-        font-weight: 600;
-      }
-
       .list {
         display: flex;
         flex-direction: column;
         gap: 16px;
+      }
+
+      .sections {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .bucket-section {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .bucket-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 4px;
+      }
+
+      .bucket-title {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .bucket-summary {
+        color: var(--text-soft);
+        font-size: 13px;
+      }
+
+      .bucket-footer {
+        display: flex;
+        justify-content: center;
+      }
+
+      .sections-empty {
+        padding: 80px 0;
+        text-align: center;
+        color: var(--text-soft);
       }
 
       .item {
@@ -389,7 +399,6 @@
       }
 
       .header,
-      .stat,
       .item,
       .empty {
         border-radius: var(--radius-card);
@@ -399,7 +408,6 @@
       }
 
       :root[data-theme='dark'] .header,
-      :root[data-theme='dark'] .stat,
       :root[data-theme='dark'] .item,
       :root[data-theme='dark'] .empty {
         border-color: rgba(64, 88, 121, 0.78);
@@ -437,14 +445,6 @@
         border-color: var(--line-strong);
       }
 
-      .stat {
-        padding: 18px;
-      }
-
-      .stat-label {
-        color: var(--text-faint);
-      }
-
       .status-badge.in_progress { background: var(--primary-soft); color: var(--primary); }
       .status-badge.completed { background: var(--success-soft); color: #12805c; }
       .status-badge.error { background: var(--danger-soft); color: #c93a2f; }
@@ -471,12 +471,12 @@
           <button id="clearButton" type="button" class="danger" data-action="clear">清空全部</button>
         </div>
       </header>
-
-      <section class="stats" id="stats"></section>
-      <section class="list" id="list"></section>
+      <section class="sections" id="sections"></section>
     </main>
 
     <script>
+      const PAGE_SIZE = 50
+      const BUCKET_ORDER = ['today', 'week', 'month', 'older']
       const DEFAULT_SETTINGS = {
         language: 'system',
         theme: 'system',
@@ -495,18 +495,19 @@
             interrupted: '下载失败',
             unknown: '未知状态',
           },
-          stats: {
-            total: '全部项目',
-            inProgress: '正在下载',
-            completed: '已完成',
-            failed: '已失败',
-          },
           empty: '暂无下载记录',
+          loading: '加载中...',
           untitledFile: '未命名文件',
           source: '来源',
           time: '时间',
           savePath: '保存至',
           removeRecord: '移除记录',
+          loadMore: '加载更多',
+          today: '当天',
+          week: '本周',
+          month: '本月',
+          older: '更早',
+          bucketSummary: '已加载 {loaded} / 共 {total} 条',
         },
         en: {
           pageTitle: 'Downloads',
@@ -520,18 +521,19 @@
             interrupted: 'Failed',
             unknown: 'Unknown',
           },
-          stats: {
-            total: 'Total',
-            inProgress: 'In progress',
-            completed: 'Completed',
-            failed: 'Failed',
-          },
           empty: 'No downloads yet',
+          loading: 'Loading...',
           untitledFile: 'Untitled file',
           source: 'Source',
           time: 'Time',
           savePath: 'Saved to',
           removeRecord: 'Remove',
+          loadMore: 'Load more',
+          today: 'Today',
+          week: 'This Week',
+          month: 'This Month',
+          older: 'Earlier',
+          bucketSummary: '{loaded} loaded / {total} total',
         },
       }
 
@@ -553,9 +555,10 @@
         return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
       }
 
-      const t = (key) => {
+      const t = (key, params = {}) => {
         const locale = getResolvedLanguage()
-        return key.split('.').reduce((acc, part) => (acc ? acc[part] : null), COPY[locale]) || ''
+        const template = key.split('.').reduce((acc, part) => (acc ? acc[part] : null), COPY[locale]) || ''
+        return String(template).replace(/\{(\w+)\}/g, (_match, token) => String(params[token] ?? ''))
       }
 
       const updateStaticCopy = () => {
@@ -587,8 +590,6 @@
         } catch {}
         updateStaticCopy()
       }
-
-      const toArray = (value) => (Array.isArray(value) ? value : [])
 
       const escapeHtml = (value) =>
         String(value || '')
@@ -640,107 +641,167 @@
         return 'status-badge paused'
       }
 
-      const getStats = (records) => {
-        const totals = {
-          total: records.length,
-          in_progress: records.filter((item) => item.state === 'in_progress' || item.state === 'paused').length,
-          completed: records.filter((item) => item.state === 'completed').length,
-          failed: records.filter((item) => item.state === 'cancelled' || item.state === 'interrupted').length,
-        }
-
-        return [
-          { label: t('stats.total'), value: totals.total },
-          { label: t('stats.inProgress'), value: totals.in_progress },
-          { label: t('stats.completed'), value: totals.completed },
-          { label: t('stats.failed'), value: totals.failed },
-        ]
+      const state = {
+        requestVersion: 0,
+        buckets: {
+          today: { records: [], total: 0, hasMore: false, loading: false },
+          week: { records: [], total: 0, hasMore: false, loading: false },
+          month: { records: [], total: 0, hasMore: false, loading: false },
+          older: { records: [], total: 0, hasMore: false, loading: false },
+        },
       }
 
-      const render = (records) => {
-        const statsEl = document.getElementById('stats')
-        const listEl = document.getElementById('list')
-        if (!statsEl || !listEl) return
+      const getBucketState = (bucket) => state.buckets[bucket]
 
-        const stats = getStats(records)
-        statsEl.innerHTML = stats
-          .map(
-            (item) =>
-              `<article class="stat"><div class="stat-label">${item.label}</div><div class="stat-value">${item.value}</div></article>`,
-          )
-          .join('')
+      const normalizeQueryResult = (payload, bucket) => {
+        const safeBucket = BUCKET_ORDER.includes(payload && payload.bucket) ? payload.bucket : bucket
+        return {
+          bucket: safeBucket,
+          records: Array.isArray(payload && payload.records) ? payload.records : [],
+          total: typeof payload?.total === 'number' ? payload.total : 0,
+          hasMore: Boolean(payload && payload.hasMore),
+        }
+      }
 
-        if (!records.length) {
-          listEl.innerHTML = `
-              <div class="empty">
+      const render = () => {
+        const sectionsEl = document.getElementById('sections')
+        if (!sectionsEl) return
+
+        const visibleBuckets = BUCKET_ORDER.filter((bucket) => getBucketState(bucket).total > 0)
+        if (!visibleBuckets.length) {
+          sectionsEl.innerHTML = `
+            <div class="empty sections-empty">
               <div class="empty-icon">📥</div>
               <p>${escapeHtml(t('empty'))}</p>
-            </div>`
+            </div>
+          `
           return
         }
 
-        listEl.innerHTML = records
-          .map((item) => {
-            const received = Number(item.receivedBytes || 0)
-            const total = Number(item.totalBytes || 0)
-            const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0
-            const progressText = total > 0 ? `${formatBytes(received)} / ${formatBytes(total)}` : formatBytes(received)
-            const badgeClass = getBadgeClass(item.state)
-            const badgeLabel = t(`states.${item.state}`) || t('states.unknown')
+        sectionsEl.innerHTML = visibleBuckets
+          .map((bucket) => {
+            const bucketState = getBucketState(bucket)
+            const items = bucketState.records
+              .map((item) => {
+                const received = Number(item.receivedBytes || 0)
+                const total = Number(item.totalBytes || 0)
+                const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0
+                const progressText = total > 0 ? `${formatBytes(received)} / ${formatBytes(total)}` : formatBytes(received)
+                const badgeClass = getBadgeClass(item.state)
+                const badgeLabel = t(`states.${item.state}`) || t('states.unknown')
+
+                return `
+                  <article class="item">
+                    <div class="item-top">
+                      <div class="item-info">
+                        <h2 class="item-title">${escapeHtml(item.filename || t('untitledFile'))}</h2>
+                        <div class="item-meta">
+                          <span>${escapeHtml(t('source'))}: <span class="meta-val">${escapeHtml(getHostLabel(item.url || ''))}</span></span>
+                          <span>${escapeHtml(t('time'))}: <span class="meta-val">${escapeHtml(formatTime(item.startedAt))}</span></span>
+                        </div>
+                        ${item.savePath ? `<div class="item-meta">${escapeHtml(t('savePath'))}: <span class="meta-val">${escapeHtml(item.savePath)}</span></div>` : ''}
+                      </div>
+                      <span class="${badgeClass}">${badgeLabel}</span>
+                    </div>
+                    ${item.state === 'in_progress' || item.state === 'paused' || (item.state === 'interrupted' && percent > 0) ? `
+                    <div class="progress-container">
+                      <div class="progress-info">
+                        <span>${progressText}</span>
+                        <span>${percent}%</span>
+                      </div>
+                      <div class="progress-bar"><div class="progress-fill" style="width:${percent}%"></div></div>
+                    </div>
+                    ` : ''}
+                    <div class="item-actions">
+                      <button type="button" data-action="remove" data-id="${escapeHtml(item.id)}">${escapeHtml(t('removeRecord'))}</button>
+                    </div>
+                  </article>
+                `
+              })
+              .join('')
+
+            const listContent = items || `
+              <div class="empty">
+                <div class="empty-icon">📥</div>
+                <p>${escapeHtml(t('loading'))}</p>
+              </div>
+            `
+            const loadMore = bucketState.hasMore
+              ? `<div class="bucket-footer"><button type="button" data-action="load-more" data-bucket="${escapeHtml(bucket)}" ${bucketState.loading ? 'disabled' : ''}>${escapeHtml(bucketState.loading ? t('loading') : t('loadMore'))}</button></div>`
+              : ''
 
             return `
-              <article class="item">
-                <div class="item-top">
-                  <div class="item-info">
-                    <h2 class="item-title">${escapeHtml(item.filename || t('untitledFile'))}</h2>
-                    <div class="item-meta">
-                      <span>${escapeHtml(t('source'))}: <span class="meta-val">${escapeHtml(getHostLabel(item.url || ''))}</span></span>
-                      <span>${escapeHtml(t('time'))}: <span class="meta-val">${escapeHtml(formatTime(item.startedAt))}</span></span>
-                    </div>
-                    ${item.savePath ? `<div class="item-meta">${escapeHtml(t('savePath'))}: <span class="meta-val">${escapeHtml(item.savePath)}</span></div>` : ''}
-                  </div>
-                  <span class="${badgeClass}">${badgeLabel}</span>
+              <section class="bucket-section">
+                <div class="bucket-header">
+                  <h2 class="bucket-title">${escapeHtml(t(bucket))}</h2>
+                  <div class="bucket-summary">${escapeHtml(t('bucketSummary', { loaded: bucketState.records.length, total: bucketState.total }))}</div>
                 </div>
-                ${item.state === 'in_progress' || item.state === 'paused' || (item.state === 'interrupted' && percent > 0) ? `
-                <div class="progress-container">
-                  <div class="progress-info">
-                    <span>${progressText}</span>
-                    <span>${percent}%</span>
-                  </div>
-                  <div class="progress-bar"><div class="progress-fill" style="width:${percent}%"></div></div>
-                </div>
-                ` : ''}
-                <div class="item-actions">
-                  <button type="button" data-action="remove" data-id="${escapeHtml(item.id)}">${escapeHtml(t('removeRecord'))}</button>
-                </div>
-              </article>
+                <div class="list">${listContent}</div>
+                ${loadMore}
+              </section>
             `
           })
           .join('')
       }
 
+      const loadBucket = async (bucket, append = false, version = state.requestVersion) => {
+        const bucketState = getBucketState(bucket)
+        bucketState.loading = true
+        render()
 
-      const getCurrentRecords = () => {
-        return toArray(window.__BRET_DOWNLOADS__)
+        try {
+          const payload = await window.downloadsAPI.queryDownloads({
+            bucket,
+            limit: PAGE_SIZE,
+            offset: append ? bucketState.records.length : 0,
+          })
+          if (version !== state.requestVersion) return
+
+          const result = normalizeQueryResult(payload, bucket)
+          bucketState.records = append ? bucketState.records.concat(result.records) : result.records
+          bucketState.total = result.total
+          bucketState.hasMore = result.hasMore
+        } finally {
+          if (version === state.requestVersion) {
+            bucketState.loading = false
+            render()
+          }
+        }
       }
 
-      const removeRecord = (recordId) => {
+      const refreshAllBuckets = async () => {
+        state.requestVersion += 1
+        const version = state.requestVersion
+        BUCKET_ORDER.forEach((bucket) => {
+          const bucketState = getBucketState(bucket)
+          bucketState.records = []
+          bucketState.total = 0
+          bucketState.hasMore = false
+          bucketState.loading = true
+        })
+        render()
+        await Promise.all(BUCKET_ORDER.map((bucket) => loadBucket(bucket, false, version)))
+      }
+
+      const removeRecord = async (recordId) => {
         if (!recordId) return
-        window.location.href = `bret://downloads?action=remove&id=${encodeURIComponent(recordId)}`
+        await window.downloadsAPI.removeDownloadRecord(recordId)
+        await refreshAllBuckets()
       }
 
-      const clearAll = () => {
-        window.location.href = 'bret://downloads?action=clear'
+      const clearAll = async () => {
+        await window.downloadsAPI.clearDownloads()
+        await refreshAllBuckets()
       }
 
-      window.addEventListener('bret:downloads:update', (event) => {
-        const records = toArray(event.detail)
-        render(records)
+      window.addEventListener('bret:downloads:update', () => {
+        void refreshAllBuckets()
       })
 
       window.addEventListener('bret:settings:update', (event) => {
         settingsState.settings = { ...settingsState.settings, ...(event.detail || {}) }
         applyPreferences()
-        render(getCurrentRecords())
+        render()
       })
 
       window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
@@ -757,23 +818,31 @@
 
         const action = actionTarget.getAttribute('data-action')
         if (action === 'reload') {
-          render(getCurrentRecords())
+          void refreshAllBuckets()
           return
         }
 
         if (action === 'clear') {
-          clearAll()
+          void clearAll()
+          return
+        }
+
+        if (action === 'load-more') {
+          const bucket = actionTarget.getAttribute('data-bucket')
+          if (bucket && BUCKET_ORDER.includes(bucket)) {
+            void loadBucket(bucket, true, state.requestVersion)
+          }
           return
         }
 
         if (action === 'remove') {
-          removeRecord(actionTarget.getAttribute('data-id'))
+          void removeRecord(actionTarget.getAttribute('data-id'))
         }
       })
 
       settingsState.settings = { ...settingsState.settings, ...(window.__BRET_SETTINGS__ || {}) }
       applyPreferences()
-      render(getCurrentRecords())
+      void refreshAllBuckets()
     </script>
   </body>
 </html>

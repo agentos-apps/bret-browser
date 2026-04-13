@@ -178,6 +178,28 @@ vi.mock('../../main/managers/tab-manager/NavigationErrorRenderer', () => ({
   },
 }))
 
+vi.mock('../../main/managers/HistoryDatabase', () => ({
+  HistoryDatabase: class {
+    listRecent = vi.fn(() => [])
+    query = vi.fn(() => ({ bucket: 'today', records: [], total: 0, hasMore: false }))
+    upsertVisit = vi.fn()
+    updateByUrl = vi.fn(() => false)
+    remove = vi.fn(() => false)
+    clear = vi.fn()
+  },
+}))
+
+vi.mock('../../main/managers/DownloadDatabase', () => ({
+  DownloadDatabase: class {
+    listAll = vi.fn(() => [])
+    listRecent = vi.fn(() => [])
+    query = vi.fn(() => ({ bucket: 'today', records: [], total: 0, hasMore: false }))
+    upsert = vi.fn()
+    remove = vi.fn(() => false)
+    clear = vi.fn()
+  },
+}))
+
 import { TabManager } from '../../main/managers/TabManager'
 
 describe('TabManager', () => {
@@ -229,6 +251,7 @@ describe('TabManager', () => {
       goBackActiveTab: vi.fn(),
       goForwardActiveTab: vi.fn(),
       reloadActiveTab: vi.fn(),
+      forceReloadActiveTab: vi.fn(),
       switchToLastTab: vi.fn(),
       switchToTabByIndex: vi.fn(),
     })
@@ -244,13 +267,13 @@ describe('TabManager', () => {
     expect(manager.getActiveTabId()).toBe(1)
     expect(manager.getActiveTab()).toBe(tab)
     expect(manager.listTabs()).toEqual([
-      {
+      expect.objectContaining({
         id: 1,
         title: '新标签页',
         url: 'https://example.com',
         favicon: undefined,
         active: true,
-      },
+      }),
     ])
     expect(broadcastToUI).toHaveBeenCalledWith('tab:created', expect.objectContaining({ id: 1 }))
     expect(broadcastToUI).toHaveBeenCalledWith('tab:active', { id: 1 })
@@ -270,21 +293,6 @@ describe('TabManager', () => {
     expect(layoutManager.applyToPageView).toHaveBeenCalledWith(first.view)
     expect(manager.getActiveTabId()).toBe(first.id)
     expect(broadcastToUI).toHaveBeenCalledWith('tab:active', { id: first.id })
-  })
-
-  it('切换到工具页标签时同步配置以刷新列表', () => {
-    const { manager } = createManager()
-
-    manager.createTab('https://one.example')
-    const toolsTab = manager.createTab('bret://tools')
-    vi.clearAllMocks()
-
-    manager.setActiveTab(toolsTab.id)
-
-    expect(toolsTab.view.webContents.executeJavaScript).toHaveBeenCalledWith(
-      expect.stringContaining("window.dispatchEvent(new CustomEvent('bret:tools:config'"),
-      true,
-    )
   })
 
   it('关闭活动标签页时切换到剩余标签页，关闭最后一个标签页时关闭窗口', () => {
