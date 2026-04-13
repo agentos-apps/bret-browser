@@ -37,6 +37,9 @@ module.exports = {
   appId: 'com.litevar.bret-browser',
   productName: 'Bret',
   asar: true,
+  asarUnpack: [
+    'node_modules/better-sqlite3/**',
+  ],
   directories: {
     output: 'build/release/${version}',
     buildResources: 'build',
