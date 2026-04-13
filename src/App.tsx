@@ -1,4 +1,3 @@
-import React from 'react';
 import { HostViewApp } from './views/HostViewApp';
 import { OverlayViewApp } from './views/OverlayViewApp';
 import { SideViewApp } from './views/SideViewApp';

@@ -7,13 +7,11 @@ import imgRefresh from '../../assets/images/refresh.svg';
 import imgForwardArrow from '../../assets/images/forward-arrow.svg';
 import imgBackArrow from '../../assets/images/back-arrow.svg';
 import imgClose from '../../assets/images/close.svg';
-import imgLogo from '../../assets/images/logo.png';
 import imgSparkleAssistant from '../../assets/images/sparkle-assistant.svg';
 import { useI18n } from '@/settings/browserPreferences';
 
 const TAB_MAX_WIDTH = 240;
 const TAB_MIN_WIDTH = 60;
-const TAB_COMPACT_WIDTH = 120;
 const TAB_HEIGHT = 34;
 const NEW_TAB_BUTTON_WIDTH = 36;
 const TAB_LEFT_PADDING = 86;
@@ -34,7 +32,13 @@ const GlobeIcon = () => (
   </svg>
 );
 
-const TabFavicon: React.FC<{ favicon?: string; isActive: boolean; alt: string }> = ({ favicon, isActive, alt }) => {
+const LoadingIcon = ({ className }: { className: string }) => (
+  <span className={`${className} inline-flex items-center justify-center`} aria-hidden="true">
+    <span className="block h-[14px] w-[14px] rounded-full border-[1.8px] border-[currentColor] border-r-transparent animate-spin" />
+  </span>
+);
+
+const TabFavicon: React.FC<{ favicon?: string; loadingState: Tab['loadingState']; isActive: boolean; alt: string }> = ({ favicon, loadingState, isActive, alt }) => {
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
@@ -43,7 +47,11 @@ const TabFavicon: React.FC<{ favicon?: string; isActive: boolean; alt: string }>
 
   const iconClass = `w-[16px] h-[16px] flex-shrink-0 transition-transform duration-200 ${isActive ? 'scale-100' : 'group-hover:scale-105'}`;
 
-  if (!favicon || hasError) {
+  if (loadingState === 'loading') {
+    return <LoadingIcon className={`${iconClass} text-[var(--text-faint)]`} />;
+  }
+
+  if (loadingState === 'failed' || !favicon || hasError) {
     return (
       <span className={`${iconClass} text-[var(--text-faint)]`} aria-hidden="true">
         <GlobeIcon />
@@ -118,7 +126,6 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
     return Math.max(TAB_MIN_WIDTH, Math.min(TAB_MAX_WIDTH, idealWidth));
   }, [containerWidth, tabs.length]);
 
-  const isCompact = tabWidth < TAB_COMPACT_WIDTH;
   const isMinimal = tabWidth <= TAB_MIN_WIDTH + 20;
   const activeTab = useMemo(() => tabs.find((tab) => tab.id === activeTabId) || null, [tabs, activeTabId]);
 
@@ -397,7 +404,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                   />
 
                   <div className="absolute inset-0 flex items-center px-3 z-10">
-                    <TabFavicon favicon={tab.favicon} isActive={isActive} alt={t('header.websiteIcon')} />
+                    <TabFavicon favicon={tab.favicon} loadingState={tab.loadingState} isActive={isActive} alt={t('header.websiteIcon')} />
 
                     {!isMinimal && (
                       <span

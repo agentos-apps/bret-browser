@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AppMenuPayload, BookmarkOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload, OmniboxOverlayPayload } from '@/components/Browser/omniboxTypes';
 import { AppMenuOverlay } from '@/components/Browser/AppMenuOverlay';
 import { BookmarksOverlay, resolveBookmarksOverlayBounds } from '@/components/Browser/BookmarksOverlay';
 import { FindInPageOverlay, resolveFindInPageOverlayBounds } from '@/components/Browser/FindInPageOverlay';
-import { OmniboxEditMenuOverlay, resolveOmniboxEditMenuBounds } from '@/components/Browser/OmniboxEditMenuOverlay';
+import { OmniboxEditMenuOverlay } from '@/components/Browser/OmniboxEditMenuOverlay';
 import { OmniboxOverlay, resolveOmniboxOverlayBounds } from '@/components/Browser/OmniboxOverlay';
 import type { BookmarkItem } from '@/components/Browser/types';
 

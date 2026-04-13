@@ -40,6 +40,7 @@ import type {
   InternalPageName,
   NetworkRequestEntry,
   Tab,
+  TabLoadingState,
   TabSecurityLevel,
 } from './tab-manager/types'
 
@@ -323,6 +324,7 @@ export class TabManager {
       view,
       title: initialTitle,
       url: resolvedTarget.displayUrl,
+      loadingState: 'loading',
       securityLevel: this.getSecurityLevelForUrl(resolvedTarget.displayUrl),
     }
 
@@ -347,6 +349,14 @@ export class TabManager {
 
     // Load URL
     view.webContents.loadURL(resolvedTarget.loadUrl)
+
+    view.webContents.on('did-start-loading', () => {
+      this.updateTabLoadingState(tab, 'loading')
+    })
+
+    view.webContents.on('did-stop-loading', () => {
+      this.updateTabLoadingState(tab, 'idle')
+    })
     
     // Listen for title updates
     view.webContents.on('page-title-updated', (_, title) => {
@@ -396,7 +406,11 @@ export class TabManager {
       tab.url = displayUrl
       tab.title = this.getNavigationErrorTitle('network')
       tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
-      this.sendToUI('tab:updated', { id, change: { url: displayUrl, title: tab.title, securityLevel: tab.securityLevel } })
+      tab.loadingState = 'failed'
+      this.sendToUI('tab:updated', {
+        id,
+        change: { url: displayUrl, title: tab.title, securityLevel: tab.securityLevel, loadingState: tab.loadingState },
+      })
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
 
       void this.navigationErrorRenderer.render(tab, {
@@ -472,7 +486,14 @@ export class TabManager {
     })
 
     // 通知 Renderer 创建了新标签页
-    this.sendToUI('tab:created', { id, title: tab.title, url: tab.url, favicon: tab.favicon, securityLevel: tab.securityLevel })
+    this.sendToUI('tab:created', {
+      id,
+      title: tab.title,
+      url: tab.url,
+      favicon: tab.favicon,
+      loadingState: tab.loadingState,
+      securityLevel: tab.securityLevel,
+    })
     
     // 始终激活新创建的标签页
     this.setActiveTab(id)
@@ -521,12 +542,13 @@ export class TabManager {
     return this.tabs.get(id)
   }
 
-  listTabs(): Array<{ id: number; title: string; url: string; favicon?: string; securityLevel: TabSecurityLevel; active: boolean }> {
+  listTabs(): Array<{ id: number; title: string; url: string; favicon?: string; loadingState: TabLoadingState; securityLevel: TabSecurityLevel; active: boolean }> {
     return Array.from(this.tabs.values()).map((tab) => ({
       id: tab.id,
       title: tab.title,
       url: tab.url,
       favicon: tab.favicon,
+      loadingState: tab.loadingState,
       securityLevel: tab.securityLevel,
       active: tab.id === this.activeTabId,
     }))
@@ -540,12 +562,19 @@ export class TabManager {
     const resolved = this.resolveTargetUrl(url)
     tab.url = resolved.displayUrl
     tab.securityLevel = this.getSecurityLevelForUrl(resolved.displayUrl)
+    tab.loadingState = 'loading'
     const internalTitle = this.getInternalPageTitle(resolved.displayUrl)
     if (internalTitle) {
       tab.title = internalTitle
-      this.sendToUI('tab:updated', { id, change: { url: resolved.displayUrl, title: internalTitle, securityLevel: tab.securityLevel } })
+      this.sendToUI('tab:updated', {
+        id,
+        change: { url: resolved.displayUrl, title: internalTitle, securityLevel: tab.securityLevel, loadingState: tab.loadingState },
+      })
     } else {
-      this.sendToUI('tab:updated', { id, change: { url: resolved.displayUrl, securityLevel: tab.securityLevel } })
+      this.sendToUI('tab:updated', {
+        id,
+        change: { url: resolved.displayUrl, securityLevel: tab.securityLevel, loadingState: tab.loadingState },
+      })
     }
     tab.view.webContents.loadURL(resolved.loadUrl)
   }
@@ -1359,6 +1388,12 @@ export class TabManager {
     tab.favicon = nextFavicon
     this.sendToUI('tab:updated', { id: tab.id, change: { favicon: nextFavicon } })
     this.updateHistoryFavicon(tab.url, nextFavicon)
+  }
+
+  private updateTabLoadingState(tab: Tab, loadingState: TabLoadingState) {
+    if (tab.loadingState === loadingState) return
+    tab.loadingState = loadingState
+    this.sendToUI('tab:updated', { id: tab.id, change: { loadingState } })
   }
 
   private updateHistoryFavicon(url: string, favicon: string) {

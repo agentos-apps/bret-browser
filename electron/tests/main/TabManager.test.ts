@@ -272,6 +272,7 @@ describe('TabManager', () => {
         title: '新标签页',
         url: 'https://example.com',
         favicon: undefined,
+        loadingState: 'loading',
         active: true,
       }),
     ])
@@ -362,5 +363,40 @@ describe('TabManager', () => {
     tab.view.webContents.emit('leave-html-full-screen')
     expect(layoutManager.updateMetrics).toHaveBeenCalledWith({ chromeHidden: false })
     expect(layoutManager.applyToPageView).toHaveBeenCalledWith(tab.view)
+  })
+
+  it('导航加载过程中同步 loadingState，成功后恢复为空闲，失败后标记失败', () => {
+    const { manager, broadcastToUI } = createManager()
+
+    const tab = manager.createTab('https://state.example')
+    vi.clearAllMocks()
+
+    tab.view.webContents.emit('did-start-loading')
+    expect(broadcastToUI).not.toHaveBeenCalled()
+
+    tab.view.webContents.emit('did-stop-loading')
+    expect(broadcastToUI).toHaveBeenCalledWith('tab:updated', { id: tab.id, change: { loadingState: 'idle' } })
+    expect(manager.listTabs()[0]?.loadingState).toBe('idle')
+
+    vi.clearAllMocks()
+    tab.view.webContents.emit('did-start-loading')
+    expect(broadcastToUI).toHaveBeenCalledWith('tab:updated', { id: tab.id, change: { loadingState: 'loading' } })
+    expect(manager.listTabs()[0]?.loadingState).toBe('loading')
+
+    vi.clearAllMocks()
+    tab.view.webContents.emit('did-finish-load')
+    expect(broadcastToUI).not.toHaveBeenCalledWith('tab:updated', { id: tab.id, change: { loadingState: 'idle' } })
+    expect(manager.listTabs()[0]?.loadingState).toBe('loading')
+
+    vi.clearAllMocks()
+    tab.view.webContents.emit('did-fail-load', {}, -105, 'NAME_NOT_RESOLVED', 'https://state.example', true)
+    expect(broadcastToUI).toHaveBeenCalledWith(
+      'tab:updated',
+      expect.objectContaining({
+        id: tab.id,
+        change: expect.objectContaining({ loadingState: 'failed' }),
+      }),
+    )
+    expect(manager.listTabs()[0]?.loadingState).toBe('failed')
   })
 })

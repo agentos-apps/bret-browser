@@ -89,9 +89,6 @@ const stripHttp = (url: string) => url.replace(/^https?:\/\//i, '');
 const isNewTabUrl = (url: string) =>
   /\/new-tab\.html(?:$|[?#])/i.test(url) || /^bret:\/\/newtab(?:$|[/?#])/i.test(url);
 
-const isInternalUrl = (url: string) =>
-  url.startsWith('bret://') || /\/new-tab\.html(?:$|[?#])/i.test(url);
-
 const isLikelyUrl = (value: string) => {
   if (/^https?:\/\//i.test(value) || /^file:\/\//i.test(value) || /^bret:\/\//i.test(value)) return true;
   if (/\s/.test(value)) return false;

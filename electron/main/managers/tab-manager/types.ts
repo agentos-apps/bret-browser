@@ -1,5 +1,4 @@
 import type { WebContentsView } from 'electron'
-import type { BrowserSettings, SearchEngineKey } from '../../../../shared/contracts/browserSettings'
 
 export type { BrowserSettings, SearchEngineKey } from '../../../../shared/contracts/browserSettings'
 
@@ -9,10 +8,12 @@ export interface Tab {
   title: string
   url: string
   favicon?: string
+  loadingState: TabLoadingState
   securityLevel: TabSecurityLevel
 }
 
 export type TabSecurityLevel = 'secure' | 'insecure' | 'internal' | 'unknown'
+export type TabLoadingState = 'idle' | 'loading' | 'failed'
 
 export type ConsoleMessageEntry = {
   level: 'debug' | 'info' | 'warning' | 'error'

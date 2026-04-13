@@ -106,8 +106,8 @@ export class AppWindow {
    * 设置下载事件处理器
    */
   private setupDownloadHandler() {
-    session.defaultSession.on('will-download', (event, item, webContents) => {
-      item.on('updated', (event, state) => {
+    session.defaultSession.on('will-download', (_event, item, _webContents) => {
+      item.on('updated', (_event, state) => {
         if (state === 'interrupted') {
           console.log('下载已中断，但可以恢复')
         } else if (state === 'progressing') {
@@ -122,7 +122,7 @@ export class AppWindow {
         }
       })
 
-      item.once('done', (event, state) => {
+      item.once('done', (_event, state) => {
         if (process.platform === 'darwin') {
           app.dock?.setBadge('')
         }

@@ -45,10 +45,6 @@ type ModelListItem = {
   supportsTextInference: boolean
 }
 
-type CompletionUsage = {
-  totalTokens?: number
-}
-
 type SessionSnapshot = {
   id: string
   title: string
@@ -313,21 +309,8 @@ export class LocalAgentService {
     currentMessage: string,
     contexts?: MessageContext[],
     attachments?: ImageAttachment[],
-    surface: AgentSurface = 'fullpage'
+    _surface: AgentSurface = 'fullpage'
   ): UserTask {
-    const isSidebar = surface === 'sidebar'
-    const systemPrompt = [
-      'You are Bret, a browser-side AI assistant.',
-      isSidebar
-        ? 'Use page tools whenever needed instead of guessing.'
-        : 'In fullpage mode, you are a navigation entry point. Use only the provided entry tools to open a target page and move work into the sidebar.',
-      'Operate only on the active tab unless a tab switch is explicitly required.',
-      isSidebar
-        ? 'Prefer snapshot before clicking, typing, selecting, or extracting.'
-        : 'Do not claim to inspect or operate on page elements from fullpage mode.',
-      'Respond in the same language as the user.',
-    ].join(' ')
-
     const contextText = Array.isArray(contexts) && contexts.length > 0
       ? contexts
           .slice()

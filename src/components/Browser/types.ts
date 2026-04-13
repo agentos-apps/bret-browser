@@ -1,10 +1,12 @@
 export type TabSecurityLevel = 'secure' | 'insecure' | 'internal' | 'unknown';
+export type TabLoadingState = 'idle' | 'loading' | 'failed';
 
 export interface Tab {
   id: number;
   title: string;
   url: string;
   favicon?: string;
+  loadingState: TabLoadingState;
   securityLevel: TabSecurityLevel;
 }
 
