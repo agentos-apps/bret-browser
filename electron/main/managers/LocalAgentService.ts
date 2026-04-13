@@ -6,6 +6,7 @@ import {
   ContentType,
   asJsonMap,
   ensureError,
+  type AgentEvent,
   type AgentMessage,
   type AgentMessageChunk,
   type Capability,
@@ -49,6 +50,7 @@ type SessionSnapshot = {
   id: string
   title: string
   surface: AgentSurface
+  backendSessionId?: string
   createdAt: number
   updatedAt: number
   messages: unknown[]
@@ -56,7 +58,8 @@ type SessionSnapshot = {
 
 type ActiveRun = {
   runId: string
-  sessionId: string
+  localSessionId: string
+  backendSessionId: string
   sender: WebContents
   surface: AgentSurface
   aborted: boolean
@@ -115,18 +118,14 @@ export class LocalAgentService {
   async createSession(sourceUrl?: string, requestedSurface?: AgentSurface): Promise<SessionSnapshot> {
     await this.ensureSdkReady()
     const surface = requestedSurface || this.resolveSurface(sourceUrl)
-    const capability = await this.buildCapability(surface)
     logMainInfo('LocalAgentService', '初始化会话能力', {
       sourceUrl,
       requestedSurface,
       surface,
       tools: getOpenToolFunctionsForSurface(surface).map((tool) => tool.name),
     })
-    const response = await this.sdk.agentkit.initSession({ capability }) as { sessionId?: string }
-    const sessionId = typeof response?.sessionId === 'string' && response.sessionId.trim()
-      ? response.sessionId.trim()
-      : randomUUID()
-    return this.db.createSession(sessionId, surface)
+    const backendSessionId = await this.initRemoteSession(surface)
+    return this.db.createSession(backendSessionId, surface)
   }
 
   listSessions(): SessionSnapshot[] {
@@ -139,6 +138,35 @@ export class LocalAgentService {
 
   upsertSession(snapshot: SessionSnapshot): SessionSnapshot {
     return this.db.upsertSession(snapshot)
+  }
+
+  async prepareSession(
+    sourceUrl: string | undefined,
+    requestedSurface: AgentSurface | undefined,
+    localSessionId: string,
+  ): Promise<{ session: SessionSnapshot; rolledOver: boolean } | null> {
+    await this.ensureSdkReady()
+    const current = this.db.getSession(localSessionId)
+    if (!current) return null
+
+    const surface = requestedSurface || current.surface || this.resolveSurface(sourceUrl)
+    const backendSessionId = current.backendSessionId || current.id
+    const isValid = await this.validateRemoteSession(backendSessionId)
+    if (isValid) {
+      return {
+        session: {
+          ...current,
+          surface,
+          backendSessionId,
+        },
+        rolledOver: false,
+      }
+    }
+
+    return {
+      session: await this.rolloverSession(current, surface),
+      rolledOver: true,
+    }
   }
 
   deleteSession(sessionId: string): void {
@@ -175,20 +203,26 @@ export class LocalAgentService {
       contexts?: MessageContext[]
       surface?: AgentSurface
     }
-  ): Promise<{ runId: string }> {
+  ): Promise<{ runId: string; sessionId: string; backendSessionId: string; sessionRolledOver: boolean }> {
     await this.ensureSdkReady()
+    const prepared = await this.prepareSession(sourceUrl, requestedSurface, input.sessionId)
+    if (!prepared?.session) {
+      throw new Error(`Session not found: ${input.sessionId}`)
+    }
 
     const runId = randomUUID()
-    const surface = requestedSurface || input.surface || this.resolveSurface(sourceUrl)
+    const surface = requestedSurface || input.surface || prepared.session.surface || this.resolveSurface(sourceUrl)
     logMainInfo('LocalAgentService', '启动会话运行', {
-      sessionId: input.sessionId,
+      sessionId: prepared.session.id,
+      backendSessionId: prepared.session.backendSessionId || prepared.session.id,
       sourceUrl,
       requestedSurface,
       surface,
     })
     const activeRun: ActiveRun = {
       runId,
-      sessionId: input.sessionId,
+      localSessionId: prepared.session.id,
+      backendSessionId: prepared.session.backendSessionId || prepared.session.id,
       sender,
       surface,
       aborted: false,
@@ -202,7 +236,12 @@ export class LocalAgentService {
       this.activeRuns.delete(runId)
     })
 
-    return { runId }
+    return {
+      runId,
+      sessionId: prepared.session.id,
+      backendSessionId: prepared.session.backendSessionId || prepared.session.id,
+      sessionRolledOver: prepared.rolledOver,
+    }
   }
 
   stopRun(runId?: string): { ok: boolean; stopped: boolean; runId: string | null } {
@@ -240,7 +279,7 @@ export class LocalAgentService {
     activeRun.aborted = true
     activeRun.abortController.abort()
     void this.sdk.agentkit.stop({
-      sessionId: activeRun.sessionId,
+      sessionId: activeRun.backendSessionId,
       taskId: activeRun.taskId,
     }).catch(() => undefined)
   }
@@ -265,9 +304,7 @@ export class LocalAgentService {
         activeRun.surface
       )
 
-      const stream = await this.sdk.withAppAuthRetry((token) =>
-        Promise.resolve(this.sdk.agentKit.chat(token, input.sessionId, userTask, activeRun.abortController.signal))
-      )
+      const stream = await this.openChatStream(activeRun, userTask)
 
       for await (const event of stream) {
         this.throwIfAborted(activeRun)
@@ -302,6 +339,61 @@ export class LocalAgentService {
       })
       this.sendChunk(activeRun, { type: 'done' })
     }
+  }
+
+  private async openChatStream(activeRun: ActiveRun, userTask: UserTask, allowRecovery = true): Promise<AsyncGenerator<AgentEvent>> {
+    try {
+      return await this.sdk.withAppAuthRetry((token) =>
+        Promise.resolve(this.sdk.agentKit.chat(token, activeRun.backendSessionId, userTask, activeRun.abortController.signal))
+      )
+    } catch (error) {
+      if (!allowRecovery || !isSessionExpiredError(error)) {
+        throw error
+      }
+
+      const snapshot = this.db.getSession(activeRun.localSessionId)
+      if (!snapshot) {
+        throw error
+      }
+      const updated = await this.rolloverSession(snapshot, activeRun.surface)
+      activeRun.backendSessionId = updated.backendSessionId || updated.id
+      this.sendChunk(activeRun, {
+        type: 'session_rollover',
+        sessionId: activeRun.localSessionId,
+        backendSessionId: activeRun.backendSessionId,
+      })
+      return await this.openChatStream(activeRun, userTask, false)
+    }
+  }
+
+  private async initRemoteSession(surface: AgentSurface): Promise<string> {
+    const capability = await this.buildCapability(surface)
+    const response = await this.sdk.agentkit.initSession({ capability }) as { sessionId?: string }
+    return typeof response?.sessionId === 'string' && response.sessionId.trim()
+      ? response.sessionId.trim()
+      : randomUUID()
+  }
+
+  private async validateRemoteSession(sessionId: string): Promise<boolean> {
+    try {
+      await this.sdk.agentkit.history({ sessionId })
+      return true
+    } catch (error) {
+      if (isSessionExpiredError(error)) {
+        return false
+      }
+      throw error
+    }
+  }
+
+  private async rolloverSession(snapshot: SessionSnapshot, surface: AgentSurface): Promise<SessionSnapshot> {
+    const backendSessionId = await this.initRemoteSession(surface)
+    return this.db.upsertSession({
+      ...snapshot,
+      surface,
+      backendSessionId,
+      updatedAt: Date.now(),
+    })
   }
 
   private buildUserTask(
@@ -513,7 +605,7 @@ export class LocalAgentService {
     const agentVisibleResult = sanitizeToolResultForAgent(toolResult)
 
     await this.sdk.agentkit.callback({
-      sessionId: activeRun.sessionId,
+      sessionId: activeRun.backendSessionId,
       toolReturn: {
         id: functionCall.id,
         result: callbackResult,
@@ -712,7 +804,8 @@ export class LocalAgentService {
         ? {
             agentEventType: event?.agentEventType,
             runId: activeRun.runId,
-            sessionId: activeRun.sessionId,
+            sessionId: activeRun.localSessionId,
+            backendSessionId: activeRun.backendSessionId,
             type: typeof parsedRecord.type === 'string' ? parsedRecord.type : undefined,
             role: typeof parsedRecord.role === 'string' ? parsedRecord.role : undefined,
             to: typeof parsedRecord.to === 'string' ? parsedRecord.to : undefined,
@@ -722,7 +815,8 @@ export class LocalAgentService {
         : {
             agentEventType: event?.agentEventType,
             runId: activeRun.runId,
-            sessionId: activeRun.sessionId,
+            sessionId: activeRun.localSessionId,
+            backendSessionId: activeRun.backendSessionId,
             data: summarizeEventForLog(parsed),
           }
 
@@ -731,7 +825,8 @@ export class LocalAgentService {
       console.info('[AgentOS stream]', {
         agentEventType: event?.agentEventType,
         runId: activeRun.runId,
-        sessionId: activeRun.sessionId,
+        sessionId: activeRun.localSessionId,
+        backendSessionId: activeRun.backendSessionId,
         logError: ensureError(error).message,
       })
     }
@@ -962,7 +1057,34 @@ function safeJsonParse(value: string): unknown {
   }
 }
 
+function isSessionExpiredError(error: unknown): boolean {
+  const message = ensureError(error).message
+  const normalized = String(message || '').toLowerCase()
+  const status = typeof (error as { status?: unknown } | null)?.status === 'number'
+    ? Number((error as { status?: number }).status)
+    : null
+  const nestedError = typeof (error as { data?: { error?: unknown } } | null)?.data?.error === 'string'
+    ? String((error as { data?: { error?: string } }).data?.error || '')
+    : ''
+  const combined = `${normalized}\n${nestedError.toLowerCase()}`
+
+  if (
+    combined.includes('session expired') ||
+    combined.includes('session timeout') ||
+    combined.includes('session not found') ||
+    combined.includes('invalid session') ||
+    combined.includes('会话过期') ||
+    combined.includes('会话已过期')
+  ) {
+    return true
+  }
+
+  return (status === 404 || status === 502) &&
+    combined.includes('status code of 404')
+}
+
 export const __testables = {
+  isSessionExpiredError,
   normalizeToolResultForCallback,
   sanitizeToolResultForAgent,
 }

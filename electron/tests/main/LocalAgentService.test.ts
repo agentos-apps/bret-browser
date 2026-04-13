@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
 describe('LocalAgentService tool result sanitization', () => {
+  it('detects expired-session errors from AgentOS responses', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.isSessionExpiredError('Session not found for /agentkit/chat')).toBe(true)
+    expect(__testables.isSessionExpiredError('会话已过期，请重新初始化')).toBe(true)
+    expect(__testables.isSessionExpiredError({
+      status: 502,
+      data: {
+        error: 'DioException [bad response]: status code of 404',
+      },
+    })).toBe(true)
+    expect(__testables.isSessionExpiredError('Connection timeout for /agentkit/chat')).toBe(false)
+  })
+
   it('normalizes successful callback payloads to ok=true for AgentOS', async () => {
     const { __testables } = await import('../../main/managers/LocalAgentService')
 

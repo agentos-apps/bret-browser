@@ -9,6 +9,7 @@ type SessionSnapshot = {
   id: string
   title: string
   surface: 'sidebar' | 'fullpage'
+  backendSessionId?: string
   createdAt: number
   updatedAt: number
   messages: unknown[]
@@ -95,6 +96,7 @@ type SessionRow = {
   id: string
   title: string
   surface: 'sidebar' | 'fullpage'
+  backend_session_id: string | null
   created_at: number
   updated_at: number
 }
@@ -219,6 +221,7 @@ export class LocalAgentDatabase {
       id: row.id,
       title: row.title || '新聊天',
       surface: row.surface === 'sidebar' ? 'sidebar' : 'fullpage',
+      backendSessionId: row.backend_session_id || row.id,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       messages: this.listSessionMessages({ sessionId: row.id }),
@@ -239,6 +242,7 @@ export class LocalAgentDatabase {
       id: row.id,
       title: row.title || '新聊天',
       surface: row.surface === 'sidebar' ? 'sidebar' : 'fullpage',
+      backendSessionId: row.backend_session_id || row.id,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       messages: this.listSessionMessages({ sessionId }),
@@ -277,11 +281,12 @@ export class LocalAgentDatabase {
     return this.mapMessages(rows)
   }
 
-  createSession(sessionId: string, surface: 'sidebar' | 'fullpage', createdAt = Date.now()): SessionSnapshot {
+  createSession(backendSessionId: string, surface: 'sidebar' | 'fullpage', createdAt = Date.now()): SessionSnapshot {
     const snapshot: SessionSnapshot = {
-      id: sessionId,
+      id: randomUUID(),
       title: '新聊天',
       surface,
+      backendSessionId,
       createdAt,
       updatedAt: createdAt,
       messages: [],
@@ -299,6 +304,9 @@ export class LocalAgentDatabase {
       ? snapshot.title.trim()
       : '新聊天'
     const surface = snapshot.surface === 'sidebar' ? 'sidebar' : 'fullpage'
+    const backendSessionId = typeof snapshot.backendSessionId === 'string' && snapshot.backendSessionId.trim()
+      ? snapshot.backendSessionId.trim()
+      : snapshot.id
     const createdAt = parseTimestamp(snapshot.createdAt)
     const updatedAt = parseTimestamp(snapshot.updatedAt, createdAt)
 
@@ -306,17 +314,19 @@ export class LocalAgentDatabase {
       transaction: <T extends (...args: never[]) => unknown>(fn: T) => T
     }).transaction(() => {
       this.db.prepare(`
-        INSERT INTO agent_sessions (id, title, surface, created_at, updated_at)
-        VALUES (@id, @title, @surface, @created_at, @updated_at)
+        INSERT INTO agent_sessions (id, title, surface, backend_session_id, created_at, updated_at)
+        VALUES (@id, @title, @surface, @backend_session_id, @created_at, @updated_at)
         ON CONFLICT(id) DO UPDATE SET
           title = excluded.title,
           surface = excluded.surface,
+          backend_session_id = excluded.backend_session_id,
           created_at = excluded.created_at,
           updated_at = excluded.updated_at
       `).run({
         id: snapshot.id,
         title,
         surface,
+        backend_session_id: backendSessionId,
         created_at: createdAt,
         updated_at: updatedAt,
       })
@@ -408,6 +418,7 @@ export class LocalAgentDatabase {
       id: snapshot.id,
       title,
       surface,
+      backendSessionId,
       createdAt,
       updatedAt,
       messages: normalizedMessages,
@@ -428,6 +439,7 @@ export class LocalAgentDatabase {
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
         surface TEXT NOT NULL DEFAULT 'fullpage',
+        backend_session_id TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -493,6 +505,10 @@ export class LocalAgentDatabase {
     const sessionColumns = this.db.prepare(`PRAGMA table_info(agent_sessions)`).all() as Array<{ name: string }>
     if (!sessionColumns.some((column) => column.name === 'surface')) {
       this.db.exec(`ALTER TABLE agent_sessions ADD COLUMN surface TEXT NOT NULL DEFAULT 'fullpage';`)
+    }
+    if (!sessionColumns.some((column) => column.name === 'backend_session_id')) {
+      this.db.exec(`ALTER TABLE agent_sessions ADD COLUMN backend_session_id TEXT;`)
+      this.db.exec(`UPDATE agent_sessions SET backend_session_id = id WHERE backend_session_id IS NULL OR backend_session_id = '';`)
     }
 
     this.importLegacyMessagesJson()

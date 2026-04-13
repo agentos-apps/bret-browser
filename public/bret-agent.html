@@ -32,6 +32,7 @@
           composerPlaceholder: 'Ask Anything | Enter to send',
           auto: 'Auto',
           imageTitle: '[Image]',
+          newSessionLabel: 'New Session',
           sessionExpiredPlaceholder: 'Session expired. Read-only until you start a new chat.',
           rename: 'Rename',
           delete: 'Delete',
@@ -48,6 +49,7 @@
           composerPlaceholder: '有问必答 | 回车键发送',
           auto: '自动',
           imageTitle: '[图片]',
+          newSessionLabel: '新会话',
           sessionExpiredPlaceholder: '会话已过期。当前仅可查看，请新建会话后继续。',
           rename: 'Rename',
           delete: 'Delete',
@@ -541,6 +543,32 @@
         border: 1px solid rgba(164, 28, 48, 0.16);
         box-shadow: none;
         color: #7d1324;
+      }
+
+      .message-card.system.system-divider .message-shell {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding-bottom: 4px;
+      }
+
+      .message-card.system.system-divider .message-shell::before,
+      .message-card.system.system-divider .message-shell::after {
+        content: '';
+        flex: 1 1 auto;
+        height: 1px;
+        background: var(--line-strong);
+      }
+
+      .message-card.system.system-divider .message-bubble {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        border: 0;
+        color: var(--text-faint);
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        white-space: nowrap;
       }
 
       .bubble-copy-btn {
@@ -1971,6 +1999,41 @@
         }
       }
 
+      function isNewSessionMarkerMessage(message) {
+        return (message.displayType || '') === 'system' &&
+          compactInlineText(message.content) === compactInlineText(t('newSessionLabel'))
+      }
+
+      function insertNewSessionMarker(beforeMessageId) {
+        const markerText = t('newSessionLabel')
+        const marker = {
+          id: 'local-system-' + Date.now() + '-' + Math.random().toString(16).slice(2),
+          role: 'system',
+          displayType: 'system',
+          content: markerText,
+          timestamp: Date.now(),
+        }
+
+        if (!beforeMessageId) {
+          if (state.messages.length && isNewSessionMarkerMessage(state.messages[state.messages.length - 1])) {
+            return false
+          }
+          state.messages = state.messages.concat([marker])
+          return true
+        }
+
+        const index = state.messages.findIndex((message) => message.id === beforeMessageId)
+        if (index < 0) {
+          state.messages = state.messages.concat([marker])
+          return true
+        }
+        if (index > 0 && isNewSessionMarkerMessage(state.messages[index - 1])) {
+          return false
+        }
+        state.messages = state.messages.slice(0, index).concat([marker], state.messages.slice(index))
+        return true
+      }
+
       function pushSystemMessage(content) {
         const text = String(content || '').trim()
         if (!text) return
@@ -2457,6 +2520,7 @@
           id: raw.id,
           title: deriveSessionTitle(messages),
           surface: raw && raw.surface === 'sidebar' ? 'sidebar' : 'fullpage',
+          backendSessionId: raw && typeof raw.backendSessionId === 'string' ? raw.backendSessionId : undefined,
           updatedAt: parseTimestamp(raw.updated_at || raw.updatedAt),
           createdAt: parseTimestamp(raw.created_at || raw.createdAt),
           messages,
@@ -2702,6 +2766,15 @@
           }
 
           if (displayType === 'system') {
+            if (isNewSessionMarkerMessage(message)) {
+              return (
+                '<section class="message-card system system-divider">' +
+                  '<div class="message-shell">' +
+                    '<div class="message-bubble">' + escapeHtml(String(message.content || '')) + '</div>' +
+                  '</div>' +
+                '</section>'
+              )
+            }
             return (
               '<section class="message-card system">' +
                 '<div class="message-shell">' +
@@ -2741,6 +2814,7 @@
           id: sessionId,
           title: deriveSessionTitle(state.messages),
           surface: currentSurface,
+          backendSessionId: current?.backendSessionId,
           createdAt: parseTimestamp(current?.createdAt || current?.created_at),
           updatedAt: Date.now(),
           messages: state.messages.map(serializeMessage),
@@ -2926,6 +3000,7 @@
         restoreDraft(session.id)
         restoreScrollPosition(session.id)
         focusComposerInput()
+        await prepareSessionState(session.id, { appendDivider: true })
       }
 
       async function ensureSession() {
@@ -2938,6 +3013,38 @@
         persistActiveView()
         await refreshSessions(created.id)
         return created.id
+      }
+
+      async function prepareSessionState(sessionId, options) {
+        if (!sessionId || !agentApi || typeof agentApi.prepareSession !== 'function') return null
+        const result = await agentApi.prepareSession({
+          sessionId,
+          surface: currentSurface,
+        }).catch(() => null)
+        if (!result || !result.session || result.session.id !== sessionId) return null
+
+        const session = mapSession(result.session)
+        const index = state.sessions.findIndex((item) => item.id === session.id)
+        if (index >= 0) {
+          state.sessions[index] = session
+        } else {
+          state.sessions.unshift(session)
+        }
+        state.sessions.sort((a, b) => b.updatedAt - a.updatedAt)
+
+        if (state.activeSessionId === session.id) {
+          state.messages = session.messages.slice()
+          if (result.rolledOver && options && options.appendDivider) {
+            insertNewSessionMarker()
+            renderMessages({ followBottom: true })
+            void persistSession(session.id)
+          } else {
+            renderMessages()
+          }
+        }
+
+        renderSessionList()
+        return result
       }
 
       function cleanupStream() {
@@ -2983,6 +3090,8 @@
         saveCurrentDraft()
         const sessionId = await ensureSession()
         if (!sessionId) return
+        const prepared = await prepareSessionState(sessionId, { appendDivider: false })
+        const preparedSessionRolledOver = Boolean(prepared && prepared.rolledOver)
 
         cleanupStream()
         state.isLoading = true
@@ -3007,6 +3116,9 @@
         let assistantMessage = null
 
         state.messages = state.messages.concat([userMessage])
+        if (preparedSessionRolledOver) {
+          insertNewSessionMarker(userMessage.id)
+        }
         shouldStickToBottom = true
         renderMessages({ followBottom: true })
         void persistSession(sessionId)
@@ -3049,6 +3161,12 @@
           return
         }
 
+        if (runResult.sessionRolledOver) {
+          insertNewSessionMarker(userMessage.id)
+          renderMessages({ followBottom: true })
+          void persistSession(sessionId)
+        }
+
         state.activeRunId = runResult.runId
         setSendButtonMode('stop')
 
@@ -3063,9 +3181,6 @@
             state.isLoading = false
             if (errorText && errorText !== '__agent_aborted__') {
               pushSystemMessage('执行失败：' + errorText)
-            }
-            if (errorText && isSessionExpiredError(errorText)) {
-              state.sessionExpired = true
             }
             renderMessages({ followBottom: shouldStickToBottom })
             syncComposerUi()
@@ -3203,6 +3318,14 @@
             if (chunk.usage && typeof chunk.usage.totalTokens === 'number') {
               state.lastUsageTotalTokens = chunk.usage.totalTokens
               renderModelButton()
+            }
+            return
+          }
+
+          if (chunk.type === 'session_rollover') {
+            if (insertNewSessionMarker(userMessage.id)) {
+              renderMessages({ followBottom: shouldStickToBottom })
+              void persistSession(sessionId)
             }
             return
           }
@@ -3559,7 +3682,11 @@
           state.activeSessionId = initialActiveView.activeSessionId
           state.isDraftSessionView = initialActiveView.isDraftSessionView
         }
-        void refreshSessions(initialActiveView ? initialActiveView.activeSessionId : null)
+        void refreshSessions(initialActiveView ? initialActiveView.activeSessionId : null).then(() => {
+          if (state.activeSessionId && !state.isDraftSessionView) {
+            void prepareSessionState(state.activeSessionId, { appendDivider: true })
+          }
+        })
       }
     </script>
   </body>

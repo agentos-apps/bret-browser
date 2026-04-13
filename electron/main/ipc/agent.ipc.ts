@@ -37,6 +37,12 @@ export function registerAgentHandlers(context: ManagerContext) {
     return context.localAgentService?.getSession(sessionId) || null
   })
 
+  ipcMain.handle('agent:session:prepare', async (event, payload?: { sessionId?: string; surface?: 'sidebar' | 'fullpage' }) => {
+    if (!payload?.sessionId || !context.localAgentService) return null
+    const sourceUrl = resolveEventUrl(event)
+    return await context.localAgentService.prepareSession(sourceUrl, payload.surface, payload.sessionId)
+  })
+
   ipcMain.handle('agent:model:list', async () => {
     return await context.localAgentService?.listModels() || []
   })

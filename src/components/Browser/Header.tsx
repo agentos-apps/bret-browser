@@ -48,12 +48,17 @@ const TabFavicon: React.FC<{ url?: string; favicon?: string; loadingState: Tab['
 
   const iconClass = `w-[16px] h-[16px] flex-shrink-0 transition-transform duration-200 ${isActive ? 'scale-100' : 'group-hover:scale-105'}`;
   const internalPageIcon = getInternalPageIconUrl(url);
+  const shouldPreferInternalIcon = Boolean(
+    internalPageIcon &&
+    typeof favicon === 'string' &&
+    favicon.startsWith('file://'),
+  );
 
   if (loadingState === 'loading') {
     return <LoadingIcon className={`${iconClass} text-[var(--text-faint)]`} />;
   }
 
-  if (internalPageIcon && (!favicon || hasError)) {
+  if (internalPageIcon && (!favicon || hasError || shouldPreferInternalIcon)) {
     return <img src={internalPageIcon} className={iconClass} alt={alt} />;
   }
 

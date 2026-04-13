@@ -213,6 +213,7 @@ const agentBridge = {
   createSession: (options?: { surface?: 'sidebar' | 'fullpage' }) => ipcRenderer.invoke('agent:session:create', options),
   listSessions: () => ipcRenderer.invoke('agent:session:list'),
   getSession: (sessionId: string) => ipcRenderer.invoke('agent:session:get', sessionId),
+  prepareSession: (payload: { sessionId: string; surface?: 'sidebar' | 'fullpage' }) => ipcRenderer.invoke('agent:session:prepare', payload),
   listModels: () => ipcRenderer.invoke('agent:model:list'),
   upsertSession: (snapshot: unknown) => ipcRenderer.invoke('agent:session:upsert', snapshot),
   deleteSession: (sessionId: string) => ipcRenderer.invoke('agent:session:delete', sessionId),

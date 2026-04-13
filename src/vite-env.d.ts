@@ -187,6 +187,7 @@ interface Window {
       id: string
       title: string
       surface: 'sidebar' | 'fullpage'
+      backendSessionId?: string
       createdAt: number
       updatedAt: number
       messages: Message[]
@@ -195,6 +196,7 @@ interface Window {
       id: string
       title: string
       surface: 'sidebar' | 'fullpage'
+      backendSessionId?: string
       createdAt: number
       updatedAt: number
       messages: Message[]
@@ -203,9 +205,25 @@ interface Window {
       id: string
       title: string
       surface: 'sidebar' | 'fullpage'
+      backendSessionId?: string
       createdAt: number
       updatedAt: number
       messages: Message[]
+    } | null>
+    prepareSession: (payload: {
+      sessionId: string
+      surface?: 'sidebar' | 'fullpage'
+    }) => Promise<{
+      session: {
+        id: string
+        title: string
+        surface: 'sidebar' | 'fullpage'
+        backendSessionId?: string
+        createdAt: number
+        updatedAt: number
+        messages: Message[]
+      }
+      rolledOver: boolean
     } | null>
     listModels: () => Promise<Array<{
       id: string
@@ -222,6 +240,7 @@ interface Window {
       id: string
       title: string
       surface?: 'sidebar' | 'fullpage'
+      backendSessionId?: string
       createdAt: number
       updatedAt: number
       messages: Message[]
@@ -229,6 +248,7 @@ interface Window {
       id: string
       title: string
       surface: 'sidebar' | 'fullpage'
+      backendSessionId?: string
       createdAt: number
       updatedAt: number
       messages: Message[]
@@ -251,15 +271,17 @@ interface Window {
         priority?: number
         ephemeral?: boolean
       }>
-    }) => Promise<{ runId: string }>
+    }) => Promise<{ runId: string; sessionId: string; backendSessionId: string; sessionRolledOver: boolean }>
     stopRun: (runId?: string) => Promise<{ ok: boolean; stopped: boolean; runId: string | null }>
     onStreamEvent: (listener: (payload: {
       runId: string
       chunk: {
-        type: 'message' | 'reasoning' | 'tool_call' | 'done' | 'error' | 'usage'
+        type: 'message' | 'reasoning' | 'tool_call' | 'done' | 'error' | 'usage' | 'session_rollover'
         content?: string
         mode?: 'append' | 'replace'
         error?: string
+        sessionId?: string
+        backendSessionId?: string
         usage?: {
           totalTokens?: number
         }
