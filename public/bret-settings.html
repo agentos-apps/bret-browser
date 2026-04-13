@@ -538,7 +538,7 @@
           <article class="row">
             <div class="row-header">
               <div>
-                <div id="searchEngineTitle" class="row-title">搜索引擎</div>
+                <label id="searchEngineTitle" class="row-title" for="searchEngine">搜索引擎</label>
                 <div id="searchEngineDesc" class="row-desc">在地址栏中搜索时使用的引擎。</div>
               </div>
             </div>
@@ -554,7 +554,7 @@
           <article class="row">
             <div class="row-header">
               <div>
-                <div id="homePageTitle" class="row-title">主页地址</div>
+                <label id="homePageTitle" class="row-title" for="homePage">主页地址</label>
                 <div id="homePageDesc" class="row-desc">打开新标签页或点击主页按钮时跳转的地址。</div>
               </div>
             </div>
@@ -578,7 +578,7 @@
           <article class="row">
             <div class="row-header">
               <div>
-                <div id="languageTitle" class="row-title">语言</div>
+                <label id="languageTitle" class="row-title" for="language">语言</label>
                 <div id="languageDesc" class="row-desc">设置内置页面与浏览器界面的显示语言。</div>
               </div>
             </div>
@@ -594,7 +594,7 @@
           <article class="row">
             <div class="row-header">
               <div>
-                <div id="themeTitle" class="row-title">主题</div>
+                <label id="themeTitle" class="row-title" for="theme">主题</label>
                 <div id="themeDesc" class="row-desc">在浅色、深色和系统主题之间切换。</div>
               </div>
             </div>
@@ -610,7 +610,7 @@
           <article class="row">
             <div class="row-header">
               <div>
-                <div id="bookmarksBarTitle" class="row-title">收藏栏</div>
+                <label id="bookmarksBarTitle" class="row-title" for="bookmarksBarMode">收藏栏</label>
                 <div id="bookmarksBarDesc" class="row-desc">控制打开页面时收藏栏的显示方式。</div>
               </div>
             </div>
@@ -950,7 +950,6 @@
 
           if (action === 'reset') {
             await resetSettings()
-            return
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err)
