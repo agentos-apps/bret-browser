@@ -52,14 +52,21 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
   contained = false,
   containerOrigin = null,
 }) => {
-  const bounds = resolveOmniboxOverlayBounds(payload, {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
+  const bounds = contained
+    ? {
+        x: 0,
+        y: 0,
+        width: Math.max(Math.round(payload.rect.width), 1),
+        height: Math.min(Math.max(payload.rect.height, 1), 360),
+      }
+    : resolveOmniboxOverlayBounds(payload, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
 
   return (
     <div
-      className="absolute border rounded-[20px] overflow-hidden z-20 pointer-events-auto bg-[color-mix(in_srgb,var(--surface)_94%,transparent_6%)] border-[color-mix(in_srgb,var(--surface-strong)_70%,white_10%)] shadow-[0_18px_40px_rgba(15,23,42,0.18)] backdrop-blur-[22px]"
+      className="absolute border rounded-[20px] overflow-hidden z-20 pointer-events-auto bg-[color-mix(in_srgb,var(--surface)_94%,transparent_6%)] border-[color-mix(in_srgb,var(--surface-strong)_70%,white_10%)] backdrop-blur-[22px]"
       style={{
         left: contained ? bounds.x - Math.round(containerOrigin?.x ?? 0) : bounds.x,
         top: contained ? bounds.y - Math.round(containerOrigin?.y ?? 0) : bounds.y,
