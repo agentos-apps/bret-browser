@@ -93,3 +93,4 @@ backend/config.toml
 backend/chrome_user_data/
 backend/assets/
 backend/__debug_*
+/build/
