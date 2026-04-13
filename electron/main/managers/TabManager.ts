@@ -97,6 +97,8 @@ export class TabManager {
   private findInPageStateByTabId: Map<number, FindInPageState> = new Map()
   private findInPageVisible = false
   private htmlFullscreenTabId: number | null = null
+  private pendingChromeRestoreTimer: ReturnType<typeof setTimeout> | null = null
+  private readonly setChromeTransitionCover?: (cover: { visible: boolean; height: number; color: string } | null) => void
 
   constructor(
     window: BrowserWindow,
@@ -104,6 +106,7 @@ export class TabManager {
     publicPath: string,
     broadcastToUI?: (channel: string, payload?: any) => void,
     onBrowserSettingsUpdated?: (settings: BrowserSettings) => void,
+    setChromeTransitionCover?: (cover: { visible: boolean; height: number; color: string } | null) => void,
   ) {
     this.window = window
     this.layoutManager = layoutManager
@@ -111,6 +114,7 @@ export class TabManager {
     this.newTabUrl = this.resolvePublicFileUrl('new-tab.html')
     this.broadcastToUI = broadcastToUI
     this.onBrowserSettingsUpdated = onBrowserSettingsUpdated
+    this.setChromeTransitionCover = setChromeTransitionCover
     this.contextMenuService = new TabContextMenuService(this.window, (url) => {
       this.createTab(url)
     })
@@ -210,6 +214,13 @@ export class TabManager {
     }
   }
 
+  private setWindowBackgroundColor(color: string) {
+    if (this.isWindowDestroyed()) return
+    if (typeof (this.window as unknown as { setBackgroundColor?: (color: string) => void }).setBackgroundColor === 'function') {
+      ;(this.window as unknown as { setBackgroundColor: (color: string) => void }).setBackgroundColor(color)
+    }
+  }
+
   private applyNativeThemeSource() {
     nativeTheme.themeSource = this.browserSettings.theme
   }
@@ -227,6 +238,27 @@ export class TabManager {
     if (typeof (view.webContents as unknown as { setBackgroundColor?: (color: string) => void }).setBackgroundColor === 'function') {
       ;(view.webContents as unknown as { setBackgroundColor: (color: string) => void }).setBackgroundColor(backgroundColor)
     }
+  }
+
+  private disposeTabView(view: WebContentsView) {
+    const webContents = view.webContents as typeof view.webContents & {
+      setAudioMuted?: (muted: boolean) => void
+      stop?: () => void
+      close?: (opts?: { waitForBeforeUnload?: boolean }) => void
+      destroy?: () => void
+    }
+
+    if (webContents.isDestroyed()) return
+
+    webContents.setAudioMuted?.(true)
+    webContents.stop?.()
+
+    if (typeof webContents.close === 'function') {
+      webContents.close({ waitForBeforeUnload: false })
+      return
+    }
+
+    webContents.destroy?.()
   }
 
   private getFindInPageState(tabId: number): FindInPageState {
@@ -263,9 +295,45 @@ export class TabManager {
     this.emitFindInPageState('overlay:find:show')
   }
 
+  private clearPendingChromeRestoreTimer() {
+    if (this.pendingChromeRestoreTimer === null) return
+    clearTimeout(this.pendingChromeRestoreTimer)
+    this.pendingChromeRestoreTimer = null
+    this.setChromeTransitionCover?.(null)
+    this.applyWindowBackgroundColor()
+  }
+
   private syncChromeVisibility() {
+    const previousChromeHidden = this.layoutManager.getMetrics().chromeHidden
     const shouldHideChrome = this.activeTabId !== null && this.activeTabId === this.htmlFullscreenTabId
+    this.clearPendingChromeRestoreTimer()
     this.layoutManager.updateMetrics({ chromeHidden: shouldHideChrome })
+    if (shouldHideChrome) {
+      // When HTML video enters fullscreen, Electron/macOS may briefly expose the
+      // BrowserWindow background during the return transition. Keep it black so
+      // the user never sees a white flash.
+      this.setWindowBackgroundColor('#000000')
+    }
+    if (previousChromeHidden && !shouldHideChrome) {
+      const { headerHeight } = this.layoutManager.getMetrics()
+      this.setChromeTransitionCover?.({
+        visible: true,
+        height: headerHeight,
+        color: '#000000',
+      })
+      // Let shell views repaint first so the window background never flashes through
+      // while the page view is moving back below the header.
+      this.pendingChromeRestoreTimer = setTimeout(() => {
+        this.pendingChromeRestoreTimer = null
+        this.refreshLayout()
+        this.setChromeTransitionCover?.(null)
+        this.applyWindowBackgroundColor()
+      }, 0)
+      return
+    }
+    if (shouldHideChrome) {
+      this.setChromeTransitionCover?.(null)
+    }
     this.refreshLayout()
   }
 
@@ -606,12 +674,8 @@ export class TabManager {
       this.activeTabId = null
     }
 
-    // 2. Destroy the WebContents (important for memory)
-    // WebContentsView doesn't have a simple 'destroy', but we can close the webContents?
-    // Actually, just dropping references might be enough in JS, but let's be safe.
-    // Electron docs say: "When a WebContentsView is garbage collected, the associated WebContents is also destroyed unless it is shared."
-    // So removing it from our map and the window should be sufficient.
-    
+    this.disposeTabView(tabToClose.view)
+
     this.tabs.delete(id)
     this.consoleLogs.delete(id)
     this.networkLogs.delete(id)
@@ -623,6 +687,7 @@ export class TabManager {
     }
 
     if (this.tabs.size === 0) {
+      this.clearPendingChromeRestoreTimer()
       this.findInPageVisible = false
       this.sendToUI('overlay:find:hide')
       this.sendToUI('tab:destroyed', { id })
@@ -651,6 +716,7 @@ export class TabManager {
    * 用于退出浏览器模式时清理资源
    */
   closeAllTabs() {
+    this.clearPendingChromeRestoreTimer()
     // 复制标签页 IDs 以避免在迭代中修改 Map
     const tabIds = Array.from(this.tabs.keys())
     
@@ -659,6 +725,9 @@ export class TabManager {
       const tab = this.tabs.get(id)
       if (tab && this.canMutateWindowContentView()) {
         this.window.contentView.removeChildView(tab.view)
+      }
+      if (tab) {
+        this.disposeTabView(tab.view)
       }
     }
     

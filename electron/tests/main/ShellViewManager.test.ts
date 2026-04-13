@@ -76,6 +76,7 @@ describe('ShellViewManager', () => {
     const layoutManager = {
       applyToSideView: vi.fn(),
       applyToTopView: vi.fn(),
+      getOverlayBounds: vi.fn(() => ({ x: 0, y: 0, width: 1280, height: 720 })),
     }
     const resolveUrl = vi.fn((view: string) => `https://app.local/${view}.html`)
     const manager = new ShellViewManager(
@@ -153,6 +154,29 @@ describe('ShellViewManager', () => {
     expect(mocks.viewInstances[1].webContents.openDevTools).toHaveBeenCalledWith({ mode: 'detach' })
     expect(mocks.viewInstances[0].webContents.openDevTools).toHaveBeenCalledWith({ mode: 'detach' })
     expect(mocks.viewInstances[2].webContents.openDevTools).toHaveBeenCalledWith({ mode: 'detach' })
+  })
+
+  it('chrome transition cover 会将 overlay 扩展到全窗口且保持鼠标穿透', async () => {
+    const { manager } = createManager()
+    const initPromise = manager.initialize()
+    mocks.viewInstances[1].webContents.__emitOnce('did-finish-load')
+    mocks.viewInstances[0].webContents.__emitOnce('did-finish-load')
+    await initPromise
+
+    manager.setOverlayBounds({ x: 1, y: 2, width: 3, height: 4 })
+    manager.setOverlayInteractive(true)
+    vi.clearAllMocks()
+
+    manager.setChromeTransitionCover({ visible: true, height: 105, color: '#f8fafc' })
+
+    expect(mocks.viewInstances[2].webContents.send).toHaveBeenCalledWith('overlay:chrome-cover:set', {
+      visible: true,
+      height: 105,
+      color: '#f8fafc',
+    })
+    expect(mocks.viewInstances[2].setBackgroundColor).toHaveBeenCalledWith('#f8fafc')
+    expect(mocks.viewInstances[2].setBounds).toHaveBeenCalledWith({ x: 0, y: 0, width: 1280, height: 105 })
+    expect(mocks.viewInstances[2].setIgnoreMouseEvents).toHaveBeenCalledWith(true, { forward: true })
   })
 
   it('destroy 会移除所有视图并清空内部引用', async () => {

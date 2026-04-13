@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
   const sendToOverlayMock = vi.fn()
   const destroyShellViewManagerMock = vi.fn()
   const setBrowserShortcutActionsShellViewManagerMock = vi.fn()
+  const setChromeTransitionCoverShellViewManagerMock = vi.fn()
   const createTabMock = vi.fn()
   const closeAllTabsMock = vi.fn()
   const getActiveTabMock = vi.fn()
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => {
     sendToOverlayMock,
     destroyShellViewManagerMock,
     setBrowserShortcutActionsShellViewManagerMock,
+    setChromeTransitionCoverShellViewManagerMock,
     createTabMock,
     closeAllTabsMock,
     getActiveTabMock,
@@ -27,6 +29,7 @@ const mocks = vi.hoisted(() => {
       sendToOverlay: sendToOverlayMock,
       destroy: destroyShellViewManagerMock,
       setBrowserShortcutActions: setBrowserShortcutActionsShellViewManagerMock,
+      setChromeTransitionCover: setChromeTransitionCoverShellViewManagerMock,
     },
     tabManagerInstance: {
       createTab: createTabMock,
@@ -65,6 +68,7 @@ vi.mock('../../main/managers/ShellViewManager', () => ({
     sendToOverlay = mocks.sendToOverlayMock
     destroy = mocks.destroyShellViewManagerMock
     setBrowserShortcutActions = mocks.setBrowserShortcutActionsShellViewManagerMock
+    setChromeTransitionCover = mocks.setChromeTransitionCoverShellViewManagerMock
   },
 }))
 
@@ -169,6 +173,7 @@ describe('BrowserModeRuntime', () => {
       sendToOverlay: mocks.sendToOverlayMock,
       destroy: mocks.destroyShellViewManagerMock,
       setBrowserShortcutActions: mocks.setBrowserShortcutActionsShellViewManagerMock,
+      setChromeTransitionCover: mocks.setChromeTransitionCoverShellViewManagerMock,
     } as never
 
     const runtime = new BrowserModeRuntime({

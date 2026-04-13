@@ -37,6 +37,12 @@ type AgentOSConnectionPayload = {
   error?: string;
 };
 
+type ChromeTransitionCoverPayload = {
+  visible: boolean;
+  height: number;
+  color: string;
+};
+
 declare global {
 interface Window {
   // expose in the `electron/preload/index.ts`
@@ -59,6 +65,7 @@ interface Window {
     onFindInPageShow: (listener: (payload: FindInPageOverlayPayload) => void) => () => void
     onFindInPageUpdate: (listener: (payload: FindInPageOverlayPayload) => void) => () => void
     onFindInPageHide: (listener: () => void) => () => void
+    onChromeCoverSet: (listener: (payload: ChromeTransitionCoverPayload) => void) => () => void
     onFindInPageRequest: (listener: () => void) => () => void
     onTabCreated: (listener: (payload: Tab) => void) => () => void
     onTabUpdated: (listener: (payload: { id: number; change: Partial<Tab> }) => void) => () => void
@@ -183,6 +190,7 @@ interface Window {
       attachments?: string[];
       metadata?: Record<string, unknown>;
     }>
+    openUrlInNewTab: (url: string) => void
     createSession: (options?: { surface?: 'sidebar' | 'fullpage' }) => Promise<{
       id: string
       title: string

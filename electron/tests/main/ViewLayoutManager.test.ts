@@ -55,4 +55,34 @@ describe('ViewLayoutManager', () => {
       height: 105,
     })
   })
+
+  it('HTML 全屏时将 shell 视图移出窗口而不是压成零尺寸', () => {
+    const manager = createManager([1280, 720])
+
+    manager.updateMetrics({
+      headerHeight: 112,
+      sidebarWidth: 320,
+      sidebarOpen: true,
+      chromeHidden: true,
+    })
+
+    expect(manager.getContentBounds()).toEqual({
+      x: 0,
+      y: 0,
+      width: 1280,
+      height: 720,
+    })
+    expect(manager.getTopBounds()).toEqual({
+      x: 0,
+      y: -10000,
+      width: 1280,
+      height: 112,
+    })
+    expect(manager.getSideBounds()).toEqual({
+      x: 1280,
+      y: -10000,
+      width: 0,
+      height: 720,
+    })
+  })
 })

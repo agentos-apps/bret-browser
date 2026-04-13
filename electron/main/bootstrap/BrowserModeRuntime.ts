@@ -70,6 +70,7 @@ export class BrowserModeRuntime {
       (settings) => {
         Menu.setApplicationMenu(createDevToolsMenu(this.getManagerContext(), settings.language))
       },
+      shellViewManager.setChromeTransitionCover.bind(shellViewManager),
     )
     tabManager.setBrowserShortcutActions(createBrowserShortcutActionContext(this.getManagerContext()))
     Menu.setApplicationMenu(createDevToolsMenu(this.getManagerContext(), tabManager.getBrowserSettings().language))

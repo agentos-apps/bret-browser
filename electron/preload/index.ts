@@ -88,6 +88,11 @@ type FindInPageOverlayPayload = {
   activeMatchOrdinal: number
   matches: number
 }
+type ChromeTransitionCoverPayload = {
+  visible: boolean
+  height: number
+  color: string
+}
 type HistoryBucket = 'today' | 'week' | 'month' | 'older'
 type HistoryQueryPayload = {
   bucket: HistoryBucket
@@ -184,6 +189,7 @@ const shellEventBridge = {
   onFindInPageShow: (listener: (payload: FindInPageOverlayPayload) => void) => onIpcEvent('overlay:find:show', listener),
   onFindInPageUpdate: (listener: (payload: FindInPageOverlayPayload) => void) => onIpcEvent('overlay:find:update', listener),
   onFindInPageHide: (listener: () => void) => onIpcSignal('overlay:find:hide', listener),
+  onChromeCoverSet: (listener: (payload: ChromeTransitionCoverPayload) => void) => onIpcEvent('overlay:chrome-cover:set', listener),
   onFindInPageRequest: (listener: () => void) => onIpcSignal('find:request-open', listener),
   onTabCreated: (listener: (payload: unknown) => void) => onIpcEvent('tab:created', listener),
   onTabUpdated: (listener: (payload: TabUpdatedPayload) => void) => onIpcEvent('tab:updated', listener),
@@ -210,6 +216,7 @@ const shellEventBridge = {
 const agentBridge = {
   readPage: () => ipcRenderer.invoke('agent:read-page'),
   executeTool: (toolCall: ToolCall) => ipcRenderer.invoke('agent:tool', toolCall),
+  openUrlInNewTab: (url: string) => ipcRenderer.send('shell:tabs:create', url),
   createSession: (options?: { surface?: 'sidebar' | 'fullpage' }) => ipcRenderer.invoke('agent:session:create', options),
   listSessions: () => ipcRenderer.invoke('agent:session:list'),
   getSession: (sessionId: string) => ipcRenderer.invoke('agent:session:get', sessionId),

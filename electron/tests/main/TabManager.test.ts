@@ -65,6 +65,10 @@ const mocks = vi.hoisted(() => {
         reload: vi.fn(),
         goBack: vi.fn(),
         goForward: vi.fn(),
+        setAudioMuted: vi.fn(),
+        stop: vi.fn(),
+        close: vi.fn(),
+        destroy: vi.fn(),
         isDestroyed: vi.fn(() => false),
         getURL: vi.fn(() => 'https://example.com'),
         send: vi.fn(),
@@ -206,9 +210,11 @@ describe('TabManager', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.viewInstances.length = 0
+    vi.useRealTimers()
   })
 
   function createManager() {
+    const metrics = { chromeHidden: false, headerHeight: 105 }
     const window = {
       isDestroyed: vi.fn(() => false),
       contentView: {
@@ -220,25 +226,31 @@ describe('TabManager', () => {
       },
       close: vi.fn(),
       getContentSize: vi.fn(() => [1280, 720]),
+      setBackgroundColor: vi.fn(),
       setContentSize: vi.fn(),
     }
 
     const layoutManager = {
       applyToPageView: vi.fn(),
       refreshWindowSize: vi.fn(),
-      updateMetrics: vi.fn(),
+      getMetrics: vi.fn(() => ({ ...metrics })),
+      updateMetrics: vi.fn((patch: { chromeHidden?: boolean; headerHeight?: number }) => {
+        Object.assign(metrics, patch)
+      }),
     }
 
     const broadcastToUI = vi.fn()
+    const setChromeTransitionCover = vi.fn()
     const manager = new TabManager(
       window as never,
       layoutManager as never,
       '/Users/shui/WebstormProjects/bret-browser/public',
       broadcastToUI,
       () => 'http://127.0.0.1:8080',
+      setChromeTransitionCover,
     )
 
-    return { manager, window, layoutManager, broadcastToUI }
+    return { manager, window, layoutManager, broadcastToUI, setChromeTransitionCover }
   }
 
   it('创建标签页时自动激活并广播状态', () => {
@@ -306,6 +318,9 @@ describe('TabManager', () => {
     manager.closeTab(second.id)
 
     expect(window.contentView.removeChildView).toHaveBeenCalledWith(second.view)
+    expect(second.view.webContents.setAudioMuted).toHaveBeenCalledWith(true)
+    expect(second.view.webContents.stop).toHaveBeenCalled()
+    expect(second.view.webContents.close).toHaveBeenCalledWith({ waitForBeforeUnload: false })
     expect(manager.getActiveTabId()).toBe(first.id)
     expect(manager.getActiveTab()).toBe(first)
     expect(broadcastToUI).toHaveBeenCalledWith('tab:destroyed', { id: second.id })
@@ -313,6 +328,9 @@ describe('TabManager', () => {
     vi.clearAllMocks()
     manager.closeTab(first.id)
 
+    expect(first.view.webContents.setAudioMuted).toHaveBeenCalledWith(true)
+    expect(first.view.webContents.stop).toHaveBeenCalled()
+    expect(first.view.webContents.close).toHaveBeenCalledWith({ waitForBeforeUnload: false })
     expect(window.close).toHaveBeenCalled()
     expect(manager.getActiveTab()).toBeUndefined()
     expect(broadcastToUI).toHaveBeenCalledWith('tab:destroyed', { id: first.id })
@@ -329,6 +347,8 @@ describe('TabManager', () => {
 
     expect(window.contentView.removeChildView).toHaveBeenCalledWith(first.view)
     expect(window.contentView.removeChildView).toHaveBeenCalledWith(second.view)
+    expect(first.view.webContents.close).toHaveBeenCalledWith({ waitForBeforeUnload: false })
+    expect(second.view.webContents.close).toHaveBeenCalledWith({ waitForBeforeUnload: false })
     expect(manager.listTabs()).toEqual([])
     expect(manager.getActiveTab()).toBeUndefined()
     expect(manager.getActiveTabId()).toBeNull()
@@ -350,7 +370,8 @@ describe('TabManager', () => {
   })
 
   it('页面进入和退出 html 全屏时隐藏并恢复 chrome', () => {
-    const { manager, layoutManager } = createManager()
+    vi.useFakeTimers()
+    const { manager, layoutManager, setChromeTransitionCover, window: appWindow } = createManager()
 
     const tab = manager.createTab('https://video.example')
     vi.clearAllMocks()
@@ -358,11 +379,21 @@ describe('TabManager', () => {
     tab.view.webContents.emit('enter-html-full-screen')
     expect(layoutManager.updateMetrics).toHaveBeenCalledWith({ chromeHidden: true })
     expect(layoutManager.applyToPageView).toHaveBeenCalledWith(tab.view)
+    expect(appWindow.setBackgroundColor).toHaveBeenCalledWith('#000000')
 
     vi.clearAllMocks()
     tab.view.webContents.emit('leave-html-full-screen')
     expect(layoutManager.updateMetrics).toHaveBeenCalledWith({ chromeHidden: false })
+    expect(setChromeTransitionCover).toHaveBeenCalledWith({
+      visible: true,
+      height: 105,
+      color: '#000000',
+    })
+    expect(layoutManager.applyToPageView).not.toHaveBeenCalled()
+    vi.runAllTimers()
     expect(layoutManager.applyToPageView).toHaveBeenCalledWith(tab.view)
+    expect(setChromeTransitionCover).toHaveBeenLastCalledWith(null)
+    expect(appWindow.setBackgroundColor).toHaveBeenLastCalledWith('#f8fafc')
   })
 
   it('导航加载过程中同步 loadingState，成功后恢复为空闲，失败后标记失败', () => {

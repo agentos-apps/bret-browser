@@ -1,3 +1,4 @@
+import * as electron from 'electron'
 import { BrowserWindow, Rectangle, WebContentsView } from 'electron'
 import { ViewLayoutManager } from './ViewLayoutManager'
 import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
@@ -11,6 +12,12 @@ type ViewOptions = {
   transparent?: boolean
 }
 
+type ChromeTransitionCoverPayload = {
+  visible: boolean
+  height: number
+  color: string
+}
+
 export class ShellViewManager {
   private window: BrowserWindow
   private layoutManager: ViewLayoutManager
@@ -20,6 +27,8 @@ export class ShellViewManager {
   private sideView: WebContentsView | null = null
   private overlayView: WebContentsView | null = null
   private overlayBounds: Rectangle | null = null
+  private overlayInteractive = false
+  private chromeTransitionCover: ChromeTransitionCoverPayload | null = null
   private browserShortcutActions: BrowserShortcutActionContext | null = null
 
   constructor(
@@ -86,13 +95,13 @@ export class ShellViewManager {
       },
     })
 
-    if (options.transparent) {
-      if (typeof (view as any).setBackgroundColor === 'function') {
-        ;(view as any).setBackgroundColor('#00000000')
-      } else if (typeof (view.webContents as any).setBackgroundColor === 'function') {
-        ;(view.webContents as any).setBackgroundColor('#00000000')
-      }
-    }
+    const shouldUseDarkColors = 'nativeTheme' in electron
+      ? Boolean((electron as typeof electron & { nativeTheme?: { shouldUseDarkColors?: boolean } }).nativeTheme?.shouldUseDarkColors)
+      : false
+    const backgroundColor = options.transparent
+      ? '#00000000'
+      : (shouldUseDarkColors ? '#1a1a1a' : '#f3f5f8')
+    this.setViewBackgroundColor(view, backgroundColor)
 
     view.webContents.loadURL(this.resolveUrl(kind))
     bindStandardEditShortcuts(view.webContents)
@@ -116,19 +125,52 @@ export class ShellViewManager {
 
   private applyOverlayBounds() {
     if (!this.overlayView) return
-    const bounds = this.overlayBounds ?? { x: 0, y: 0, width: 0, height: 0 }
+    const bounds = this.chromeTransitionCover
+      ? {
+          x: 0,
+          y: 0,
+          width: this.layoutManager.getOverlayBounds().width,
+          height: this.chromeTransitionCover.height,
+        }
+      : (this.overlayBounds ?? { x: 0, y: 0, width: 0, height: 0 })
     this.overlayView.setBounds(bounds)
+    this.applyOverlayInteractivity()
   }
 
   setOverlayInteractive(interactive: boolean) {
+    this.overlayInteractive = interactive
+    this.applyOverlayInteractivity()
+  }
+
+  private applyOverlayInteractivity() {
     if (!this.overlayView) return
-    const ignore = !interactive
+    const shouldCaptureInput = this.overlayInteractive && !this.chromeTransitionCover
+    const ignore = !shouldCaptureInput
     if (typeof (this.overlayView as any).setIgnoreMouseEvents === 'function') {
       ;(this.overlayView as any).setIgnoreMouseEvents(ignore, { forward: true })
       return
     }
     if (typeof (this.overlayView.webContents as any).setIgnoreMouseEvents === 'function') {
       ;(this.overlayView.webContents as any).setIgnoreMouseEvents(ignore, { forward: true })
+    }
+  }
+
+  setChromeTransitionCover(cover: ChromeTransitionCoverPayload | null) {
+    this.chromeTransitionCover = cover
+    if (this.overlayView) {
+      this.setViewBackgroundColor(this.overlayView, cover?.color ?? '#00000000')
+    }
+    this.overlayView?.webContents.send('overlay:chrome-cover:set', cover ?? { visible: false, height: 0, color: '#00000000' })
+    this.applyOverlayBounds()
+  }
+
+  private setViewBackgroundColor(view: WebContentsView, color: string) {
+    if (typeof (view as any).setBackgroundColor === 'function') {
+      ;(view as any).setBackgroundColor(color)
+      return
+    }
+    if (typeof (view.webContents as any).setBackgroundColor === 'function') {
+      ;(view.webContents as any).setBackgroundColor(color)
     }
   }
 

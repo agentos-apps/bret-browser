@@ -3420,6 +3420,21 @@
       })
 
       mainBodyEl.addEventListener('click', (event) => {
+        const link = event.target.closest('a[href]')
+        if (link && mainBodyEl.contains(link)) {
+          const href = (link.getAttribute('href') || '').trim()
+          if (href) {
+            event.preventDefault()
+            event.stopPropagation()
+            if (window.agentAPI && typeof window.agentAPI.openUrlInNewTab === 'function') {
+              window.agentAPI.openUrlInNewTab(href)
+              return
+            }
+            window.open(href, '_blank', 'noopener,noreferrer')
+            return
+          }
+        }
+
         const bubbleCopyButton = event.target.closest('[data-bubble-copy]')
         if (bubbleCopyButton) {
           const text = bubbleCopyButton.getAttribute('data-bubble-copy') || ''

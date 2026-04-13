@@ -10,6 +10,7 @@ export interface LayoutMetrics {
 }
 
 export class ViewLayoutManager {
+  private static readonly HIDDEN_SHELL_OFFSET = 10000
   private window: BrowserWindow
   private metrics: LayoutMetrics = {
     width: 800,
@@ -61,9 +62,9 @@ export class ViewLayoutManager {
     const { width, headerHeight, chromeHidden } = this.metrics;
     return {
       x: 0,
-      y: 0,
+      y: chromeHidden ? -ViewLayoutManager.HIDDEN_SHELL_OFFSET : 0,
       width,
-      height: chromeHidden ? 0 : headerHeight,
+      height: headerHeight,
     };
   }
 
@@ -74,7 +75,7 @@ export class ViewLayoutManager {
     const clampedWidth = Math.max(0, Math.min(width, effectiveSidebarWidth));
     return {
       x: Math.max(0, width - clampedWidth),
-      y: effectiveHeaderHeight,
+      y: chromeHidden ? -ViewLayoutManager.HIDDEN_SHELL_OFFSET : effectiveHeaderHeight,
       width: clampedWidth,
       height: Math.max(0, height - effectiveHeaderHeight),
     };

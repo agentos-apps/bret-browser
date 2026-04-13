@@ -31,6 +31,7 @@ export const OverlayViewApp: React.FC = () => {
     width: Math.max(window.innerWidth || 0, 1),
     height: Math.max(window.innerHeight || 0, 1),
   });
+  const [chromeCover, setChromeCover] = useState<{ visible: boolean; height: number; color: string } | null>(null);
 
   useEffect(() => {
     const removeOmniboxShow = window.shellEventAPI.onOmniboxShow((payload: OmniboxOverlayPayload) => {
@@ -100,6 +101,9 @@ export const OverlayViewApp: React.FC = () => {
         setWindowMetrics({ width: metrics.width, height: metrics.height });
       }
     });
+    const removeChromeCover = window.shellEventAPI.onChromeCoverSet((payload) => {
+      setChromeCover(payload?.visible ? payload : null);
+    });
 
     window.shellEventAPI.requestWindowMetrics();
     window.shellEventAPI.requestBookmarksSync();
@@ -120,6 +124,7 @@ export const OverlayViewApp: React.FC = () => {
       removeBookmarksUpdate();
       removeBookmarkDragState();
       removeWindowMetrics();
+      removeChromeCover();
     };
   }, []);
 
@@ -225,7 +230,7 @@ export const OverlayViewApp: React.FC = () => {
     () => (findInPage ? resolveFindInPageOverlayBounds(findInPage, windowMetrics) : null),
     [findInPage, windowMetrics],
   );
-  const isOverlayActive = activeGroup !== 'none' || Boolean(omniboxEditMenu) || Boolean(bookmarkDrag);
+  const isOverlayActive = activeGroup !== 'none' || Boolean(omniboxEditMenu) || Boolean(bookmarkDrag) || Boolean(chromeCover);
   const overlayRootPointerClass = activeGroup === 'appmenu' || activeGroup === 'bookmarks' || activeGroup === 'find' || Boolean(omniboxEditMenu)
     || Boolean(bookmarkDrag)
     ? 'pointer-events-auto'
@@ -336,6 +341,16 @@ export const OverlayViewApp: React.FC = () => {
           )}
           <span className="truncate">{draggedBookmark.title}</span>
         </div>
+      )}
+
+      {chromeCover?.visible && chromeCover.height > 0 && (
+        <div
+          className="absolute left-0 top-0 right-0 pointer-events-none"
+          style={{
+            height: chromeCover.height,
+            background: chromeCover.color,
+          }}
+        />
       )}
 
     </div>
