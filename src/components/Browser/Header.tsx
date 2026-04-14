@@ -11,16 +11,60 @@ import imgSparkleAssistant from '../../assets/images/sparkle-assistant.svg';
 import { useI18n } from '@/settings/browserPreferences';
 import { getInternalPageIconUrl } from '../../../shared/internalPageIcons';
 
+const IS_WINDOWS = window.platformAPI?.platform === 'win32';
+
 const TAB_MAX_WIDTH = 240;
 const TAB_MIN_WIDTH = 60;
 const TAB_HEIGHT = 34;
 const NEW_TAB_BUTTON_WIDTH = 36;
-const TAB_LEFT_PADDING = 86;
-const TAB_RIGHT_PADDING = 32;
+const TAB_LEFT_PADDING = IS_WINDOWS ? 0 : 86;
+const TAB_RIGHT_PADDING = IS_WINDOWS ? 142 : 32;
 const TAB_STRIP_HEIGHT = 42;
 const NAVBAR_HEIGHT = 54;
 const BOOKMARK_BAR_HEIGHT = 34;
 const HEADER_BASE_HEIGHT = TAB_STRIP_HEIGHT + NAVBAR_HEIGHT;
+
+const WinControlButton: React.FC<{
+  type: 'minimize' | 'maximize' | 'close';
+  onClick: () => void;
+}> = ({ type, onClick }) => {
+  const isClose = type === 'close';
+  return (
+    <button
+      type="button"
+      className={`w-[46px] h-full flex items-center justify-center rounded-none border-none outline-none no-drag transition-colors duration-100 ${
+        isClose
+          ? 'bg-transparent hover:bg-[#E81123] text-[var(--text-soft)] hover:text-white'
+          : 'bg-transparent hover:bg-[var(--surface-soft)] text-[var(--text-soft)]'
+      }`}
+      onClick={onClick}
+    >
+      {type === 'minimize' && (
+        <svg width="10" height="1" viewBox="0 0 10 1" fill="currentColor">
+          <rect width="10" height="1" />
+        </svg>
+      )}
+      {type === 'maximize' && (
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1">
+          <rect x="0.5" y="0.5" width="9" height="9" />
+        </svg>
+      )}
+      {type === 'close' && (
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2">
+          <path d="M1 1L9 9M9 1L1 9" />
+        </svg>
+      )}
+    </button>
+  );
+};
+
+const WindowControls: React.FC = () => (
+  <div className="absolute top-0 right-0 bottom-0 flex z-30 no-drag">
+    <WinControlButton type="minimize" onClick={() => window.browserAPI?.windowControl('minimize')} />
+    <WinControlButton type="maximize" onClick={() => window.browserAPI?.windowControl('maximize')} />
+    <WinControlButton type="close" onClick={() => window.browserAPI?.windowControl('close')} />
+  </div>
+);
 
 const GlobeIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-[16px] h-[16px]">
@@ -385,7 +429,8 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
           style={{ ...tabStripStyle, height: TAB_STRIP_HEIGHT }}
         >
           <div className="absolute inset-0 pointer-events-none" style={tabStripGlowStyle} />
-          <div className="absolute left-[21px] top-[13px] w-[52px] h-[12px] no-drag pointer-events-none" />
+          {!IS_WINDOWS && <div className="absolute left-[21px] top-[13px] w-[52px] h-[12px] no-drag pointer-events-none" />}
+          {IS_WINDOWS && <WindowControls />}
 
           <div
             className="flex items-end h-full relative z-10 no-drag"
