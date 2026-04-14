@@ -241,6 +241,10 @@ const downloadsBridge = {
   removeDownloadRecord: (id: string) => ipcRenderer.invoke('browser:downloads:remove', id),
 }
 
+const platformBridge = {
+  platform: process.platform as 'darwin' | 'win32' | 'linux',
+}
+
 const currentUrl = parseCurrentUrl()
 const isShellPage = currentUrl ? isShellViewPage(currentUrl, DEV_SERVER_ORIGIN) : false
 
@@ -248,8 +252,10 @@ if (currentUrl && isShellPage) {
   contextBridge.exposeInMainWorld('shellEventAPI', shellEventBridge)
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
+  contextBridge.exposeInMainWorld('platformAPI', platformBridge)
 } else if (currentUrl && isSettingsPage(currentUrl)) {
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
+  contextBridge.exposeInMainWorld('platformAPI', platformBridge)
 } else if (currentUrl && isHistoryPage(currentUrl)) {
   contextBridge.exposeInMainWorld('historyAPI', historyBridge)
 } else if (currentUrl && isDownloadsPage(currentUrl)) {

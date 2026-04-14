@@ -46,6 +46,9 @@ type ChromeTransitionCoverPayload = {
 declare global {
 interface Window {
   // expose in the `electron/preload/index.ts`
+  platformAPI: {
+    platform: 'darwin' | 'win32' | 'linux'
+  }
   shellEventAPI: {
     onSidebarToggle: (listener: () => void) => () => void
     onSidebarSet: (listener: (payload: { open?: boolean }) => void) => () => void
