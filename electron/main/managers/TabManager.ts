@@ -430,6 +430,7 @@ export class TabManager {
 
     view.webContents.on('did-stop-loading', () => {
       this.updateTabLoadingState(tab, 'idle')
+      this.syncNavigationState(tab)
     })
     
     // Listen for title updates
@@ -447,6 +448,7 @@ export class TabManager {
       tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
       this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel } })
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
+      this.syncNavigationState(tab)
     })
     
     view.webContents.on('did-navigate-in-page', (_, newUrl) => {
@@ -455,6 +457,7 @@ export class TabManager {
       tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
       this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel } })
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
+      this.syncNavigationState(tab)
     })
 
     view.webContents.on('did-finish-load', () => {
@@ -567,6 +570,8 @@ export class TabManager {
       favicon: tab.favicon,
       loadingState: tab.loadingState,
       securityLevel: tab.securityLevel,
+      canGoBack: false,
+      canGoForward: false,
     })
     
     // 始终激活新创建的标签页
@@ -616,7 +621,7 @@ export class TabManager {
     return this.tabs.get(id)
   }
 
-  listTabs(): Array<{ id: number; title: string; url: string; favicon?: string; loadingState: TabLoadingState; securityLevel: TabSecurityLevel; active: boolean }> {
+  listTabs(): Array<{ id: number; title: string; url: string; favicon?: string; loadingState: TabLoadingState; securityLevel: TabSecurityLevel; active: boolean; canGoBack: boolean; canGoForward: boolean }> {
     return Array.from(this.tabs.values()).map((tab) => ({
       id: tab.id,
       title: tab.title,
@@ -625,6 +630,8 @@ export class TabManager {
       loadingState: tab.loadingState,
       securityLevel: tab.securityLevel,
       active: tab.id === this.activeTabId,
+      canGoBack: !tab.view.webContents.isDestroyed() && tab.view.webContents.navigationHistory.canGoBack(),
+      canGoForward: !tab.view.webContents.isDestroyed() && tab.view.webContents.navigationHistory.canGoForward(),
     }))
   }
 
@@ -747,16 +754,22 @@ export class TabManager {
     this.tabs.get(id)?.view.webContents.reload()
   }
 
+  stopLoading(id: number) {
+    const tab = this.tabs.get(id)
+    if (!tab || tab.view.webContents.isDestroyed()) return
+    tab.view.webContents.stop()
+  }
+
   reloadIgnoringCache(id: number) {
     this.tabs.get(id)?.view.webContents.reloadIgnoringCache()
   }
 
   goBack(id: number) {
-    this.tabs.get(id)?.view.webContents.goBack()
+    this.tabs.get(id)?.view.webContents.navigationHistory.goBack()
   }
 
   goForward(id: number) {
-    this.tabs.get(id)?.view.webContents.goForward()
+    this.tabs.get(id)?.view.webContents.navigationHistory.goForward()
   }
 
   showFindInPage(rect?: { x?: number; y?: number; width?: number; height?: number }) {
@@ -1476,6 +1489,13 @@ export class TabManager {
     if (tab.loadingState === loadingState) return
     tab.loadingState = loadingState
     this.sendToUI('tab:updated', { id: tab.id, change: { loadingState } })
+  }
+
+  private syncNavigationState(tab: Tab) {
+    if (tab.view.webContents.isDestroyed()) return
+    const canGoBack = tab.view.webContents.navigationHistory.canGoBack()
+    const canGoForward = tab.view.webContents.navigationHistory.canGoForward()
+    this.sendToUI('tab:updated', { id: tab.id, change: { canGoBack, canGoForward } })
   }
 
   private updateHistoryFavicon(url: string, favicon: string) {

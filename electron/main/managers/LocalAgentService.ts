@@ -107,7 +107,6 @@ const DEFAULT_AGENTOS_APP_GROUP_ID = process.env.BRET_AGENTOS_APP_GROUP_ID || 'c
 export class LocalAgentService {
   private readonly db = new LocalAgentDatabase()
   private readonly activeRuns = new Map<string, ActiveRun>()
-  private modelIdPromise: Promise<string> | null = null
   private sdkReadyPromise: Promise<void> | null = null
 
   constructor(
@@ -397,7 +396,7 @@ export class LocalAgentService {
   }
 
   private buildUserTask(
-    modelId: string,
+    modelId: string | undefined,
     currentMessage: string,
     contexts?: MessageContext[],
     attachments?: ImageAttachment[],
@@ -432,11 +431,9 @@ export class LocalAgentService {
     return {
       content,
       isChunk: true,
-      llmConfig: {
-        modelId,
-        supportsToolCall: true,
-        supportsReasoning: true,
-      },
+      llmConfig: modelId
+        ? { modelId, supportsToolCall: true, supportsReasoning: true }
+        : undefined,
     }
   }
 
@@ -455,11 +452,9 @@ export class LocalAgentService {
           : 'Do not pretend to operate on page elements from fullpage mode.',
         'Respond in the same language as the user.',
       ].join(' '),
-      llmConfig: {
-        modelId,
-        supportsToolCall: true,
-        supportsReasoning: true,
-      },
+      llmConfig: modelId
+        ? { modelId, supportsToolCall: true, supportsReasoning: true }
+        : undefined,
       callbackOpenTool: {
         opentool: JSON.stringify({
           opentool: '0.1.0',
@@ -745,30 +740,17 @@ export class LocalAgentService {
     return ''
   }
 
-  private async getModelId(selectedModelId?: string): Promise<string> {
+  private async getModelId(selectedModelId?: string): Promise<string | undefined> {
     if (selectedModelId && selectedModelId.trim()) {
       return selectedModelId.trim()
     }
-    if (!this.modelIdPromise) {
-      this.modelIdPromise = this.resolveModelId()
-    }
-    return await this.modelIdPromise
-  }
-
-  private async resolveModelId(): Promise<string> {
-    await this.ensureSdkReady()
 
     const preferred = process.env.BRET_AGENTOS_MODEL || process.env.AGENTOS_MODEL
     if (preferred && preferred.trim()) {
       return preferred.trim()
     }
 
-    const models = await this.sdk.llmkit.listModels()
-    const textModel = models.find((model) => model.supportsTextInference)
-    if (!textModel) {
-      throw new Error(`No text-capable AgentOS model available at ${DEFAULT_AGENTOS_BASE_URL}`)
-    }
-    return textModel.alias || textModel.id
+    return undefined
   }
 
   private sendChunk(activeRun: ActiveRun, chunk: Record<string, unknown>): void {

@@ -524,16 +524,46 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
         <div className="absolute left-0 right-0 bottom-0" style={{ ...navbarStyle, top: TAB_STRIP_HEIGHT }}>
           <div className="flex items-center px-[16px] gap-[8px]" style={{ height: NAVBAR_HEIGHT }}>
             <div className="flex items-center gap-2 no-drag">
-              {[{ icon: imgBackArrow, alt: t('header.back'), action: () => activeTabId && window.browserAPI?.goBack(activeTabId) }, { icon: imgForwardArrow, alt: t('header.forward'), action: () => activeTabId && window.browserAPI?.goForward(activeTabId) }, { icon: imgRefresh, alt: t('header.reload'), action: () => activeTabId && window.browserAPI?.reload(activeTabId) }].map((item) => (
-                <button
-                  key={item.alt}
-                  type="button"
-                  className="w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent hover:bg-[var(--surface-soft)]"
-                  onClick={item.action}
-                >
-                  <img src={item.icon} className="w-[13px] h-[13px] opacity-70" alt={item.alt} />
-                </button>
-              ))}
+              <button
+                type="button"
+                className={`w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent ${
+                  activeTab?.canGoBack ? 'hover:bg-[var(--surface-soft)] cursor-pointer' : 'opacity-35 cursor-default'
+                }`}
+                onClick={() => activeTab?.canGoBack && activeTabId && window.browserAPI?.goBack(activeTabId)}
+                disabled={!activeTab?.canGoBack}
+              >
+                <img src={imgBackArrow} className="w-[13px] h-[13px] opacity-70" alt={t('header.back')} />
+              </button>
+              <button
+                type="button"
+                className={`w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent ${
+                  activeTab?.canGoForward ? 'hover:bg-[var(--surface-soft)] cursor-pointer' : 'opacity-35 cursor-default'
+                }`}
+                onClick={() => activeTab?.canGoForward && activeTabId && window.browserAPI?.goForward(activeTabId)}
+                disabled={!activeTab?.canGoForward}
+              >
+                <img src={imgForwardArrow} className="w-[13px] h-[13px] opacity-70" alt={t('header.forward')} />
+              </button>
+              <button
+                type="button"
+                className="w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent hover:bg-[var(--surface-soft)]"
+                onClick={() => {
+                  if (!activeTabId) return;
+                  if (activeTab?.loadingState === 'loading') {
+                    window.browserAPI?.stopLoading?.(activeTabId);
+                  } else {
+                    window.browserAPI?.reload(activeTabId);
+                  }
+                }}
+              >
+                {activeTab?.loadingState === 'loading' ? (
+                  <svg className="w-[13px] h-[13px] opacity-70" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                    <path d="M3 3l8 8M11 3l-8 8" />
+                  </svg>
+                ) : (
+                  <img src={imgRefresh} className="w-[13px] h-[13px] opacity-70" alt={t('header.reload')} />
+                )}
+              </button>
             </div>
 
             <div ref={omniboxContainerRef} className="flex-1">

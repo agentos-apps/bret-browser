@@ -156,6 +156,7 @@ const browserBridge = {
   // Navigation
   navigate: (id: number, url: string) => ipcRenderer.send('shell:navigate', { id, url }),
   reload: (id: number) => ipcRenderer.send('shell:reload', { id }),
+  stopLoading: (id: number) => ipcRenderer.send('shell:stopLoading', { id }),
   goBack: (id: number) => ipcRenderer.send('shell:goBack', { id }),
   goForward: (id: number) => ipcRenderer.send('shell:goForward', { id }),
   addBookmark: (payload: unknown) => ipcRenderer.invoke('browser:bookmarks:add', payload),

@@ -21,13 +21,13 @@ export class TabContextMenuService {
 
     menu.append(new MenuItem({
       label: '后退',
-      enabled: tab.view.webContents.canGoBack(),
-      click: () => tab.view.webContents.goBack(),
+      enabled: tab.view.webContents.navigationHistory.canGoBack(),
+      click: () => tab.view.webContents.navigationHistory.goBack(),
     }))
     menu.append(new MenuItem({
       label: '前进',
-      enabled: tab.view.webContents.canGoForward(),
-      click: () => tab.view.webContents.goForward(),
+      enabled: tab.view.webContents.navigationHistory.canGoForward(),
+      click: () => tab.view.webContents.navigationHistory.goForward(),
     }))
     menu.append(new MenuItem({
       label: '重新加载',

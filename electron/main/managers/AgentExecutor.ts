@@ -218,7 +218,7 @@ export class AgentExecutor {
     if (!this.options.openUrlInSidebar) {
       return this.error('execution', 'Sidebar navigation is unavailable')
     }
-    const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}`
+    const searchUrl = this.buildSearchUrl(query)
     this.options.openUrlInSidebar?.(searchUrl)
     return {
       success: true,
@@ -229,6 +229,14 @@ export class AgentExecutor {
         sidebarOpened: true,
       },
     }
+  }
+
+  private buildSearchUrl(query: string): string {
+    const encoded = encodeURIComponent(query)
+    const engine = this.tabManager.getBrowserSettings().searchEngine
+    if (engine === 'baidu') return `https://www.baidu.com/s?wd=${encoded}`
+    if (engine === 'bing') return `https://www.bing.com/search?q=${encoded}`
+    return `https://www.google.com/search?q=${encoded}`
   }
 
   private async readPageTool(): Promise<ActionResult> {

@@ -430,18 +430,18 @@ export class DefaultActionWatchdog implements AgentWatchdog {
     if (!tab) return this.error('execution', 'No active tab')
 
     if (action === 'back') {
-      if (!tab.view.webContents.canGoBack()) {
+      if (!tab.view.webContents.navigationHistory.canGoBack()) {
         return this.error('validation', 'Cannot go back')
       }
-      tab.view.webContents.goBack()
+      tab.view.webContents.navigationHistory.goBack()
       return { success: true, metadata: { action } }
     }
 
     if (action === 'forward') {
-      if (!tab.view.webContents.canGoForward()) {
+      if (!tab.view.webContents.navigationHistory.canGoForward()) {
         return this.error('validation', 'Cannot go forward')
       }
-      tab.view.webContents.goForward()
+      tab.view.webContents.navigationHistory.goForward()
       return { success: true, metadata: { action } }
     }
 

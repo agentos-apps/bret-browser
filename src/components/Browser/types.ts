@@ -8,6 +8,8 @@ export interface Tab {
   favicon?: string;
   loadingState: TabLoadingState;
   securityLevel: TabSecurityLevel;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
 }
 
 export type BookmarkItem = {

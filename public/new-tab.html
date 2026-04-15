@@ -820,15 +820,24 @@
         return fallback
       }
 
+      const KNOWN_FAVICONS = {
+        'agent-os.net': 'https://www.agent-os.net/assets/images/agentos-desktop-logo.png',
+        'www.agent-os.net': 'https://www.agent-os.net/assets/images/agentos-desktop-logo.png',
+      }
+
       const getFaviconCandidates = (shortcut) => {
         if (!shortcut || /^bret:\/\//i.test(shortcut.url)) return []
         try {
           const url = new URL(normalizeUrl(shortcut.url))
           if (url.protocol !== 'http:' && url.protocol !== 'https:') return []
-          return [
+          const knownFavicon = KNOWN_FAVICONS[url.hostname.toLowerCase()]
+          const candidates = []
+          if (knownFavicon) candidates.push(knownFavicon)
+          candidates.push(
             `${url.origin}/favicon.ico`,
             `https://www.google.com/s2/favicons?domain=${encodeURIComponent(url.hostname)}&sz=64`,
-          ]
+          )
+          return candidates
         } catch (_error) {
           return []
         }

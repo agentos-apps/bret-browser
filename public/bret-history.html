@@ -46,9 +46,14 @@
           style.id = BRET_BOOTSTRAP_THEME_STYLE_ID
           style.textContent = `
             html,body{background:#1a1a1a !important;color:#e8e8e8 !important;}
-            .header,.toolbar,.list,.empty{
+            .header,.list,.empty{
               border-color:rgba(64,64,64,0.8) !important;
               background:linear-gradient(135deg, rgba(36,36,36,0.96), rgba(45,45,45,0.98)) !important;
+              color:#e8e8e8 !important;
+            }
+            .toolbar{
+              border-color:rgba(64,64,64,0.8) !important;
+              background:#242424 !important;
               color:#e8e8e8 !important;
             }
             .search,button{
@@ -169,7 +174,7 @@
         margin-bottom: 24px;
         position: sticky;
         top: 0;
-        background: var(--color-text);
+        background: var(--color-bg);
         padding: 12px 0;
         z-index: 10;
       }
@@ -361,7 +366,6 @@
       }
 
       .header,
-      .toolbar,
       .list,
       .empty {
         border-radius: var(--radius-card);
@@ -370,12 +374,21 @@
         box-shadow: var(--shadow);
       }
 
+      .toolbar {
+        border: 1px solid rgba(255, 255, 255, 0.76);
+        box-shadow: var(--shadow);
+      }
+
       :root[data-theme='dark'] .header,
-      :root[data-theme='dark'] .toolbar,
       :root[data-theme='dark'] .list,
       :root[data-theme='dark'] .empty {
         border-color: rgba(64, 64, 64, 0.8);
         background: linear-gradient(135deg, rgba(36, 36, 36, 0.96), rgba(45, 45, 45, 0.98));
+      }
+
+      :root[data-theme='dark'] .toolbar {
+        border-color: rgba(64, 64, 64, 0.8);
+        background: var(--surface);
       }
 
       .header {
@@ -386,8 +399,12 @@
       }
 
       .toolbar {
-        top: 14px;
+        top: 0;
         padding: 14px;
+        border-radius: 0 0 var(--radius-card) var(--radius-card);
+        background: var(--surface);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
       }
 
       .search {

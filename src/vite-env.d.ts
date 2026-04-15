@@ -123,6 +123,7 @@ interface Window {
     findInPagePrevious: () => void
     navigate: (id: number, url: string) => void
     reload: (id: number) => void
+    stopLoading: (id: number) => void
     goBack: (id: number) => void
     goForward: (id: number) => void
     addBookmark: (payload: { title: string; url: string; favicon?: string; folderId?: string | null; sourceTabId?: number | null }) => Promise<BookmarkItem | null>

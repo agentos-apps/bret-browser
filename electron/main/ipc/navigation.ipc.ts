@@ -15,6 +15,11 @@ export function registerNavigationHandlers(context: ManagerContext) {
     context.tabManager?.reload(id)
   })
 
+  // 停止加载
+  ipcMain.on('shell:stopLoading', (_, { id }) => {
+    context.tabManager?.stopLoading(id)
+  })
+
   // 后退
   ipcMain.on('shell:goBack', (_, { id }) => {
     context.tabManager?.goBack(id)
