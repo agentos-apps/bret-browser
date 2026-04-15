@@ -32,11 +32,10 @@ const WinControlButton: React.FC<{
   return (
     <button
       type="button"
-      className={`w-[46px] h-full flex items-center justify-center rounded-none border-none outline-none no-drag transition-colors duration-100 ${
-        isClose
+      className={`w-[46px] h-full flex items-center justify-center rounded-none border-none outline-none no-drag transition-colors duration-100 ${isClose
           ? 'bg-transparent hover:bg-[#E81123] text-[var(--text-soft)] hover:text-white'
           : 'bg-transparent hover:bg-[var(--surface-soft)] text-[var(--text-soft)]'
-      }`}
+        }`}
       onClick={onClick}
     >
       {type === 'minimize' && (
@@ -464,22 +463,20 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
 
                     {!isMinimal && (
                       <span
-                        className={`text-[12px] truncate ml-2 flex-1 min-w-0 transition-colors duration-200 ${
-                          isActive
+                        className={`text-[12px] truncate ml-2 flex-1 min-w-0 transition-colors duration-200 ${isActive
                             ? 'text-[var(--text)] font-medium'
                             : 'text-[var(--text-soft)] group-hover:text-[var(--text)]'
-                        }`}
+                          }`}
                       >
                         {tab.title || t('header.newTab')}
                       </span>
                     )}
 
                     <div
-                      className={`w-[20px] h-[20px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 ${
-                        isActive
+                      className={`w-[20px] h-[20px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-150 ${isActive
                           ? 'opacity-100 hover:bg-[var(--surface-soft)]'
                           : 'opacity-72 group-hover:opacity-100 hover:bg-[var(--surface)]'
-                      }`}
+                        }`}
                       title={t('header.closeTab')}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -488,9 +485,8 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                     >
                       <img
                         src={imgClose}
-                        className={`w-[14px] h-[14px] transition-opacity duration-150 ${
-                          isActive ? 'opacity-70' : 'opacity-55 group-hover:opacity-70'
-                        }`}
+                        className={`w-[14px] h-[14px] transition-opacity duration-150 ${isActive ? 'opacity-70' : 'opacity-55 group-hover:opacity-70'
+                          }`}
                         alt={t('header.closeTab')}
                       />
                     </div>
@@ -524,46 +520,16 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
         <div className="absolute left-0 right-0 bottom-0" style={{ ...navbarStyle, top: TAB_STRIP_HEIGHT }}>
           <div className="flex items-center px-[16px] gap-[8px]" style={{ height: NAVBAR_HEIGHT }}>
             <div className="flex items-center gap-2 no-drag">
-              <button
-                type="button"
-                className={`w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent ${
-                  activeTab?.canGoBack ? 'hover:bg-[var(--surface-soft)] cursor-pointer' : 'opacity-35 cursor-default'
-                }`}
-                onClick={() => activeTab?.canGoBack && activeTabId && window.browserAPI?.goBack(activeTabId)}
-                disabled={!activeTab?.canGoBack}
-              >
-                <img src={imgBackArrow} className="w-[13px] h-[13px] opacity-70" alt={t('header.back')} />
-              </button>
-              <button
-                type="button"
-                className={`w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent ${
-                  activeTab?.canGoForward ? 'hover:bg-[var(--surface-soft)] cursor-pointer' : 'opacity-35 cursor-default'
-                }`}
-                onClick={() => activeTab?.canGoForward && activeTabId && window.browserAPI?.goForward(activeTabId)}
-                disabled={!activeTab?.canGoForward}
-              >
-                <img src={imgForwardArrow} className="w-[13px] h-[13px] opacity-70" alt={t('header.forward')} />
-              </button>
-              <button
-                type="button"
-                className="w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent hover:bg-[var(--surface-soft)]"
-                onClick={() => {
-                  if (!activeTabId) return;
-                  if (activeTab?.loadingState === 'loading') {
-                    window.browserAPI?.stopLoading?.(activeTabId);
-                  } else {
-                    window.browserAPI?.reload(activeTabId);
-                  }
-                }}
-              >
-                {activeTab?.loadingState === 'loading' ? (
-                  <svg className="w-[13px] h-[13px] opacity-70" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                    <path d="M3 3l8 8M11 3l-8 8" />
-                  </svg>
-                ) : (
-                  <img src={imgRefresh} className="w-[13px] h-[13px] opacity-70" alt={t('header.reload')} />
-                )}
-              </button>
+              {[{ icon: imgBackArrow, alt: t('header.back'), action: () => activeTabId && window.browserAPI?.goBack(activeTabId) }, { icon: imgForwardArrow, alt: t('header.forward'), action: () => activeTabId && window.browserAPI?.goForward(activeTabId) }, { icon: imgRefresh, alt: t('header.reload'), action: () => activeTabId && window.browserAPI?.reload(activeTabId) }].map((item) => (
+                <button
+                  key={item.alt}
+                  type="button"
+                  className="w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent hover:bg-[var(--surface-soft)]"
+                  onClick={item.action}
+                >
+                  <img src={item.icon} className="w-[13px] h-[13px] opacity-70" alt={item.alt} />
+                </button>
+              ))}
             </div>
 
             <div ref={omniboxContainerRef} className="flex-1">
@@ -608,15 +574,14 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
             <button
               type="button"
               title={`${t('header.assistant')} · ${assistantTooltip}`}
-              className={`relative w-9 h-9 flex items-center justify-center rounded-full no-drag cursor-pointer transition-colors duration-150 border-none ${
-                !isAssistantEnabled
+              className={`relative w-9 h-9 flex items-center justify-center rounded-full no-drag cursor-pointer transition-colors duration-150 border-none ${!isAssistantEnabled
                   ? 'bg-transparent text-[var(--text-faint)] opacity-40 cursor-not-allowed'
                   : isSidebarOpen
-                  ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
-                  : shouldOpenFullAgentPage
-                  ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
-                  : 'bg-transparent text-[var(--text-soft)] hover:bg-[var(--surface-alt)]'
-              }`}
+                    ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
+                    : shouldOpenFullAgentPage
+                      ? 'bg-[var(--primary-soft)] text-[var(--primary)]'
+                      : 'bg-transparent text-[var(--text-soft)] hover:bg-[var(--surface-alt)]'
+                }`}
               onClick={isAssistantEnabled ? handleAssistantClick : undefined}
               disabled={!isAssistantEnabled}
             >
