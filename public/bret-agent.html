@@ -1669,6 +1669,7 @@
         messages: [],
         models: [],
         selectedModelId: null,
+        actualModelId: null,
         lastUsageTotalTokens: null,
         isModelMenuOpen: false,
         composerAttachments: [],
@@ -2168,9 +2169,19 @@
       function renderModelButton() {
         if (!modeButtonEl) return
         const selectedModel = getSelectedModel()
-        const label = getModelButtonLabel(selectedModel)
+        var label = getModelButtonLabel(selectedModel)
+        var isVision = selectedModel ? selectedModel.isVisionLanguage : false
+        if (!selectedModel && state.actualModelId) {
+          var actualModel = state.models.find(function(m) { return m.id === state.actualModelId })
+          if (actualModel) {
+            label = getModelButtonLabel(actualModel)
+            isVision = actualModel.isVisionLanguage
+          } else {
+            label = state.actualModelId
+          }
+        }
         modeButtonEl.innerHTML =
-          getModelIconMarkup(selectedModel ? selectedModel.isVisionLanguage : false) +
+          getModelIconMarkup(isVision) +
           '<span class="mode-btn-copy">' +
             '<span class="mode-btn-main">' +
               '<span class="mode-btn-label">' + escapeHtml(label) + '</span>' +
@@ -2483,6 +2494,7 @@
 
       function setSelectedModelId(modelId) {
         state.selectedModelId = modelId || null
+        state.actualModelId = null
         persistSelectedModelId(state.selectedModelId)
         state.lastUsageTotalTokens = null
         state.isModelMenuOpen = false
@@ -3317,8 +3329,11 @@
           if (chunk.type === 'usage') {
             if (chunk.usage && typeof chunk.usage.totalTokens === 'number') {
               state.lastUsageTotalTokens = chunk.usage.totalTokens
-              renderModelButton()
             }
+            if (typeof chunk.actualModelId === 'string' && chunk.actualModelId.trim()) {
+              state.actualModelId = chunk.actualModelId.trim()
+            }
+            renderModelButton()
             return
           }
 

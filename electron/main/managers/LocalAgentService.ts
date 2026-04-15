@@ -525,10 +525,15 @@ export class LocalAgentService {
 
     const totalTokens = message.completions?.usage?.totalTokens
     if (typeof totalTokens === 'number' && Number.isFinite(totalTokens)) {
-      this.sendChunk(activeRun, {
+      const usageChunk: Record<string, unknown> = {
         type: 'usage',
         usage: { totalTokens },
-      })
+      }
+      const actualModel = typeof message.completions?.model === 'string' ? message.completions.model.trim() : ''
+      if (actualModel) {
+        usageChunk.actualModelId = actualModel
+      }
+      this.sendChunk(activeRun, usageChunk)
     }
 
     const type = String(message.type || '')
