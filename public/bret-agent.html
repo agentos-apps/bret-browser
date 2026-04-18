@@ -974,6 +974,7 @@
         justify-content: space-between;
         gap: 12px;
         margin-top: 12px;
+        min-width: 0;
       }
 
       .composer-tools {
@@ -981,6 +982,9 @@
         align-items: center;
         gap: 14px;
         color: var(--text-soft);
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
       }
 
       .mini-btn {
@@ -1016,6 +1020,7 @@
       .mode-picker {
         position: relative;
         min-width: 0;
+        flex: 1 1 auto;
       }
 
       .send-btn {
@@ -1030,6 +1035,7 @@
         justify-content: center;
         cursor: pointer;
         transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+        flex: 0 0 auto;
       }
 
       .mode-btn {
@@ -1038,6 +1044,9 @@
         gap: 8px;
         color: var(--text-soft);
         cursor: pointer;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
       }
 
       .mode-btn:hover {
@@ -1046,6 +1055,8 @@
 
       .mode-btn-label {
         max-width: 220px;
+        min-width: 0;
+        flex: 1 1 auto;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -1056,6 +1067,8 @@
         align-items: center;
         gap: 10px;
         min-width: 0;
+        flex: 1 1 auto;
+        overflow: hidden;
       }
 
       .mode-btn-main {
@@ -1063,6 +1076,8 @@
         align-items: center;
         gap: 8px;
         min-width: 0;
+        flex: 1 1 auto;
+        overflow: hidden;
       }
 
       .mode-btn-usage {
@@ -1070,6 +1085,7 @@
         font-weight: 400;
         color: var(--text-faint);
         white-space: nowrap;
+        flex: 0 0 auto;
       }
 
       .model-menu {
@@ -2180,11 +2196,18 @@
             label = state.actualModelId
           }
         }
+        const escapedLabel = escapeHtml(label)
+        modeButtonEl.setAttribute('title', label || '')
+        if (label) {
+          modeButtonEl.setAttribute('data-hover-tooltip', label)
+        } else {
+          modeButtonEl.removeAttribute('data-hover-tooltip')
+        }
         modeButtonEl.innerHTML =
           getModelIconMarkup(isVision) +
           '<span class="mode-btn-copy">' +
             '<span class="mode-btn-main">' +
-              '<span class="mode-btn-label">' + escapeHtml(label) + '</span>' +
+              '<span class="mode-btn-label" title="' + escapedLabel + '">' + escapedLabel + '</span>' +
               '<svg width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"></path></svg>' +
             '</span>' +
             '<span class="mode-btn-usage">' + escapeHtml(formatUsageSummary()) + '</span>' +
