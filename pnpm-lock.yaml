@@ -682,9 +682,6 @@ packages:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
 
-  agentos-sdk-ts@1.0.1:
-    resolution: {integrity: sha512-68aAoeYwjlgGZ60ao3J2mzI0A2NZ+chTGdX3XA/3edUAmqGnP4AQhiGQTFV8A/2s4CXd+HmLEMd8HlPJsvjJ4g==}
-
   agentos-sdk-ts@file:../agentos-sdk-ts:
     resolution: {directory: ../agentos-sdk-ts, type: directory}
 
@@ -3155,16 +3152,8 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  agentos-sdk-ts@1.0.1:
-    dependencies:
-      opentool-ts: 2.0.2
-    transitivePeerDependencies:
-      - debug
-      - supports-color
-
   agentos-sdk-ts@file:../agentos-sdk-ts:
     dependencies:
-      agentos-sdk-ts: 1.0.1
       opentool-ts: 2.0.2
     transitivePeerDependencies:
       - debug

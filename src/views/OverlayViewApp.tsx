@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AppMenuPayload, BookmarkOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload, OmniboxOverlayPayload } from '@/components/Browser/omniboxTypes';
+import type { AppMenuPayload, BookmarkOverlayPayload, DownloadsOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload, OmniboxOverlayPayload } from '@/components/Browser/omniboxTypes';
 import { AppMenuOverlay } from '@/components/Browser/AppMenuOverlay';
 import { BookmarksOverlay, resolveBookmarksOverlayBounds } from '@/components/Browser/BookmarksOverlay';
+import { DownloadOverlay } from '@/components/Browser/DownloadOverlay';
 import { FindInPageOverlay, resolveFindInPageOverlayBounds } from '@/components/Browser/FindInPageOverlay';
 import { OmniboxEditMenuOverlay } from '@/components/Browser/OmniboxEditMenuOverlay';
 import { OmniboxOverlay, resolveOmniboxOverlayBounds } from '@/components/Browser/OmniboxOverlay';
@@ -22,6 +23,7 @@ export const OverlayViewApp: React.FC = () => {
   const [omnibox, setOmnibox] = useState<OmniboxOverlayPayload | null>(null);
   const [omniboxEditMenu, setOmniboxEditMenu] = useState<OmniboxEditMenuPayload | null>(null);
   const [appMenu, setAppMenu] = useState<AppMenuPayload | null>(null);
+  const [downloadsMenu, setDownloadsMenu] = useState<DownloadsOverlayPayload | null>(null);
   const [bookmarksMenu, setBookmarksMenu] = useState<BookmarkOverlayPayload | null>(null);
   const [findInPage, setFindInPage] = useState<FindInPageOverlayPayload | null>(null);
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
@@ -61,6 +63,18 @@ export const OverlayViewApp: React.FC = () => {
     });
     const removeAppMenuHide = window.shellEventAPI.onAppMenuHide(() => {
       setAppMenu(null);
+    });
+    const removeDownloadsShow = window.shellEventAPI.onDownloadsOverlayShow((payload: DownloadsOverlayPayload) => {
+      setOmnibox(null);
+      setOmniboxEditMenu(null);
+      setHoverIndex(null);
+      setAppMenu(null);
+      setBookmarksMenu(null);
+      setFindInPage(null);
+      setDownloadsMenu(payload);
+    });
+    const removeDownloadsHide = window.shellEventAPI.onDownloadsOverlayHide(() => {
+      setDownloadsMenu(null);
     });
     const removeBookmarksMenuShow = window.shellEventAPI.onBookmarksMenuShow((payload: BookmarkOverlayPayload) => {
       setOmnibox(null);
@@ -116,6 +130,8 @@ export const OverlayViewApp: React.FC = () => {
       removeOmniboxEditMenuHide();
       removeAppMenuShow();
       removeAppMenuHide();
+      removeDownloadsShow();
+      removeDownloadsHide();
       removeBookmarksMenuShow();
       removeBookmarksMenuHide();
       removeFindInPageShow();
@@ -159,8 +175,10 @@ export const OverlayViewApp: React.FC = () => {
     }),
     [windowMetrics],
   );
-  const activeGroup: 'none' | 'appmenu' | 'bookmarks' | 'omnibox' | 'find' = appMenu
+  const activeGroup: 'none' | 'appmenu' | 'downloads' | 'bookmarks' | 'omnibox' | 'find' = appMenu
       ? 'appmenu'
+    : downloadsMenu
+      ? 'downloads'
     : bookmarksMenu
       ? 'bookmarks'
     : findInPage
@@ -183,6 +201,10 @@ export const OverlayViewApp: React.FC = () => {
 
   const handleCloseBookmarksMenu = useCallback(() => {
     window.browserAPI?.hideBookmarksMenu();
+  }, []);
+
+  const handleCloseDownloadsMenu = useCallback(() => {
+    window.browserAPI?.hideDownloadsOverlay();
   }, []);
 
   const handleCloseFindInPage = useCallback(() => {
@@ -217,6 +239,18 @@ export const OverlayViewApp: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeGroup, findInPage, handleCloseFindInPage]);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (activeGroup !== 'downloads' || !downloadsMenu) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleCloseDownloadsMenu();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeGroup, downloadsMenu, handleCloseDownloadsMenu]);
+
   const activeIndex = hoverIndex ?? omnibox?.selectedIndex ?? -1;
   const omniboxBounds = useMemo(
     () => (omnibox ? resolveOmniboxOverlayBounds(omnibox, windowMetrics) : null),
@@ -231,7 +265,7 @@ export const OverlayViewApp: React.FC = () => {
     [findInPage, windowMetrics],
   );
   const isOverlayActive = activeGroup !== 'none' || Boolean(omniboxEditMenu) || Boolean(bookmarkDrag) || Boolean(chromeCover);
-  const overlayRootPointerClass = activeGroup === 'appmenu' || activeGroup === 'bookmarks' || activeGroup === 'find' || Boolean(omniboxEditMenu)
+  const overlayRootPointerClass = activeGroup === 'appmenu' || activeGroup === 'downloads' || activeGroup === 'bookmarks' || activeGroup === 'find' || Boolean(omniboxEditMenu)
     || Boolean(bookmarkDrag)
     ? 'pointer-events-auto'
     : 'pointer-events-none';
@@ -241,6 +275,9 @@ export const OverlayViewApp: React.FC = () => {
       return viewportBounds;
     }
     if (activeGroup === 'appmenu') {
+      return viewportBounds;
+    }
+    if (activeGroup === 'downloads') {
       return viewportBounds;
     }
     if (activeGroup === 'bookmarks') {
@@ -302,6 +339,23 @@ export const OverlayViewApp: React.FC = () => {
           payload={appMenu}
           viewport={windowMetrics}
           onClose={handleCloseAppMenu}
+        />
+      )}
+
+      {activeGroup === 'downloads' && downloadsMenu && (
+        <DownloadOverlay
+          payload={downloadsMenu}
+          viewport={windowMetrics}
+          onClose={handleCloseDownloadsMenu}
+          onOpenDownloadsPage={() => {
+            window.browserAPI?.createTab('bret://downloads');
+          }}
+          onOpenFile={(id) => {
+            void window.browserAPI?.openDownloadFile(id);
+          }}
+          onShowInFolder={(id) => {
+            void window.browserAPI?.showDownloadInFolder(id);
+          }}
         />
       )}
 

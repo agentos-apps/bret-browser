@@ -77,6 +77,29 @@ type BookmarkOverlayPayload = {
 type AppMenuPayload = {
   rect: OverlayRect
 }
+type DownloadUiRecord = {
+  id: string
+  url: string
+  filename: string
+  savePath?: string
+  fileExists?: boolean
+  folderExists?: boolean
+  state: 'in_progress' | 'paused' | 'completed' | 'cancelled' | 'interrupted'
+  receivedBytes: number
+  totalBytes: number
+  startedAt: number
+  completedAt?: number
+  progress: number | null
+}
+type DownloadsOverlayPayload = {
+  rect: OverlayRect
+  state: {
+    activeCount: number
+    progress: number | null
+    latest: DownloadUiRecord | null
+    recent: DownloadUiRecord[]
+  }
+}
 type AgentOSConnectionPayload = {
   status: 'connected' | 'reconnecting' | 'disconnected'
   attempt: number
@@ -145,6 +168,8 @@ const browserBridge = {
   hideBookmarksMenu: () => ipcRenderer.send('shell:overlay:bookmarks:hide'),
   showAppMenu: (payload: AppMenuPayload) => ipcRenderer.send('shell:overlay:appmenu:show', payload),
   hideAppMenu: () => ipcRenderer.send('shell:overlay:appmenu:hide'),
+  showDownloadsOverlay: (payload: DownloadsOverlayPayload) => ipcRenderer.send('shell:overlay:downloads:show', payload),
+  hideDownloadsOverlay: () => ipcRenderer.send('shell:overlay:downloads:hide'),
   requestAgentOSConnectionStatus: () => ipcRenderer.send('shell:agentos:status:request'),
   reconnectAgentOS: () => ipcRenderer.invoke('shell:agentos:reconnect'),
   showFindInPage: (payload?: { rect?: OverlayRect }) => ipcRenderer.send('shell:find:show', payload),
@@ -152,6 +177,9 @@ const browserBridge = {
   updateFindInPageQuery: (query: string) => ipcRenderer.send('shell:find:query', { query }),
   findInPageNext: () => ipcRenderer.send('shell:find:next'),
   findInPagePrevious: () => ipcRenderer.send('shell:find:previous'),
+  openDownloadFile: (id: string) => ipcRenderer.invoke('browser:downloads:open', id),
+  showDownloadInFolder: (id: string) => ipcRenderer.invoke('browser:downloads:show-in-folder', id),
+  removeDownloadRecord: (id: string) => ipcRenderer.invoke('browser:downloads:remove', id),
   
   // Navigation
   navigate: (id: number, url: string) => ipcRenderer.send('shell:navigate', { id, url }),
@@ -186,6 +214,8 @@ const shellEventBridge = {
   onBookmarksMenuHide: (listener: () => void) => onIpcSignal('overlay:bookmarks:hide', listener),
   onAppMenuShow: (listener: (payload: AppMenuPayload) => void) => onIpcEvent('overlay:appmenu:show', listener),
   onAppMenuHide: (listener: () => void) => onIpcSignal('overlay:appmenu:hide', listener),
+  onDownloadsOverlayShow: (listener: (payload: DownloadsOverlayPayload) => void) => onIpcEvent('overlay:downloads:show', listener),
+  onDownloadsOverlayHide: (listener: () => void) => onIpcSignal('overlay:downloads:hide', listener),
   onAgentOSConnectionStatus: (listener: (payload: AgentOSConnectionPayload) => void) => onIpcEvent('agentos:connection:update', listener),
   onFindInPageShow: (listener: (payload: FindInPageOverlayPayload) => void) => onIpcEvent('overlay:find:show', listener),
   onFindInPageUpdate: (listener: (payload: FindInPageOverlayPayload) => void) => onIpcEvent('overlay:find:update', listener),
@@ -201,8 +231,8 @@ const shellEventBridge = {
   onNewTabDidFinishLoad: (listener: (payload: TabIdPayload) => void) => onIpcEvent('tab:new-tab:did-finish-load', listener),
   onHistoryUpdate: (listener: (payload: unknown) => void) => onIpcEvent('browser:history:update', listener),
   requestHistorySync: () => ipcRenderer.send('shell:history:sync:request'),
-  onActiveDownloadUpdate: (listener: (payload: unknown) => void) => onIpcEvent('browser:downloads:active-update', listener),
-  requestActiveDownloadSync: () => ipcRenderer.send('shell:downloads:active:sync:request'),
+  onDownloadStateUpdate: (listener: (payload: unknown) => void) => onIpcEvent('browser:downloads:state-update', listener),
+  requestDownloadStateSync: () => ipcRenderer.send('shell:downloads:state:sync:request'),
   onBookmarksUpdate: (listener: (payload: BookmarkPayload[]) => void) => onIpcEvent('browser:bookmarks:update', listener),
   requestBookmarksSync: () => ipcRenderer.send('shell:bookmarks:sync:request'),
   onBookmarkDragState: (listener: (payload: { dragging: boolean; id: string | null }) => void) => onIpcEvent('bookmarks:drag-state', listener),
@@ -240,6 +270,8 @@ const downloadsBridge = {
   queryDownloads: (payload: DownloadQueryPayload) => ipcRenderer.invoke('browser:downloads:query', payload),
   clearDownloads: () => ipcRenderer.invoke('browser:downloads:clear'),
   removeDownloadRecord: (id: string) => ipcRenderer.invoke('browser:downloads:remove', id),
+  openDownloadFile: (id: string) => ipcRenderer.invoke('browser:downloads:open', id),
+  showDownloadInFolder: (id: string) => ipcRenderer.invoke('browser:downloads:show-in-folder', id),
 }
 
 const platformBridge = {
@@ -254,15 +286,18 @@ if (currentUrl && isShellPage) {
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
   contextBridge.exposeInMainWorld('platformAPI', platformBridge)
-} else if (currentUrl && isSettingsPage(currentUrl)) {
+} else if (currentUrl && currentUrl.protocol === 'file:') {
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('platformAPI', platformBridge)
-} else if (currentUrl && isHistoryPage(currentUrl)) {
-  contextBridge.exposeInMainWorld('historyAPI', historyBridge)
-} else if (currentUrl && isDownloadsPage(currentUrl)) {
-  contextBridge.exposeInMainWorld('downloadsAPI', downloadsBridge)
-} else if (currentUrl && isAgentPage(currentUrl)) {
-  contextBridge.exposeInMainWorld('agentAPI', agentBridge)
+  if (isHistoryPage(currentUrl)) {
+    contextBridge.exposeInMainWorld('historyAPI', historyBridge)
+  }
+  if (isDownloadsPage(currentUrl)) {
+    contextBridge.exposeInMainWorld('downloadsAPI', downloadsBridge)
+  }
+  if (isAgentPage(currentUrl)) {
+    contextBridge.exposeInMainWorld('agentAPI', agentBridge)
+  }
 }
 
 if (!isShellPage && typeof window !== 'undefined' && typeof document !== 'undefined') {

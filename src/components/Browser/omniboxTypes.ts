@@ -34,6 +34,31 @@ export type AppMenuPayload = {
   rect: OverlayRect;
 };
 
+export type DownloadUiRecord = {
+  id: string;
+  url: string;
+  filename: string;
+  savePath?: string;
+  fileExists?: boolean;
+  folderExists?: boolean;
+  state: 'in_progress' | 'paused' | 'completed' | 'cancelled' | 'interrupted';
+  receivedBytes: number;
+  totalBytes: number;
+  startedAt: number;
+  completedAt?: number;
+  progress: number | null;
+};
+
+export type DownloadsOverlayPayload = {
+  rect: OverlayRect;
+  state: {
+    activeCount: number;
+    progress: number | null;
+    latest: DownloadUiRecord | null;
+    recent: DownloadUiRecord[];
+  };
+};
+
 export type FindInPageOverlayPayload = {
   rect: OverlayRect;
   query: string;

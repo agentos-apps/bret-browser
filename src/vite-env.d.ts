@@ -2,7 +2,7 @@
 
 import type { ToolCallInput } from './type/ai-chat';
 import type { BookmarkItem, Tab } from './components/Browser/types';
-import type { AppMenuPayload, BookmarkOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload } from './components/Browser/omniboxTypes';
+import type { AppMenuPayload, BookmarkOverlayPayload, DownloadsOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload } from './components/Browser/omniboxTypes';
 import type { BrowserSettings } from '../shared/contracts/browserSettings';
 import type { Message } from './type/ai-chat';
 
@@ -64,6 +64,8 @@ interface Window {
     onBookmarksMenuHide: (listener: () => void) => () => void
     onAppMenuShow: (listener: (payload: AppMenuPayload) => void) => () => void
     onAppMenuHide: (listener: () => void) => () => void
+    onDownloadsOverlayShow: (listener: (payload: DownloadsOverlayPayload) => void) => () => void
+    onDownloadsOverlayHide: (listener: () => void) => () => void
     onAgentOSConnectionStatus: (listener: (payload: AgentOSConnectionPayload) => void) => () => void
     onFindInPageShow: (listener: (payload: FindInPageOverlayPayload) => void) => () => void
     onFindInPageUpdate: (listener: (payload: FindInPageOverlayPayload) => void) => () => void
@@ -79,8 +81,8 @@ interface Window {
     onNewTabDidFinishLoad: (listener: (payload: { id?: number }) => void) => () => void
     onHistoryUpdate: (listener: (payload: unknown) => void) => () => void
     requestHistorySync: () => void
-    onActiveDownloadUpdate: (listener: (payload: { id: string; filename: string; receivedBytes: number; totalBytes: number; progress: number | null } | null) => void) => () => void
-    requestActiveDownloadSync: () => void
+    onDownloadStateUpdate: (listener: (payload: { activeCount: number; progress: number | null; latest: { id: string; filename: string; url: string; savePath?: string; state: 'in_progress' | 'paused' | 'completed' | 'cancelled' | 'interrupted'; receivedBytes: number; totalBytes: number; startedAt: number; completedAt?: number; progress: number | null } | null; recent: Array<{ id: string; filename: string; url: string; savePath?: string; state: 'in_progress' | 'paused' | 'completed' | 'cancelled' | 'interrupted'; receivedBytes: number; totalBytes: number; startedAt: number; completedAt?: number; progress: number | null }> }) => void) => () => void
+    requestDownloadStateSync: () => void
     onBookmarksUpdate: (listener: (payload: BookmarkItem[]) => void) => () => void
     requestBookmarksSync: () => void
     onBookmarkDragState: (listener: (payload: { phase?: 'start' | 'move' | 'end'; dragging: boolean; id: string | null; x?: number | null; y?: number | null }) => void) => () => void
@@ -114,6 +116,8 @@ interface Window {
     hideBookmarksMenu: () => void
     showAppMenu: (payload: AppMenuPayload) => void
     hideAppMenu: () => void
+    showDownloadsOverlay: (payload: DownloadsOverlayPayload) => void
+    hideDownloadsOverlay: () => void
     requestAgentOSConnectionStatus: () => void
     reconnectAgentOS: () => Promise<AgentOSConnectionPayload | null>
     showFindInPage: (payload?: { rect?: OverlayRect }) => void
@@ -121,6 +125,9 @@ interface Window {
     updateFindInPageQuery: (query: string) => void
     findInPageNext: () => void
     findInPagePrevious: () => void
+    openDownloadFile: (id: string) => Promise<boolean>
+    showDownloadInFolder: (id: string) => Promise<boolean>
+    removeDownloadRecord: (id: string) => Promise<boolean>
     navigate: (id: number, url: string) => void
     reload: (id: number) => void
     stopLoading: (id: number) => void

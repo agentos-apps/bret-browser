@@ -42,11 +42,24 @@ export type DownloadRecord = {
   url: string
   filename: string
   savePath?: string
+  fileExists?: boolean
+  folderExists?: boolean
   state: DownloadRecordState
   receivedBytes: number
   totalBytes: number
   startedAt: number
   completedAt?: number
+}
+
+export type DownloadUiRecord = DownloadRecord & {
+  progress: number | null
+}
+
+export type DownloadUiState = {
+  activeCount: number
+  progress: number | null
+  latest: DownloadUiRecord | null
+  recent: DownloadUiRecord[]
 }
 
 export type DownloadBucket = 'today' | 'week' | 'month' | 'older'

@@ -246,12 +246,30 @@
         min-width: 0;
       }
 
+      .item-body {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .item-text {
+        min-width: 0;
+        flex: 1;
+      }
+
       .item-title {
         margin: 0;
         font-size: 16px;
         font-weight: 600;
         word-break: break-all;
         color: var(--color-text);
+      }
+
+      .item-title.missing {
+        color: var(--color-textMuted);
+        text-decoration: line-through;
+        text-decoration-thickness: 1.5px;
       }
 
       .item-meta {
@@ -310,15 +328,48 @@
       }
 
       .item-actions {
-        margin-top: 16px;
         display: flex;
+        align-items: center;
         justify-content: flex-end;
         gap: 8px;
+        flex-shrink: 0;
+        align-self: flex-end;
+        padding-bottom: 2px;
       }
-      
-      .item-actions button {
-        padding: 6px 12px;
-        font-size: 12px;
+
+      .icon-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border-radius: 999px;
+      }
+
+      .icon-button svg {
+        width: 17px;
+        height: 17px;
+      }
+
+      .item-actions .icon-button {
+        width: 36px;
+        height: 36px;
+      }
+
+      .icon-button.success {
+        color: var(--success);
+        border-color: color-mix(in srgb, var(--success) 36%, var(--line));
+        background: color-mix(in srgb, var(--success-soft) 72%, var(--surface));
+      }
+
+      .icon-button.danger {
+        color: var(--danger);
+      }
+
+      .icon-button.danger:hover {
+        background: var(--danger-soft);
+        border-color: color-mix(in srgb, var(--danger) 36%, var(--line));
       }
 
       .empty {
@@ -341,6 +392,14 @@
         }
         .stats {
           grid-template-columns: 1fr 1fr;
+        }
+        .item-body {
+          flex-direction: column;
+          align-items: stretch;
+        }
+        .item-actions {
+          justify-content: flex-start;
+          align-self: flex-start;
         }
       }
 
@@ -467,8 +526,21 @@
           <div class="subtitle">bret://downloads</div>
         </div>
         <div class="actions">
-          <button id="reloadButton" type="button" data-action="reload">刷新</button>
-          <button id="clearButton" type="button" class="danger" data-action="clear">清空全部</button>
+          <button id="reloadButton" type="button" class="icon-button" data-action="reload" title="刷新" aria-label="刷新">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+          </button>
+          <button id="clearButton" type="button" class="icon-button danger" data-action="clear" title="清空全部" aria-label="清空全部">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M8 6V4h8v2" />
+              <path d="M19 6l-1 14H6L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
+            </svg>
+          </button>
         </div>
       </header>
       <section class="sections" id="sections"></section>
@@ -487,6 +559,7 @@
           pageTitle: '下载管理',
           reload: '刷新',
           clearAll: '清空全部',
+          clearAllConfirm: '确定清空所有下载记录吗？',
           states: {
             in_progress: '下载中',
             paused: '已暂停',
@@ -502,6 +575,11 @@
           time: '时间',
           savePath: '保存至',
           removeRecord: '移除记录',
+          removeRecordConfirm: '确定删除这条下载记录吗？',
+          copyLink: '复制下载链接',
+          copySuccess: '已复制下载链接',
+          showInFolder: '打开所在文件夹',
+          missingFile: '文件已不存在',
           loadMore: '加载更多',
           today: '当天',
           week: '本周',
@@ -513,6 +591,7 @@
           pageTitle: 'Downloads',
           reload: 'Reload',
           clearAll: 'Clear all',
+          clearAllConfirm: 'Clear all download records?',
           states: {
             in_progress: 'Downloading',
             paused: 'Paused',
@@ -528,6 +607,11 @@
           time: 'Time',
           savePath: 'Saved to',
           removeRecord: 'Remove',
+          removeRecordConfirm: 'Delete this download record?',
+          copyLink: 'Copy download link',
+          copySuccess: 'Download link copied',
+          showInFolder: 'Open containing folder',
+          missingFile: 'File no longer exists',
           loadMore: 'Load more',
           today: 'Today',
           week: 'This Week',
@@ -566,8 +650,14 @@
         const reloadButton = document.getElementById('reloadButton')
         const clearButton = document.getElementById('clearButton')
         if (pageTitleEl) pageTitleEl.textContent = t('pageTitle')
-        if (reloadButton) reloadButton.textContent = t('reload')
-        if (clearButton) clearButton.textContent = t('clearAll')
+        if (reloadButton) {
+          reloadButton.title = t('reload')
+          reloadButton.setAttribute('aria-label', t('reload'))
+        }
+        if (clearButton) {
+          clearButton.title = t('clearAll')
+          clearButton.setAttribute('aria-label', t('clearAll'))
+        }
       }
 
       const applyPreferences = () => {
@@ -643,6 +733,7 @@
 
       const state = {
         requestVersion: 0,
+        copiedRecordId: null,
         buckets: {
           today: { records: [], total: 0, hasMore: false, loading: false },
           week: { records: [], total: 0, hasMore: false, loading: false },
@@ -650,6 +741,7 @@
           older: { records: [], total: 0, hasMore: false, loading: false },
         },
       }
+      let copiedStateTimer = null
 
       const getBucketState = (bucket) => state.buckets[bucket]
 
@@ -689,19 +781,57 @@
                 const progressText = total > 0 ? `${formatBytes(received)} / ${formatBytes(total)}` : formatBytes(received)
                 const badgeClass = getBadgeClass(item.state)
                 const badgeLabel = t(`states.${item.state}`) || t('states.unknown')
+                const fileExists = Boolean(item.fileExists)
+                const folderExists = Boolean(item.folderExists)
+                const canOpenFolder = folderExists || fileExists
+                const titleClass = fileExists || !item.savePath ? 'item-title' : 'item-title missing'
+                const isCopySuccess = state.copiedRecordId === item.id
 
                 return `
                   <article class="item">
                     <div class="item-top">
                       <div class="item-info">
-                        <h2 class="item-title">${escapeHtml(item.filename || t('untitledFile'))}</h2>
+                        <h2 class="${titleClass}">${escapeHtml(item.filename || t('untitledFile'))}</h2>
+                      </div>
+                      <span class="${badgeClass}">${badgeLabel}</span>
+                    </div>
+                    <div class="item-body">
+                      <div class="item-text">
                         <div class="item-meta">
                           <span>${escapeHtml(t('source'))}: <span class="meta-val">${escapeHtml(getHostLabel(item.url || ''))}</span></span>
                           <span>${escapeHtml(t('time'))}: <span class="meta-val">${escapeHtml(formatTime(item.startedAt))}</span></span>
                         </div>
                         ${item.savePath ? `<div class="item-meta">${escapeHtml(t('savePath'))}: <span class="meta-val">${escapeHtml(item.savePath)}</span></div>` : ''}
+                        ${item.savePath && !fileExists ? `<div class="item-meta">${escapeHtml(t('missingFile'))}</div>` : ''}
                       </div>
-                      <span class="${badgeClass}">${badgeLabel}</span>
+                      <div class="item-actions">
+                        <button type="button" class="icon-button${isCopySuccess ? ' success' : ''}" data-action="copy-link" data-id="${escapeHtml(item.id)}" title="${escapeHtml(isCopySuccess ? t('copySuccess') : t('copyLink'))}" aria-label="${escapeHtml(isCopySuccess ? t('copySuccess') : t('copyLink'))}">
+                          ${isCopySuccess ? `
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                          ` : `
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4" />
+                            <path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 20" />
+                          </svg>
+                          `}
+                        </button>
+                        ${canOpenFolder ? `<button type="button" class="icon-button" data-action="show-in-folder" data-id="${escapeHtml(item.id)}" title="${escapeHtml(t('showInFolder'))}" aria-label="${escapeHtml(t('showInFolder'))}">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"></path>
+                          </svg>
+                        </button>` : ''}
+                        <button type="button" class="icon-button danger" data-action="remove" data-id="${escapeHtml(item.id)}" title="${escapeHtml(t('removeRecord'))}" aria-label="${escapeHtml(t('removeRecord'))}">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 6h18"></path>
+                            <path d="M8 6V4h8v2"></path>
+                            <path d="M19 6l-1 14H6L5 6"></path>
+                            <path d="M10 11v6"></path>
+                            <path d="M14 11v6"></path>
+                          </svg>
+                        </button>
+                      </div>
                     </div>
                     ${item.state === 'in_progress' || item.state === 'paused' || (item.state === 'interrupted' && percent > 0) ? `
                     <div class="progress-container">
@@ -712,9 +842,6 @@
                       <div class="progress-bar"><div class="progress-fill" style="width:${percent}%"></div></div>
                     </div>
                     ` : ''}
-                    <div class="item-actions">
-                      <button type="button" data-action="remove" data-id="${escapeHtml(item.id)}">${escapeHtml(t('removeRecord'))}</button>
-                    </div>
                   </article>
                 `
               })
@@ -785,12 +912,58 @@
 
       const removeRecord = async (recordId) => {
         if (!recordId) return
+        if (!window.confirm(t('removeRecordConfirm'))) return
         await window.downloadsAPI.removeDownloadRecord(recordId)
+        if (state.copiedRecordId === recordId) {
+          state.copiedRecordId = null
+        }
         await refreshAllBuckets()
       }
 
       const clearAll = async () => {
+        if (!window.confirm(t('clearAllConfirm'))) return
         await window.downloadsAPI.clearDownloads()
+        state.copiedRecordId = null
+        await refreshAllBuckets()
+      }
+
+      const copyDownloadLink = async (recordId) => {
+        if (!recordId) return
+        for (const bucket of BUCKET_ORDER) {
+          const record = getBucketState(bucket).records.find((item) => item && item.id === recordId)
+          if (!record || !record.url) continue
+          try {
+            await navigator.clipboard.writeText(record.url)
+          } catch {
+            const textarea = document.createElement('textarea')
+            textarea.value = record.url
+            textarea.setAttribute('readonly', 'true')
+            textarea.style.position = 'absolute'
+            textarea.style.left = '-9999px'
+            document.body.appendChild(textarea)
+            textarea.select()
+            document.execCommand('copy')
+            document.body.removeChild(textarea)
+          }
+          state.copiedRecordId = recordId
+          render()
+          if (copiedStateTimer) {
+            window.clearTimeout(copiedStateTimer)
+          }
+          copiedStateTimer = window.setTimeout(() => {
+            if (state.copiedRecordId === recordId) {
+              state.copiedRecordId = null
+              render()
+            }
+            copiedStateTimer = null
+          }, 1600)
+          return
+        }
+      }
+
+      const showInFolder = async (recordId) => {
+        if (!recordId) return
+        await window.downloadsAPI.showDownloadInFolder(recordId)
         await refreshAllBuckets()
       }
 
@@ -812,7 +985,7 @@
 
       document.addEventListener('click', (event) => {
         const target = event.target
-        if (!(target instanceof HTMLElement)) return
+        if (!(target instanceof Element)) return
         const actionTarget = target.closest('[data-action]')
         if (!actionTarget) return
 
@@ -837,6 +1010,16 @@
 
         if (action === 'remove') {
           void removeRecord(actionTarget.getAttribute('data-id'))
+          return
+        }
+
+        if (action === 'copy-link') {
+          void copyDownloadLink(actionTarget.getAttribute('data-id'))
+          return
+        }
+
+        if (action === 'show-in-folder') {
+          void showInFolder(actionTarget.getAttribute('data-id'))
         }
       })
 

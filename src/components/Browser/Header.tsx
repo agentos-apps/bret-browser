@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import type { BookmarkItem, Tab } from './types';
+import type { DownloadUiRecord } from './omniboxTypes';
 import type { BrowserSettings } from '../../../shared/contracts/browserSettings';
 import { BookmarksBar } from './BookmarksBar';
 import { Omnibox } from './Omnibox';
@@ -17,6 +18,7 @@ const TAB_MAX_WIDTH = 240;
 const TAB_MIN_WIDTH = 60;
 const TAB_HEIGHT = 34;
 const NEW_TAB_BUTTON_WIDTH = 36;
+const TAB_STRIP_SIDE_PADDING = 12;
 const TAB_LEFT_PADDING = IS_WINDOWS ? 0 : 86;
 const TAB_RIGHT_PADDING = IS_WINDOWS ? 142 : 32;
 const TAB_STRIP_HEIGHT = 42;
@@ -135,25 +137,35 @@ interface HeaderProps {
 
 type AgentOSConnectionStatus = 'connected' | 'reconnecting' | 'disconnected';
 
-type ActiveDownloadIndicator = {
-  id: string;
-  filename: string;
-  receivedBytes: number;
-  totalBytes: number;
+type DownloadUiState = {
+  activeCount: number;
   progress: number | null;
-} | null;
+  latest: DownloadUiRecord | null;
+  recent: DownloadUiRecord[];
+};
+
+const EMPTY_DOWNLOAD_STATE: DownloadUiState = {
+  activeCount: 0,
+  progress: null,
+  latest: null,
+  recent: [],
+};
 
 export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChange, onToggleSidebar, isSidebarOpen }) => {
   const { t } = useI18n();
   const [containerWidth, setContainerWidth] = useState(0);
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [browserSettings, setBrowserSettings] = useState<BrowserSettings | null>(null);
-  const [activeDownload, setActiveDownload] = useState<ActiveDownloadIndicator>(null);
+  const [downloadState, setDownloadState] = useState<DownloadUiState>(EMPTY_DOWNLOAD_STATE);
+  const [isDownloadsOverlayVisible, setIsDownloadsOverlayVisible] = useState(false);
+  const [seenCompletedDownloadId, setSeenCompletedDownloadId] = useState<string | null>(null);
   const [isFindInPageVisible, setIsFindInPageVisible] = useState(false);
   const [agentOSStatus, setAgentOSStatus] = useState<AgentOSConnectionStatus>('disconnected');
   const tabContainerRef = useRef<HTMLDivElement>(null);
   const appMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const downloadsButtonRef = useRef<HTMLButtonElement>(null);
   const omniboxContainerRef = useRef<HTMLDivElement>(null);
+  const downloadsAutoHideTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const container = tabContainerRef.current;
@@ -182,6 +194,7 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
 
   const isMinimal = tabWidth <= TAB_MIN_WIDTH + 20;
   const activeTab = useMemo(() => tabs.find((tab) => tab.id === activeTabId) || null, [tabs, activeTabId]);
+  const activeTabIndex = useMemo(() => tabs.findIndex((tab) => tab.id === activeTabId), [tabs, activeTabId]);
 
   useEffect(() => {
     window.shellEventAPI?.requestBookmarksSync?.();
@@ -205,12 +218,28 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
   }, []);
 
   useEffect(() => {
-    window.shellEventAPI?.requestActiveDownloadSync?.();
-    const unsubscribe = window.shellEventAPI?.onActiveDownloadUpdate?.((payload) => {
-      setActiveDownload(payload || null);
+    window.shellEventAPI?.requestDownloadStateSync?.();
+    const unsubscribe = window.shellEventAPI?.onDownloadStateUpdate?.((payload) => {
+      setDownloadState(payload || EMPTY_DOWNLOAD_STATE);
+    });
+    const removeDownloadsShow = window.shellEventAPI?.onDownloadsOverlayShow?.(() => {
+      setIsDownloadsOverlayVisible(true);
+    });
+    const removeDownloadsHide = window.shellEventAPI?.onDownloadsOverlayHide?.(() => {
+      setIsDownloadsOverlayVisible(false);
     });
     return () => {
       unsubscribe?.();
+      removeDownloadsShow?.();
+      removeDownloadsHide?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (downloadsAutoHideTimerRef.current !== null) {
+        window.clearTimeout(downloadsAutoHideTimerRef.current);
+      }
     };
   }, []);
 
@@ -304,7 +333,9 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
   const handleHeaderMouseDownCapture = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
     if (target?.closest('[data-app-menu-button]')) return;
+    if (target?.closest('[data-downloads-button]')) return;
     window.browserAPI?.hideAppMenu();
+    window.browserAPI?.hideDownloadsOverlay();
   };
 
   const isBookmarkableUrl = (url?: string | null) => {
@@ -360,9 +391,69 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
     });
   };
 
-  const handleOpenDownloads = () => {
+  const handleOpenDownloadsPage = useCallback(() => {
+    if (downloadState.latest?.state === 'completed') {
+      setSeenCompletedDownloadId(downloadState.latest.id);
+    }
+    window.browserAPI?.hideDownloadsOverlay();
     window.browserAPI?.createTab('bret://downloads');
-  };
+  }, [downloadState.latest]);
+
+  const handleOpenDownloadsOverlay = useCallback((autoClose = false) => {
+    if (!downloadsButtonRef.current) return;
+    if (downloadState.latest?.state === 'completed') {
+      setSeenCompletedDownloadId(downloadState.latest.id);
+    }
+    const rect = downloadsButtonRef.current.getBoundingClientRect();
+    const menuWidth = 360;
+    const hasRecentDownloads = downloadState.recent.length > 0;
+    const itemHeight = downloadState.recent.some((item) => item.state !== 'completed') ? 82 : 58;
+    const emptyStateHeight = 188;
+    const menuHeight = hasRecentDownloads
+      ? Math.min(440, Math.max(112, 54 + 42 + downloadState.recent.length * itemHeight))
+      : emptyStateHeight;
+    window.browserAPI?.showDownloadsOverlay({
+      rect: {
+        x: Math.round(rect.right - menuWidth),
+        y: Math.round(rect.bottom + 8),
+        width: menuWidth,
+        height: menuHeight,
+      },
+      state: downloadState,
+    });
+    if (downloadsAutoHideTimerRef.current !== null) {
+      window.clearTimeout(downloadsAutoHideTimerRef.current);
+      downloadsAutoHideTimerRef.current = null;
+    }
+    if (autoClose) {
+      downloadsAutoHideTimerRef.current = window.setTimeout(() => {
+        window.browserAPI?.hideDownloadsOverlay();
+        downloadsAutoHideTimerRef.current = null;
+      }, 4200);
+    }
+  }, [downloadState]);
+
+  const handleToggleDownloadsOverlay = useCallback(() => {
+    if (isDownloadsOverlayVisible) {
+      if (downloadsAutoHideTimerRef.current !== null) {
+        window.clearTimeout(downloadsAutoHideTimerRef.current);
+        downloadsAutoHideTimerRef.current = null;
+      }
+      window.browserAPI?.hideDownloadsOverlay();
+      return;
+    }
+    handleOpenDownloadsOverlay(false);
+  }, [handleOpenDownloadsOverlay, isDownloadsOverlayVisible]);
+
+  useEffect(() => {
+    if (!isDownloadsOverlayVisible) return;
+    handleOpenDownloadsOverlay(false);
+    const handleResize = () => {
+      handleOpenDownloadsOverlay(false);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [downloadState, handleOpenDownloadsOverlay, isDownloadsOverlayVisible]);
 
   const shouldOpenFullAgentPage = isNewTabPage(activeTab?.url);
   const isAssistantEnabled = shouldOpenFullAgentPage || isAssistantAvailableForUrl(activeTab?.url);
@@ -399,12 +490,31 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
     borderTop: '1px solid var(--line)',
   };
 
-  const activeDownloadProgress = activeDownload?.progress ?? null;
+  const activeTabBridgeStyle = useMemo<React.CSSProperties | null>(() => {
+    if (activeTabIndex < 0) return null;
+
+    return {
+      left: TAB_STRIP_SIDE_PADDING + TAB_LEFT_PADDING + activeTabIndex * tabWidth + 1,
+      width: Math.max(0, tabWidth - 2),
+      background: 'var(--surface)',
+    };
+  }, [activeTabIndex, tabWidth]);
+
+  const activeDownloadProgress = downloadState.progress ?? null;
   const progressRadius = 10;
   const progressCircumference = 2 * Math.PI * progressRadius;
   const progressOffset = activeDownloadProgress === null
     ? progressCircumference * 0.4
     : progressCircumference * (1 - activeDownloadProgress);
+  const downloadsTooltip = downloadState.activeCount > 0
+    ? t('header.downloadsInProgress', { count: downloadState.activeCount })
+    : downloadState.latest?.state === 'completed'
+      ? t('header.downloadsFinished', { filename: downloadState.latest.filename })
+      : t('header.downloadsIdle');
+  const showCompletedDownloadDot = Boolean(
+    downloadState.latest?.state === 'completed'
+    && downloadState.latest.id !== seenCompletedDownloadId,
+  );
   const assistantRingColor = agentOSStatus === 'connected'
     ? '#22c55e'
     : agentOSStatus === 'reconnecting'
@@ -454,7 +564,9 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                     style={{
                       background: isActive ? 'var(--surface)' : 'var(--surface-alt)',
                       borderColor: isActive ? 'var(--line-strong)' : 'transparent',
+                      borderBottomColor: isActive ? 'var(--surface)' : 'transparent',
                       boxShadow: isActive ? 'var(--shadow-sm)' : 'none',
+                      bottom: isActive ? -1 : 0,
                     }}
                   />
 
@@ -518,6 +630,12 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
         </div>
 
         <div className="absolute left-0 right-0 bottom-0" style={{ ...navbarStyle, top: TAB_STRIP_HEIGHT }}>
+          {activeTabBridgeStyle && (
+            <div
+              className="absolute top-[-1px] h-[2px] pointer-events-none z-20"
+              style={activeTabBridgeStyle}
+            />
+          )}
           <div className="flex items-center px-[16px] gap-[8px]" style={{ height: NAVBAR_HEIGHT }}>
             <div className="flex items-center gap-2 no-drag">
               {[{ icon: imgBackArrow, alt: t('header.back'), action: () => activeTabId && window.browserAPI?.goBack(activeTabId) }, { icon: imgForwardArrow, alt: t('header.forward'), action: () => activeTabId && window.browserAPI?.goForward(activeTabId) }, { icon: imgRefresh, alt: t('header.reload'), action: () => activeTabId && window.browserAPI?.reload(activeTabId) }].map((item) => (
@@ -547,13 +665,22 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
               />
             </div>
 
-            {activeDownload && (
-              <button
-                type="button"
-                title={activeDownload.filename}
-                className="w-9 h-9 flex items-center justify-center rounded-full no-drag cursor-pointer transition-colors duration-150 border-none bg-transparent text-[var(--text-soft)] hover:bg-[var(--surface-alt)]"
-                onClick={handleOpenDownloads}
-              >
+            <button
+              ref={downloadsButtonRef}
+              type="button"
+              data-downloads-button
+              title={`${t('header.downloads')} · ${downloadsTooltip}`}
+              className={`relative w-9 h-9 flex items-center justify-center rounded-full no-drag cursor-pointer transition-colors duration-150 border-none ${isDownloadsOverlayVisible
+                  ? 'bg-[var(--surface-alt)] text-[var(--text)]'
+                  : downloadState.activeCount > 0
+                    ? 'bg-[color-mix(in_srgb,var(--primary-soft)_82%,white_18%)] text-[var(--primary)]'
+                    : 'bg-transparent text-[var(--text-soft)] hover:bg-[var(--surface-alt)]'
+                }`}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={handleToggleDownloadsOverlay}
+              onDoubleClick={handleOpenDownloadsPage}
+            >
+              {downloadState.activeCount > 0 ? (
                 <svg className="w-[19px] h-[19px] -rotate-90" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <circle cx="12" cy="12" r={progressRadius} stroke="currentColor" strokeOpacity="0.22" strokeWidth="2" />
                   <circle
@@ -568,8 +695,15 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                     className={activeDownloadProgress === null ? 'animate-spin origin-center' : undefined}
                   />
                 </svg>
-              </button>
-            )}
+              ) : (
+                <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 4v10m0 0l4-4m-4 4l-4-4M5 19h14" />
+                </svg>
+              )}
+              {showCompletedDownloadDot && downloadState.activeCount === 0 && (
+                <span className="pointer-events-none absolute right-[6px] top-[6px] h-[7px] w-[7px] rounded-full bg-emerald-500 shadow-[0_0_0_3px_color-mix(in_srgb,var(--surface)_84%,transparent_16%)]" />
+              )}
+            </button>
 
             <button
               type="button"

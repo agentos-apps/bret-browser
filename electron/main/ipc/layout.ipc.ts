@@ -69,9 +69,9 @@ export function registerLayoutHandlers(context: ManagerContext) {
     return true
   })
 
-  ipcMain.on('shell:downloads:active:sync:request', (event) => {
+  ipcMain.on('shell:downloads:state:sync:request', (event) => {
     if (!context.tabManager) return
-    event.sender.send('browser:downloads:active-update', context.tabManager.getActiveDownloadIndicator())
+    event.sender.send('browser:downloads:state-update', context.tabManager.getDownloadUiState())
   })
 
   ipcMain.handle('browser:downloads:query', async (_event, options) => {
@@ -88,6 +88,16 @@ export function registerLayoutHandlers(context: ManagerContext) {
     if (!context.tabManager) return false
     context.tabManager.clearDownloadRecords()
     return true
+  })
+
+  ipcMain.handle('browser:downloads:open', async (_event, id) => {
+    if (!context.tabManager || typeof id !== 'string' || !id) return false
+    return context.tabManager.openDownload(id)
+  })
+
+  ipcMain.handle('browser:downloads:show-in-folder', async (_event, id) => {
+    if (!context.tabManager || typeof id !== 'string' || !id) return false
+    return context.tabManager.showDownloadInFolder(id)
   })
 
   // 请求窗口尺寸

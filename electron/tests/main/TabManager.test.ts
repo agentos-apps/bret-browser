@@ -65,6 +65,12 @@ const mocks = vi.hoisted(() => {
         reload: vi.fn(),
         goBack: vi.fn(),
         goForward: vi.fn(),
+        navigationHistory: {
+          canGoBack: vi.fn(() => false),
+          canGoForward: vi.fn(() => false),
+          goBack: vi.fn(),
+          goForward: vi.fn(),
+        },
         setAudioMuted: vi.fn(),
         stop: vi.fn(),
         close: vi.fn(),

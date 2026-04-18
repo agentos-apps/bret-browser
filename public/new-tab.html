@@ -691,6 +691,17 @@
         document.getElementById('downloadsLink').textContent = t('downloads')
       }
 
+      const bindInternalFooterLinks = () => {
+        document.querySelectorAll('.footer-link[href^="bret://"]').forEach((link) => {
+          link.addEventListener('click', (event) => {
+            const href = link.getAttribute('href')
+            if (!href || !window.browserAPI || typeof window.browserAPI.createTab !== 'function') return
+            event.preventDefault()
+            window.browserAPI.createTab(href)
+          })
+        })
+      }
+
       const updateTexts = () => {
         document.getElementById('addDialogTitle').textContent = t('addTitle')
         document.querySelector('#addModal p').textContent = t('addDescription')
@@ -726,6 +737,14 @@
       const normalizeUrl = (value) => {
         if (/^https?:\/\//i.test(value) || /^file:\/\//i.test(value) || /^bret:\/\//i.test(value)) return value
         return `https://${value}`
+      }
+
+      const openUrl = (url) => {
+        if (/^bret:\/\//i.test(url) && window.browserAPI && typeof window.browserAPI.createTab === 'function') {
+          window.browserAPI.createTab(url)
+          return
+        }
+        window.location.href = url
       }
 
       const createShortcutId = () => {
@@ -956,7 +975,7 @@
           button.appendChild(title)
 
           button.addEventListener('click', () => {
-            window.location.href = shortcut.url
+            openUrl(shortcut.url)
           })
 
           button.addEventListener('contextmenu', (event) => {
@@ -995,7 +1014,7 @@
         const input = value.trim()
         if (!input) return
         if (isLikelyUrl(input)) {
-          window.location.href = normalizeUrl(input)
+          openUrl(normalizeUrl(input))
           return
         }
         window.location.href = toSearchUrl(input)
@@ -1013,6 +1032,7 @@
       }
 
       applySettings(window.__BRET_SETTINGS__ || {})
+      bindInternalFooterLinks()
 
       try {
         const legacyRaw = window.localStorage.getItem('bret:new-tab-shortcuts')

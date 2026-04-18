@@ -31,6 +31,8 @@ import type {
   BookmarkLink,
   DownloadQueryOptions,
   DownloadQueryResult,
+  DownloadUiRecord,
+  DownloadUiState,
   BrowserSettings,
   ConsoleMessageEntry,
   DownloadRecord,
@@ -140,7 +142,7 @@ export class TabManager {
     this.applyWindowBackgroundColor()
     
     this.ensureDownloadTracking()
-    this.sendToUI('browser:downloads:active-update', this.getActiveDownloadIndicator())
+    this.sendToUI('browser:downloads:state-update', this.getDownloadUiState())
     this.sendToUI('browser:history:update', this.getHistoryRecords())
     this.sendToUI('browser:bookmarks:update', this.getBookmarks())
     this.sendToUI('browser:settings:update', this.getBrowserSettings())
@@ -874,7 +876,7 @@ export class TabManager {
 
   getDownloadRecords(limit = 50): DownloadRecord[] {
     const safeLimit = Math.max(1, limit)
-    return this.downloadDatabase.listRecent(safeLimit)
+    return this.downloadDatabase.listRecent(safeLimit).map((record) => this.enrichDownloadRecord(record))
   }
 
   queryDownloadRecords(options: DownloadQueryOptions): DownloadQueryResult {
@@ -882,7 +884,11 @@ export class TabManager {
     if (bucket !== 'today' && bucket !== 'week' && bucket !== 'month' && bucket !== 'older') {
       return { bucket: 'today', records: [], total: 0, hasMore: false }
     }
-    return this.downloadDatabase.query(options)
+    const result = this.downloadDatabase.query(options)
+    return {
+      ...result,
+      records: result.records.map((record) => this.enrichDownloadRecord(record)),
+    }
   }
 
   removeDownloadRecord(id: string) {
@@ -901,16 +907,57 @@ export class TabManager {
     this.broadcastDownloadsUpdate()
   }
 
-  getActiveDownloadIndicator() {
-    const active = this.downloadRecords.find((item) => item.state === 'in_progress')
-    if (!active) return null
+  private toDownloadUiRecord(record: DownloadRecord): DownloadUiRecord {
+    const enriched = this.enrichDownloadRecord(record)
     return {
-      id: active.id,
-      filename: active.filename,
-      receivedBytes: active.receivedBytes,
-      totalBytes: active.totalBytes,
-      progress: active.totalBytes > 0 ? Math.max(0, Math.min(1, active.receivedBytes / active.totalBytes)) : null,
+      ...enriched,
+      progress: enriched.totalBytes > 0 ? Math.max(0, Math.min(1, enriched.receivedBytes / enriched.totalBytes)) : null,
     }
+  }
+
+  private enrichDownloadRecord(record: DownloadRecord): DownloadRecord {
+    const savePath = typeof record.savePath === 'string' && record.savePath ? record.savePath : undefined
+    const fileExists = Boolean(savePath && fs.existsSync(savePath))
+    const folderPath = savePath ? path.dirname(savePath) : undefined
+    const folderExists = Boolean(folderPath && fs.existsSync(folderPath))
+    return {
+      ...record,
+      savePath,
+      fileExists,
+      folderExists,
+    }
+  }
+
+  getDownloadUiState(): DownloadUiState {
+    const activeRecords = this.downloadRecords.filter((item) => item.state === 'in_progress' || item.state === 'paused')
+    const latest = this.downloadRecords[0] ? this.toDownloadUiRecord(this.downloadRecords[0]) : null
+    const aggregateTotalBytes = activeRecords.reduce((sum, item) => sum + Math.max(0, item.totalBytes), 0)
+    const aggregateReceivedBytes = activeRecords.reduce((sum, item) => sum + Math.max(0, item.receivedBytes), 0)
+
+    return {
+      activeCount: activeRecords.length,
+      progress: aggregateTotalBytes > 0 ? Math.max(0, Math.min(1, aggregateReceivedBytes / aggregateTotalBytes)) : null,
+      latest,
+      recent: this.downloadRecords.slice(0, 5).map((item) => this.toDownloadUiRecord(item)),
+    }
+  }
+
+  openDownload(id: string) {
+    const record = this.downloadRecords.find((item) => item.id === id)
+    const enriched = record ? this.enrichDownloadRecord(record) : null
+    if (!enriched?.savePath || !enriched.fileExists) return false
+    void shell.openPath(enriched.savePath)
+    return true
+  }
+
+  showDownloadInFolder(id: string) {
+    const record = this.downloadRecords.find((item) => item.id === id)
+    const enriched = record ? this.enrichDownloadRecord(record) : null
+    if (!enriched?.savePath) return false
+    const folderPath = path.dirname(enriched.savePath)
+    if (!fs.existsSync(folderPath)) return false
+    void shell.openPath(folderPath)
+    return true
   }
 
   getBrowserSettings(): BrowserSettings {
@@ -1914,7 +1961,7 @@ export class TabManager {
   }
 
   private broadcastDownloadsUpdate() {
-    this.sendToUI('browser:downloads:active-update', this.getActiveDownloadIndicator())
+    this.sendToUI('browser:downloads:state-update', this.getDownloadUiState())
     for (const tab of this.tabs.values()) {
       this.syncDownloadsToTab(tab)
     }

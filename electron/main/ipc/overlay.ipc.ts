@@ -115,6 +115,16 @@ export function registerOverlayHandlers(context: ManagerContext) {
     context.shellViewManager?.sendToTop('overlay:appmenu:hide')
   })
 
+  ipcMain.on('shell:overlay:downloads:show', (_event, payload) => {
+    context.shellViewManager?.sendToOverlay('overlay:downloads:show', payload)
+    context.shellViewManager?.sendToTop('overlay:downloads:show', payload)
+  })
+
+  ipcMain.on('shell:overlay:downloads:hide', () => {
+    context.shellViewManager?.sendToOverlay('overlay:downloads:hide')
+    context.shellViewManager?.sendToTop('overlay:downloads:hide')
+  })
+
   ipcMain.on('shell:agentos:status:request', () => {
     const snapshot = context.agentOSAppService?.getConnectionSnapshot()
     if (!snapshot) return
