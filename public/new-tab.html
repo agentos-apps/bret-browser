@@ -1006,7 +1006,7 @@
         if (!input) return 'bret://agent'
         const params = new URLSearchParams({
           prompt: input,
-          newSession: '1',
+          newSession: '0',
           autoSend: '1',
         })
         return 'bret://agent?' + params.toString()

@@ -16,8 +16,8 @@
   "scripts": {
     "postinstall": "electron-builder install-app-deps",
     "rebuild:native": "electron-builder install-app-deps",
-    "dev": "cross-env ELECTRON_ENABLE_LOGGING=1 vite",
-    "dev:inspect": "cross-env NODE_OPTIONS=--inspect=9229 vite",
+    "dev": "node node_modules/cross-env/src/bin/cross-env.js ELECTRON_ENABLE_LOGGING=1 node node_modules/vite/bin/vite.js",
+    "dev:inspect": "node node_modules/cross-env/src/bin/cross-env.js NODE_OPTIONS=--inspect=9229 node node_modules/vite/bin/vite.js",
     "build:web": "tsc && vite build",
     "build:dir": "pnpm build:web && electron-builder --config electron-builder.config.cjs --dir",
     "build:mac:zip": "pnpm build:web && electron-builder --config electron-builder.config.cjs --mac zip --publish never",

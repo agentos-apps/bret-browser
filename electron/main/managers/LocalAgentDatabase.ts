@@ -212,7 +212,7 @@ export class LocalAgentDatabase {
 
   listSessions(): SessionSnapshot[] {
     const rows = this.db.prepare(`
-      SELECT id, title, surface, created_at, updated_at
+      SELECT id, title, surface, backend_session_id, created_at, updated_at
       FROM agent_sessions
       ORDER BY updated_at DESC, created_at DESC
     `).all() as SessionRow[]
@@ -230,7 +230,7 @@ export class LocalAgentDatabase {
 
   getSession(sessionId: string): SessionSnapshot | null {
     const row = this.db.prepare(`
-      SELECT id, title, surface, created_at, updated_at
+      SELECT id, title, surface, backend_session_id, created_at, updated_at
       FROM agent_sessions
       WHERE id = ?
       LIMIT 1
