@@ -159,7 +159,7 @@ const SIDEBAR_TOOL_DEFINITIONS: ToolDefinition[] = [
 const FULLPAGE_TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'navigateToUrl',
-    description: 'Open a URL in a page tab, then switch into sidebar mode to continue working on that page.',
+    description: 'Open a URL in a new page tab. Do not assume sidebar mode will open automatically.',
     parameters: {
       type: 'object',
       properties: {
@@ -171,7 +171,7 @@ const FULLPAGE_TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: 'searchWeb',
-    description: 'Search the web for a query, open the results page in a page tab, then switch into sidebar mode.',
+    description: 'Search the web for a query and open the results page in a new tab. Do not assume sidebar mode will open automatically.',
     parameters: {
       type: 'object',
       properties: {

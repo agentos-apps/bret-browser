@@ -47,6 +47,7 @@ describe('AgentExecutor', () => {
   function createExecutor(activeTab?: unknown) {
     const tabManager = {
       getActiveTab: vi.fn(() => activeTab ?? null),
+      getBrowserSettings: vi.fn(() => ({ searchEngine: 'google' })),
     }
     return {
       executor: new AgentExecutor(tabManager as never),
@@ -254,6 +255,55 @@ describe('AgentExecutor', () => {
       success: true,
       extracted_content: '读取到 1 条下载记录。',
       metadata: { records: [{ filename: 'a.txt' }], totalCount: 1 },
+    })
+  })
+
+  it('fullpage searchWeb 只打开新标签页且不自动展开 sidebar', async () => {
+    const openUrlInNewTab = vi.fn()
+    const tabManager = {
+      getActiveTab: vi.fn(() => null),
+      getBrowserSettings: vi.fn(() => ({ searchEngine: 'google' })),
+    }
+    const executor = new AgentExecutor(tabManager as never, { openUrlInNewTab })
+
+    const result = await executor.executeTool({
+      name: 'searchWeb',
+      args: { query: 'bret browser' },
+    })
+
+    expect(openUrlInNewTab).toHaveBeenCalledWith('https://www.google.com/search?q=bret%20browser')
+    expect(result).toMatchObject({
+      success: true,
+      extracted_content: 'Searched the web for "bret browser" and opened the results in a new tab.',
+      metadata: {
+        query: 'bret browser',
+        url: 'https://www.google.com/search?q=bret%20browser',
+        sidebarOpened: false,
+      },
+    })
+  })
+
+  it('fullpage navigateToUrl 只打开新标签页且不自动展开 sidebar', async () => {
+    const openUrlInNewTab = vi.fn()
+    const tabManager = {
+      getActiveTab: vi.fn(() => null),
+      getBrowserSettings: vi.fn(() => ({ searchEngine: 'google' })),
+    }
+    const executor = new AgentExecutor(tabManager as never, { openUrlInNewTab })
+
+    const result = await executor.executeTool({
+      name: 'navigateToUrl',
+      args: { url: 'https://example.com' },
+    })
+
+    expect(openUrlInNewTab).toHaveBeenCalledWith('https://example.com')
+    expect(result).toMatchObject({
+      success: true,
+      extracted_content: 'Opened https://example.com in a new tab.',
+      metadata: {
+        url: 'https://example.com',
+        sidebarOpened: false,
+      },
     })
   })
 })

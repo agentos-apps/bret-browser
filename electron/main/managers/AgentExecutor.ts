@@ -41,6 +41,7 @@ export class AgentExecutor {
     private readonly options: {
       sendToOverlay?: (channel: string, payload?: unknown) => void
       openUrlInSidebar?: (url: string) => void
+      openUrlInNewTab?: (url: string) => void
     } = {}
   ) {
     this.refStore = new RefStore()
@@ -198,16 +199,20 @@ export class AgentExecutor {
   private navigateToUrl(args: Record<string, unknown>): ActionResult {
     const url = typeof args.url === 'string' ? args.url.trim() : ''
     if (!url) return this.error('validation', '必须提供 url')
-    if (!this.options.openUrlInSidebar) {
-      return this.error('execution', 'Sidebar navigation is unavailable')
+    const openUrl = this.options.openUrlInNewTab || this.options.openUrlInSidebar
+    if (!openUrl) {
+      return this.error('execution', 'Page navigation is unavailable')
     }
-    this.options.openUrlInSidebar?.(url)
+    const sidebarOpened = !this.options.openUrlInNewTab && Boolean(this.options.openUrlInSidebar)
+    openUrl(url)
     return {
       success: true,
-      extracted_content: `Opened ${url} and switched to sidebar mode.`,
+      extracted_content: sidebarOpened
+        ? `Opened ${url} and switched to sidebar mode.`
+        : `Opened ${url} in a new tab.`,
       metadata: {
         url,
-        sidebarOpened: true,
+        sidebarOpened,
       },
     }
   }
@@ -215,18 +220,22 @@ export class AgentExecutor {
   private searchWeb(args: Record<string, unknown>): ActionResult {
     const query = typeof args.query === 'string' ? args.query.trim() : ''
     if (!query) return this.error('validation', '必须提供 query')
-    if (!this.options.openUrlInSidebar) {
-      return this.error('execution', 'Sidebar navigation is unavailable')
+    const openUrl = this.options.openUrlInNewTab || this.options.openUrlInSidebar
+    if (!openUrl) {
+      return this.error('execution', 'Web search is unavailable')
     }
     const searchUrl = this.buildSearchUrl(query)
-    this.options.openUrlInSidebar?.(searchUrl)
+    const sidebarOpened = !this.options.openUrlInNewTab && Boolean(this.options.openUrlInSidebar)
+    openUrl(searchUrl)
     return {
       success: true,
-      extracted_content: `Searched the web for "${query}" and switched to sidebar mode.`,
+      extracted_content: sidebarOpened
+        ? `Searched the web for "${query}" and switched to sidebar mode.`
+        : `Searched the web for "${query}" and opened the results in a new tab.`,
       metadata: {
         query,
         url: searchUrl,
-        sidebarOpened: true,
+        sidebarOpened,
       },
     }
   }

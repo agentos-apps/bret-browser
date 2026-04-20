@@ -446,7 +446,7 @@ export class LocalAgentService {
         'Answer general questions directly when they do not require browser interaction.',
         isSidebar
           ? 'When browser interaction or page-specific information is needed, use page tools instead of guessing.'
-          : 'In fullpage mode, answer general questions directly. If browser interaction is needed, use only the provided entry tools to open a target page and move work into the sidebar.',
+          : 'In fullpage mode, answer general questions directly. If browser interaction is needed, use only the provided entry tools to open a target page in a new tab. Do not assume sidebar mode will open automatically.',
         'Operate only on the active tab unless a tab switch is explicitly required.',
         isSidebar
           ? 'Prefer snapshot before clicking, typing, selecting, or extracting.'
@@ -719,7 +719,7 @@ export class LocalAgentService {
       (
         normalized.includes('answer general questions directly when they do not require browser interaction') ||
         normalized.includes('when browser interaction or page-specific information is needed, use page tools instead of guessing') ||
-        normalized.includes('if browser interaction is needed, use only the provided entry tools to open a target page and move work into the sidebar')
+        normalized.includes('if browser interaction is needed, use only the provided entry tools to open a target page in a new tab. do not assume sidebar mode will open automatically.')
       )
 
     if (looksLikeSystemPrompt) {

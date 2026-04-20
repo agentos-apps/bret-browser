@@ -79,6 +79,9 @@ export class BrowserModeRuntime {
       sendToOverlay: (channel, payload) => {
         shellViewManager.sendToOverlay(channel, payload)
       },
+      openUrlInNewTab: (url) => {
+        tabManager.createTab(url)
+      },
       openUrlInSidebar: (url) => {
         tabManager.createTab(url)
         viewLayoutManager.updateMetrics({ sidebarOpen: true })

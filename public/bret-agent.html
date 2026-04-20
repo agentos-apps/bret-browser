@@ -24,7 +24,10 @@
       const ACTIVE_VIEW_STORAGE_KEY = 'bret-agent-active-view'
       const SCROLL_STORAGE_KEY = 'bret-agent-scroll-map'
       const SELECTED_MODEL_STORAGE_KEY = 'bret-agent-selected-model-id'
+      const FULLPAGE_SIDEBAR_WIDTH_STORAGE_KEY = 'bret-agent-fullpage-sidebar-width'
       const BOTTOM_FOLLOW_THRESHOLD = 48
+      const FULLPAGE_SIDEBAR_MIN_WIDTH = 248
+      const FULLPAGE_SIDEBAR_MAX_WIDTH = 520
 
       const I18N = {
         en: {
@@ -43,6 +46,8 @@
           deleteTitle: 'Delete Session',
           deleteMessage: 'Delete this session? This cannot be undone.',
           processing: 'Processing...',
+          sidePanelLabel: 'Side Panel',
+          mainViewLabel: 'Main View',
         },
         'zh-CN': {
           searchPlaceholder: '查找',
@@ -60,6 +65,8 @@
           deleteTitle: '删除会话',
           deleteMessage: '确定删除这个会话吗？删除后不可恢复。',
           processing: '处理中...',
+          sidePanelLabel: '侧边栏',
+          mainViewLabel: '主视图',
         },
       }
 
@@ -221,7 +228,7 @@
         display: flex;
         height: 100vh;
         padding: 12px;
-        gap: 12px;
+        gap: 6px;
         position: relative;
       }
 
@@ -273,6 +280,43 @@
         display: flex;
         flex-direction: column;
         gap: 14px;
+      }
+
+      .sidebar-resizer {
+        display: none;
+      }
+
+      :root[data-surface='main'] .sidebar-resizer {
+        display: block;
+        position: relative;
+        width: 2px;
+        flex: 0 0 2px;
+        cursor: col-resize;
+        touch-action: none;
+      }
+
+      :root[data-surface='main'] .sidebar-resizer::before {
+        content: '';
+        position: absolute;
+        left: 50%;
+        top: 12px;
+        bottom: 12px;
+        width: 1px;
+        border-radius: 999px;
+        transform: translateX(-50%);
+        background: var(--line);
+        transition: background 0.18s ease, box-shadow 0.18s ease;
+      }
+
+      :root[data-surface='main'] .sidebar-resizer:hover::before,
+      :root[data-surface='main'] body.is-resizing-sidebar .sidebar-resizer::before {
+        background: var(--line-strong);
+        box-shadow: 0 0 0 4px rgba(120, 112, 101, 0.08);
+      }
+
+      :root[data-surface='main'] body.narrow-layout .sidebar-resizer,
+      :root[data-surface='main'] body.sidebar-hidden .sidebar-resizer {
+        display: none;
       }
 
       .sidebar-top {
@@ -369,6 +413,16 @@
         transition: background 0.18s ease, transform 0.18s ease;
       }
 
+      .session-leading {
+        flex: 0 0 auto;
+        width: 16px;
+        height: 16px;
+        color: var(--text-faint);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
       .session-item:hover {
         background: var(--accent-soft);
       }
@@ -393,12 +447,59 @@
         font-size: 10px;
         color: var(--text-soft);
         white-space: nowrap;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
       }
 
       .session-empty {
         padding: 14px 16px;
         color: var(--text-soft);
         font-size: 12px;
+      }
+
+      .session-surface-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-soft);
+        flex: 0 0 auto;
+      }
+
+      .session-surface-badge svg {
+        width: 15px;
+        height: 15px;
+      }
+
+      .surface-banner {
+        display: none;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 10px 14px;
+        margin: 0 18px 8px;
+        border: 1px solid var(--line-strong);
+        border-radius: 14px;
+        background: var(--surface-soft);
+        color: var(--text-soft);
+        box-shadow: var(--shadow-soft);
+      }
+
+      .surface-banner.is-visible {
+        display: flex;
+      }
+
+      .surface-banner-icon {
+        width: 18px;
+        height: 18px;
+        flex: 0 0 18px;
+        color: var(--text);
+      }
+
+      .surface-banner-copy {
+        min-width: 0;
+        font-size: 13px;
+        line-height: 1.5;
       }
 
       .session-context-menu {
@@ -465,6 +566,10 @@
 
       :root[data-surface='sidebar'] .main-top {
         padding: 8px 10px 2px;
+      }
+
+      :root[data-surface='sidebar'] .surface-banner {
+        margin: 0 10px 8px;
       }
 
       .main-body {
@@ -1578,6 +1683,7 @@
         </div>
         <div id="sessionList" class="session-list"></div>
       </aside>
+      <div id="sidebarResizer" class="sidebar-resizer" aria-hidden="true"></div>
 
       <main class="main">
         <div class="main-top">
@@ -1596,6 +1702,14 @@
               </svg>
             </button>
           </div>
+        </div>
+        <div id="surfaceBanner" class="surface-banner" aria-live="polite">
+          <svg class="surface-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 8v4"></path>
+            <path d="M12 16h.01"></path>
+          </svg>
+          <div id="surfaceBannerCopy" class="surface-banner-copy"></div>
         </div>
         <div id="mainBody" class="main-body"></div>
         <div class="composer-shell">
@@ -1714,6 +1828,8 @@
       const newSessionButtonEl = document.getElementById('newSessionButton')
       const mainNewSessionButtonEl = document.getElementById('mainNewSessionButton')
       const mainBodyEl = document.getElementById('mainBody')
+      const sidebarEl = document.querySelector('.sidebar')
+      const sidebarResizerEl = document.getElementById('sidebarResizer')
       const composerShellEl = document.querySelector('.composer-shell')
       const composerFormEl = document.getElementById('composerForm')
       const composerInputEl = document.getElementById('composerInput')
@@ -1727,6 +1843,8 @@
       const modeButtonEl = document.getElementById('modeButton')
       const modelMenuEl = document.getElementById('modelMenu')
       const modelMenuListEl = document.getElementById('modelMenuList')
+      const surfaceBannerEl = document.getElementById('surfaceBanner')
+      const surfaceBannerCopyEl = document.getElementById('surfaceBannerCopy')
       const imagePreviewModalEl = document.getElementById('imagePreviewModal')
       const imagePreviewContentEl = document.getElementById('imagePreviewContent')
       const imagePreviewCloseEl = document.getElementById('imagePreviewClose')
@@ -1746,6 +1864,8 @@
       let delayedTooltipTarget = null
       let shouldStickToBottom = true
       let isComposerComposing = false
+      let isSidebarResizing = false
+      let sidebarResizePointerId = null
 
       function applyTranslations() {
         searchInputEl.placeholder = t('searchPlaceholder')
@@ -1786,10 +1906,41 @@
         return runtimeWindow.innerWidth <= NARROW_LAYOUT_BREAKPOINT
       }
 
+      function clampSidebarWidth(value) {
+        const numeric = Math.max(FULLPAGE_SIDEBAR_MIN_WIDTH, Math.min(FULLPAGE_SIDEBAR_MAX_WIDTH, Number(value) || 318))
+        return Math.round(numeric)
+      }
+
+      function readStoredFullpageSidebarWidth() {
+        try {
+          const raw = runtimeWindow.localStorage.getItem(FULLPAGE_SIDEBAR_WIDTH_STORAGE_KEY)
+          if (!raw) return 318
+          return clampSidebarWidth(Number(raw))
+        } catch {
+          return 318
+        }
+      }
+
+      function persistFullpageSidebarWidth(width) {
+        try {
+          runtimeWindow.localStorage.setItem(FULLPAGE_SIDEBAR_WIDTH_STORAGE_KEY, String(clampSidebarWidth(width)))
+        } catch {}
+      }
+
+      function applyFullpageSidebarWidth(width) {
+        if (!sidebarEl || currentSurface !== 'fullpage') return
+        const nextWidth = clampSidebarWidth(width)
+        sidebarEl.style.width = nextWidth + 'px'
+        sidebarEl.style.flexBasis = nextWidth + 'px'
+      }
+
       function applySidebarLayout() {
         const narrow = isNarrowLayout()
         document.body.classList.toggle('narrow-layout', narrow)
         document.body.classList.toggle('sidebar-hidden', narrow || isSidebarManuallyHidden)
+        if (!narrow && !isSidebarManuallyHidden) {
+          applyFullpageSidebarWidth(readStoredFullpageSidebarWidth())
+        }
       }
 
       function parseTimestamp(value) {
@@ -2064,6 +2215,9 @@
       }
 
       function serializeMessage(message) {
+        if (isNewSessionMarkerMessage(message)) {
+          return null
+        }
         return {
           id: message.id,
           role: message.role === 'user' ? 'user' : message.role === 'system' ? 'system' : 'assistant',
@@ -2572,6 +2726,98 @@
         })
       }
 
+      function getSurfaceLabel(surface) {
+        return surface === 'sidebar' ? t('sidePanelLabel') : t('mainViewLabel')
+      }
+
+      function getSurfaceIconMarkup(surface) {
+        if (surface === 'sidebar') {
+          return (
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+              '<rect x="4" y="4" width="16" height="16" rx="3"></rect>' +
+              '<path d="M15 4v16"></path>' +
+              '<path d="M17.5 8.5h.01"></path>' +
+              '<path d="M17.5 12h.01"></path>' +
+              '<path d="M17.5 15.5h.01"></path>' +
+            '</svg>'
+          )
+        }
+
+        return (
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<rect x="5" y="5" width="14" height="14" rx="3"></rect>' +
+            '<path d="M8.5 9.5h7"></path>' +
+            '<path d="M8.5 12h7"></path>' +
+            '<path d="M8.5 14.5h5"></path>' +
+          '</svg>'
+        )
+      }
+
+      function getSessionById(sessionId) {
+        if (!sessionId) return null
+        return state.sessions.find((session) => session.id === sessionId) || null
+      }
+
+      function isForeignSession(session) {
+        return Boolean(session && session.surface && session.surface !== currentSurface)
+      }
+
+      function getActiveSessionRecord() {
+        return getSessionById(state.activeSessionId)
+      }
+
+      function renderSurfaceBanner() {
+        if (!surfaceBannerEl || !surfaceBannerCopyEl) return
+        const activeSession = getActiveSessionRecord()
+        if (!isForeignSession(activeSession)) {
+          surfaceBannerEl.classList.remove('is-visible')
+          surfaceBannerCopyEl.textContent = ''
+          return
+        }
+
+        const sourceLabel = getSurfaceLabel(activeSession.surface)
+        const targetLabel = getSurfaceLabel(currentSurface)
+        if (getResolvedLanguage() === 'zh-CN') {
+          surfaceBannerCopyEl.textContent =
+            '这是来自' + sourceLabel + '的会话记录。你可以继续查看；如果现在发送新消息，系统会自动在' +
+            targetLabel +
+            '中新建一个会话继续。'
+        } else {
+          surfaceBannerCopyEl.textContent =
+            'This conversation comes from the ' +
+            sourceLabel +
+            '. You can keep reading it here. If you send a new message, a new chat will be created in the ' +
+            targetLabel +
+            ' to continue.'
+        }
+        surfaceBannerEl.classList.add('is-visible')
+      }
+
+      function stopSidebarResize() {
+        if (!isSidebarResizing) return
+        isSidebarResizing = false
+        sidebarResizePointerId = null
+        document.body.classList.remove('is-resizing-sidebar')
+      }
+
+      function startSidebarResize(event) {
+        if (currentSurface !== 'fullpage' || isNarrowLayout() || isSidebarManuallyHidden || !sidebarResizerEl) return
+        event.preventDefault()
+        isSidebarResizing = true
+        sidebarResizePointerId = event.pointerId
+        document.body.classList.add('is-resizing-sidebar')
+        try {
+          sidebarResizerEl.setPointerCapture(event.pointerId)
+        } catch {}
+      }
+
+      function handleSidebarResize(event) {
+        if (!isSidebarResizing || currentSurface !== 'fullpage') return
+        const nextWidth = clampSidebarWidth(event.clientX - 12)
+        applyFullpageSidebarWidth(nextWidth)
+        persistFullpageSidebarWidth(nextWidth)
+      }
+
       function filterSessions() {
         const query = state.searchQuery.trim().toLowerCase()
         state.filteredSessions = !query
@@ -2588,8 +2834,11 @@
 
         sessionListEl.innerHTML = state.filteredSessions.map((session) => (
           '<button class="session-item' + (session.id === state.activeSessionId ? ' is-active' : '') + '" data-session-id="' + escapeHtml(session.id) + '" type="button">' +
+            '<span class="session-leading" title="' + escapeHtml(getSurfaceLabel(session.surface)) + '">' + getSurfaceIconMarkup(session.surface) + '</span>' +
             '<div class="session-title">' + escapeHtml(session.title || '新对话') + '</div>' +
-            '<div class="session-meta">' + escapeHtml(formatSessionTime(session.updatedAt)) + '</div>' +
+            '<div class="session-meta">' +
+              '<span>' + escapeHtml(formatSessionTime(session.updatedAt)) + '</span>' +
+            '</div>' +
           '</button>'
         )).join('')
       }
@@ -2839,20 +3088,33 @@
           shouldStickToBottom = true
         }
         updateScrollButton()
+        renderSurfaceBanner()
       }
 
       async function persistSession(sessionId) {
         if (!sessionId || !agentApi || typeof agentApi.upsertSession !== 'function') return
         const current = state.sessions.find((item) => item.id === sessionId) ||
           await agentApi.getSession(sessionId).catch(() => null)
+        const serializedMessages = state.messages
+          .map(serializeMessage)
+          .filter(Boolean)
+        const currentSerializedMessages = Array.isArray(current?.messages)
+          ? current.messages
+              .map((message) => serializeMessage(message))
+              .filter(Boolean)
+          : []
+        const hasMeaningfulMessageChange = JSON.stringify(serializedMessages) !== JSON.stringify(currentSerializedMessages)
+        const createdAt = parseTimestamp(current?.createdAt || current?.created_at)
         const snapshot = {
           id: sessionId,
           title: deriveSessionTitle(state.messages),
           surface: currentSurface,
           backendSessionId: current?.backendSessionId,
-          createdAt: parseTimestamp(current?.createdAt || current?.created_at),
-          updatedAt: Date.now(),
-          messages: state.messages.map(serializeMessage),
+          createdAt,
+          updatedAt: hasMeaningfulMessageChange
+            ? Date.now()
+            : parseTimestamp(current?.updatedAt || current?.updated_at, createdAt),
+          messages: serializedMessages,
         }
         const updated = await agentApi.upsertSession(snapshot).catch(() => null)
         if (!updated) return
@@ -2985,13 +3247,13 @@
           persistActiveView()
           renderSessionList()
           renderMessages()
+          renderSurfaceBanner()
           return
         }
 
         const rawSessions = await agentApi.listSessions().catch(() => [])
         state.sessions = rawSessions
           .map(mapSession)
-          .filter((session) => session.surface === currentSurface)
           .sort((a, b) => b.updatedAt - a.updatedAt)
 
         const nextActiveId = preferredSessionId !== undefined
@@ -3006,6 +3268,7 @@
         persistActiveView()
         renderSessionList()
         renderMessages()
+        renderSurfaceBanner()
         restoreScrollPosition(nextActiveId)
         focusComposerInput()
       }
@@ -3019,7 +3282,6 @@
         state.sessionExpired = false
         state.isDraftSessionView = false
         const session = mapSession(raw)
-        if (session.surface !== currentSurface) return
         state.activeSessionId = session.id
         state.messages = session.messages.slice()
         const index = state.sessions.findIndex((item) => item.id === session.id)
@@ -3032,10 +3294,13 @@
         persistActiveView()
         renderSessionList()
         renderMessages()
+        renderSurfaceBanner()
         restoreDraft(session.id)
         restoreScrollPosition(session.id)
         focusComposerInput()
-        await prepareSessionState(session.id, { appendDivider: true })
+        if (!isForeignSession(session)) {
+          await prepareSessionState(session.id, { appendDivider: true })
+        }
       }
 
       async function ensureSession() {
@@ -3052,6 +3317,13 @@
 
       async function prepareSessionState(sessionId, options) {
         if (!sessionId || !agentApi || typeof agentApi.prepareSession !== 'function') return null
+        const currentSession = getSessionById(sessionId)
+        if (isForeignSession(currentSession)) {
+          return {
+            session: currentSession,
+            rolledOver: false,
+          }
+        }
         const result = await agentApi.prepareSession({
           sessionId,
           surface: currentSurface,
@@ -3079,7 +3351,120 @@
         }
 
         renderSessionList()
+        renderSurfaceBanner()
         return result
+      }
+
+      function buildTranscriptContext(messages, sourceSurface) {
+        const visibleMessages = Array.isArray(messages)
+          ? messages.filter((message) => {
+              const displayType = message.displayType || message.role
+              if (displayType === 'tool_call' || displayType === 'reasoning') return false
+              if (displayType === 'system' && isNewSessionMarkerMessage(message)) return false
+              return true
+            })
+          : []
+
+        const transcript = visibleMessages
+          .slice(-20)
+          .map((message) => {
+            const displayType = message.displayType || message.role
+            const roleLabel = displayType === 'user'
+              ? 'User'
+              : displayType === 'system'
+                ? 'System'
+                : 'Assistant'
+            const text = String(message.content || '').trim()
+            const imageNote = message.hasImageAttachment ? ' [包含图片附件]' : ''
+            if (!text && !imageNote) return ''
+            return roleLabel + ': ' + (text || '[无文本内容]') + imageNote
+          })
+          .filter(Boolean)
+          .join('\n\n')
+
+        if (!transcript) return []
+
+        return [{
+          type: 'conversation_history',
+          title: 'Imported transcript from ' + getSurfaceLabel(sourceSurface) + ' session',
+          content:
+            'The following transcript is imported from a ' +
+            getSurfaceLabel(sourceSurface) +
+            ' session. Treat it as reference history for this new ' +
+            getSurfaceLabel(currentSurface) +
+            ' session.\n\n' +
+            transcript,
+          priority: 100,
+          ephemeral: true,
+        }]
+      }
+
+      async function forkForeignSessionIfNeeded() {
+        const activeSession = getActiveSessionRecord()
+        if (!isForeignSession(activeSession) || !agentApi || typeof agentApi.createSession !== 'function') {
+          return {
+            sessionId: state.activeSessionId,
+            inheritedContexts: [],
+          }
+        }
+
+        const created = await agentApi.createSession({ surface: currentSurface }).catch(() => null)
+        if (!created || !created.id) {
+          return {
+            sessionId: null,
+            inheritedContexts: [],
+          }
+        }
+
+        const forkNotice = {
+          id: 'local-system-fork-' + Date.now() + '-' + Math.random().toString(16).slice(2),
+          role: 'system',
+          displayType: 'system',
+          content:
+            '以下内容来自 ' +
+            getSurfaceLabel(activeSession.surface) +
+            ' 模式的历史记录。你当前正在 ' +
+            getSurfaceLabel(currentSurface) +
+            ' 模式下继续，这里已经创建了一个新的会话分支。',
+          timestamp: Date.now(),
+        }
+
+        const forkedMessages = activeSession.messages.concat([forkNotice])
+        const snapshot = {
+          id: created.id,
+          title: activeSession.title || deriveSessionTitle(forkedMessages),
+          surface: currentSurface,
+          backendSessionId: created.backendSessionId,
+          createdAt: created.createdAt,
+          updatedAt: Date.now(),
+          messages: forkedMessages.map(serializeMessage),
+        }
+
+        const updated = await agentApi.upsertSession(snapshot).catch(() => null)
+        const nextSession = mapSession(updated || snapshot)
+        const existingIndex = state.sessions.findIndex((item) => item.id === nextSession.id)
+        if (existingIndex >= 0) {
+          state.sessions[existingIndex] = nextSession
+        } else {
+          state.sessions.unshift(nextSession)
+        }
+        state.sessions.sort((a, b) => b.updatedAt - a.updatedAt)
+
+        saveCurrentScrollPosition()
+        state.activeSessionId = nextSession.id
+        state.isDraftSessionView = false
+        state.sessionExpired = false
+        state.messages = nextSession.messages.slice()
+        persistActiveView()
+        renderSessionList()
+        renderMessages({ followBottom: true })
+        restoreDraft(nextSession.id)
+        restoreScrollPosition(nextSession.id)
+
+        return {
+          sessionId: nextSession.id,
+          inheritedContexts: buildTranscriptContext(activeSession.messages, activeSession.surface),
+        }
       }
 
       function cleanupStream() {
@@ -3123,7 +3508,8 @@
         }
 
         saveCurrentDraft()
-        const sessionId = await ensureSession()
+        const forked = await forkForeignSessionIfNeeded()
+        const sessionId = forked.sessionId || await ensureSession()
         if (!sessionId) return
         const prepared = await prepareSessionState(sessionId, { appendDivider: false })
         const preparedSessionRolledOver = Boolean(prepared && prepared.rolledOver)
@@ -3176,7 +3562,7 @@
             mimeType: item.mimeType,
             dataUrl: item.dataUrl,
           })),
-          contexts: [],
+          contexts: forked.inheritedContexts || [],
         }).catch(() => null)
 
         if (!runResult || !runResult.runId) {
@@ -3439,6 +3825,18 @@
       })
 
       runtimeWindow.addEventListener('resize', applySidebarLayout)
+      if (sidebarResizerEl) {
+        sidebarResizerEl.addEventListener('pointerdown', startSidebarResize)
+        sidebarResizerEl.addEventListener('pointermove', handleSidebarResize)
+        sidebarResizerEl.addEventListener('pointerup', (event) => {
+          if (sidebarResizePointerId !== event.pointerId) return
+          stopSidebarResize()
+        })
+        sidebarResizerEl.addEventListener('pointercancel', (event) => {
+          if (sidebarResizePointerId !== event.pointerId) return
+          stopSidebarResize()
+        })
+      }
 
       sessionListEl.addEventListener('click', (event) => {
         const button = event.target.closest('[data-session-id]')
@@ -3639,6 +4037,7 @@
 
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
+          stopSidebarResize()
           hideDelayedTooltip()
           closeSessionContextMenu()
           if (sessionDialogState) {
@@ -3719,6 +4118,7 @@
 
       resizeComposer()
       setSendButtonMode('send')
+      applyFullpageSidebarWidth(readStoredFullpageSidebarWidth())
       applySidebarLayout()
       applyTranslations()
       syncComposerUi()
