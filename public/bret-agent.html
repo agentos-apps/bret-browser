@@ -2262,6 +2262,15 @@
         return getSelectedModel() || state.models[0] || null
       }
 
+      function getUsageModel() {
+        const selectedModel = getSelectedModel()
+        if (selectedModel) return selectedModel
+        if (typeof state.actualModelId === 'string' && state.actualModelId.trim()) {
+          return state.models.find((model) => model.id === state.actualModelId.trim()) || null
+        }
+        return null
+      }
+
       function canAttachImages() {
         const model = getSelectedModel()
         return Boolean(model && model.isVisionLanguage)
@@ -2315,15 +2324,23 @@
         return Math.round(value).toString()
       }
 
+      function formatContextWindowCount(value) {
+        return formatCompactCount(value).toLowerCase()
+      }
+
       function formatUsageSummary() {
-        const model = getEffectiveModel()
+        const model = getUsageModel()
         const totalTokens = typeof state.lastUsageTotalTokens === 'number' ? state.lastUsageTotalTokens : null
         const contextWindow = model && typeof model.contextWindowSize === 'number' && Number.isFinite(model.contextWindowSize)
           ? model.contextWindowSize
           : null
 
-        if (!totalTokens || !contextWindow || contextWindow <= 0) {
+        if (!contextWindow || contextWindow <= 0) {
           return '--% · --/--'
+        }
+
+        if (totalTokens === null) {
+          return '--% · --/' + formatContextWindowCount(contextWindow)
         }
 
         const percentage = Math.max(0, Math.min(999, (totalTokens / contextWindow) * 100))
@@ -2332,7 +2349,7 @@
           '% · ' +
           formatCompactCount(totalTokens) +
           '/' +
-          formatCompactCount(contextWindow)
+          formatContextWindowCount(contextWindow)
         )
       }
 
