@@ -185,6 +185,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({
   const activeTabRef = useRef<Tab | null>(activeTab);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const securityButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -508,12 +509,33 @@ export const Omnibox: React.FC<OmniboxProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    window.browserAPI?.hideSiteInfo();
+  }, [activeTab?.id, activeTab?.url]);
+
   const resolveNavigationUrl = (input: string) => {
     const value = input.trim();
     if (!value) return null;
     if (isLikelyUrl(value)) return normalizeUrl(value);
     return toSearchUrl(value, searchEngine);
   };
+
+  const handleOpenSiteInfo = useCallback(() => {
+    const rect = securityButtonRef.current?.getBoundingClientRect();
+    if (!rect || !activeTab) return;
+    window.browserAPI?.showSiteInfo({
+      rect: {
+        x: Math.round(rect.left),
+        y: Math.round(rect.bottom + 8),
+        width: 440,
+        height: 520,
+      },
+      title: activeTab.title || stripHttp(activeTab.url),
+      url: activeTab.url,
+      securityLevel: activeTab.securityLevel,
+      securityInfo: activeTab.securityInfo,
+    });
+  }, [activeTab]);
 
   const closePanel = useCallback((blurInput: boolean) => {
     setIsFocused(false);
@@ -683,9 +705,16 @@ export const Omnibox: React.FC<OmniboxProps> = ({
         boxShadow: 'inset 0 1px 0 color-mix(in srgb, white 16%, transparent 84%)',
       }}
     >
-      <span className="mr-[10px] text-[var(--text-faint)] opacity-80 shrink-0" aria-hidden="true">
+      <button
+        ref={securityButtonRef}
+        type="button"
+        className="mr-[10px] shrink-0 rounded-[8px] border-none bg-transparent p-[2px] text-[var(--text-faint)] opacity-80 shadow-none outline-none transition-opacity hover:opacity-100 focus:outline-none focus:ring-0"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={handleOpenSiteInfo}
+        title={t('omnibox.secureConnection')}
+      >
         <OmniboxSecurityIcon securityLevel={activeTab?.securityLevel} url={activeTab?.url} />
-      </span>
+      </button>
 
       <div className="relative flex-1 h-full">
         {inlineSuggestion?.completion && (

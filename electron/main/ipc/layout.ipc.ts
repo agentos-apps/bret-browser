@@ -33,6 +33,7 @@ export function registerLayoutHandlers(context: ManagerContext) {
         favicon: tab.favicon,
         loadingState: tab.loadingState,
         securityLevel: tab.securityLevel,
+        securityInfo: tab.securityInfo,
         canGoBack: tab.canGoBack,
         canGoForward: tab.canGoForward,
       })),

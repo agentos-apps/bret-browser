@@ -77,6 +77,32 @@ type BookmarkOverlayPayload = {
 type AppMenuPayload = {
   rect: OverlayRect
 }
+type SecurityIssuePayload = {
+  title: string
+  summary?: string
+  description?: string
+  severity?: 'secure' | 'info' | 'warning' | 'insecure'
+}
+type SiteSecurityInfoPayload = {
+  state: 'secure' | 'neutral' | 'insecure' | 'internal' | 'unknown'
+  summary: string
+  issuer?: string
+  subjectName?: string
+  validFrom?: number
+  validTo?: number
+  protocol?: string
+  cipher?: string
+  certificateNetworkError?: string
+  mixedContent?: 'none' | 'displayed' | 'ran' | 'unknown'
+  issues?: SecurityIssuePayload[]
+}
+type SiteInfoOverlayPayload = {
+  rect: OverlayRect
+  title: string
+  url: string
+  securityLevel: 'secure' | 'insecure' | 'internal' | 'unknown'
+  securityInfo?: SiteSecurityInfoPayload
+}
 type DownloadUiRecord = {
   id: string
   url: string
@@ -168,6 +194,8 @@ const browserBridge = {
   hideBookmarksMenu: () => ipcRenderer.send('shell:overlay:bookmarks:hide'),
   showAppMenu: (payload: AppMenuPayload) => ipcRenderer.send('shell:overlay:appmenu:show', payload),
   hideAppMenu: () => ipcRenderer.send('shell:overlay:appmenu:hide'),
+  showSiteInfo: (payload: SiteInfoOverlayPayload) => ipcRenderer.send('shell:overlay:siteinfo:show', payload),
+  hideSiteInfo: () => ipcRenderer.send('shell:overlay:siteinfo:hide'),
   showDownloadsOverlay: (payload: DownloadsOverlayPayload) => ipcRenderer.send('shell:overlay:downloads:show', payload),
   hideDownloadsOverlay: () => ipcRenderer.send('shell:overlay:downloads:hide'),
   requestAgentOSConnectionStatus: () => ipcRenderer.send('shell:agentos:status:request'),
@@ -214,6 +242,8 @@ const shellEventBridge = {
   onBookmarksMenuHide: (listener: () => void) => onIpcSignal('overlay:bookmarks:hide', listener),
   onAppMenuShow: (listener: (payload: AppMenuPayload) => void) => onIpcEvent('overlay:appmenu:show', listener),
   onAppMenuHide: (listener: () => void) => onIpcSignal('overlay:appmenu:hide', listener),
+  onSiteInfoShow: (listener: (payload: SiteInfoOverlayPayload) => void) => onIpcEvent('overlay:siteinfo:show', listener),
+  onSiteInfoHide: (listener: () => void) => onIpcSignal('overlay:siteinfo:hide', listener),
   onDownloadsOverlayShow: (listener: (payload: DownloadsOverlayPayload) => void) => onIpcEvent('overlay:downloads:show', listener),
   onDownloadsOverlayHide: (listener: () => void) => onIpcSignal('overlay:downloads:hide', listener),
   onAgentOSConnectionStatus: (listener: (payload: AgentOSConnectionPayload) => void) => onIpcEvent('agentos:connection:update', listener),

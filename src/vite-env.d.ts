@@ -2,7 +2,7 @@
 
 import type { ToolCallInput } from './type/ai-chat';
 import type { BookmarkItem, Tab } from './components/Browser/types';
-import type { AppMenuPayload, BookmarkOverlayPayload, DownloadsOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload } from './components/Browser/omniboxTypes';
+import type { AppMenuPayload, BookmarkOverlayPayload, DownloadsOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload, SiteInfoOverlayPayload } from './components/Browser/omniboxTypes';
 import type { BrowserSettings } from '../shared/contracts/browserSettings';
 import type { Message } from './type/ai-chat';
 
@@ -64,6 +64,8 @@ interface Window {
     onBookmarksMenuHide: (listener: () => void) => () => void
     onAppMenuShow: (listener: (payload: AppMenuPayload) => void) => () => void
     onAppMenuHide: (listener: () => void) => () => void
+    onSiteInfoShow: (listener: (payload: SiteInfoOverlayPayload) => void) => () => void
+    onSiteInfoHide: (listener: () => void) => () => void
     onDownloadsOverlayShow: (listener: (payload: DownloadsOverlayPayload) => void) => () => void
     onDownloadsOverlayHide: (listener: () => void) => () => void
     onAgentOSConnectionStatus: (listener: (payload: AgentOSConnectionPayload) => void) => () => void
@@ -116,6 +118,8 @@ interface Window {
     hideBookmarksMenu: () => void
     showAppMenu: (payload: AppMenuPayload) => void
     hideAppMenu: () => void
+    showSiteInfo: (payload: SiteInfoOverlayPayload) => void
+    hideSiteInfo: () => void
     showDownloadsOverlay: (payload: DownloadsOverlayPayload) => void
     hideDownloadsOverlay: () => void
     requestAgentOSConnectionStatus: () => void

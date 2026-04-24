@@ -1,3 +1,5 @@
+import type { SiteSecurityInfo } from './types';
+
 export type OverlayRect = {
   x: number;
   y: number;
@@ -32,6 +34,14 @@ export type OmniboxEditMenuPayload = {
 
 export type AppMenuPayload = {
   rect: OverlayRect;
+};
+
+export type SiteInfoOverlayPayload = {
+  rect: OverlayRect;
+  title: string;
+  url: string;
+  securityLevel: 'secure' | 'insecure' | 'internal' | 'unknown';
+  securityInfo?: SiteSecurityInfo;
 };
 
 export type DownloadUiRecord = {

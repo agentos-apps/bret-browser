@@ -2,6 +2,7 @@ import { app, BrowserWindow, DownloadItem, WebContentsView, nativeTheme, shell, 
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import tls from 'node:tls'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ViewLayoutManager } from './ViewLayoutManager'
 import { bindStandardEditShortcuts } from '../shortcuts/editShortcuts'
@@ -41,6 +42,7 @@ import type {
   HistoryQueryResult,
   InternalPageName,
   NetworkRequestEntry,
+  SiteSecurityInfo,
   Tab,
   TabLoadingState,
   TabSecurityLevel,
@@ -207,6 +209,350 @@ export class TabManager {
     } catch {
       return 'unknown'
     }
+  }
+
+  private getDefaultSecurityInfo(url: string): SiteSecurityInfo {
+    const normalized = String(url || '').trim()
+    if (!normalized) {
+      return {
+        state: 'unknown',
+        summary: 'Security information is unavailable for this page.',
+      }
+    }
+
+    if (this.isBretInternalUrl(normalized) || this.isNewTabPageUrl(normalized)) {
+      return {
+        state: 'internal',
+        summary: 'This is a local Bret page and does not use a network connection.',
+      }
+    }
+
+    try {
+      const parsed = new URL(normalized)
+      if (parsed.protocol === 'https:') {
+        return {
+          state: 'neutral',
+          summary: 'This page uses HTTPS. Detailed certificate information is not available yet.',
+        }
+      }
+      if (parsed.protocol === 'http:') {
+        return {
+          state: 'insecure',
+          summary: 'Your connection to this site is not secure.',
+        }
+      }
+      if (parsed.protocol === 'file:') {
+        return {
+          state: 'internal',
+          summary: 'This file is loaded from your device and does not use TLS.',
+        }
+      }
+      return {
+        state: 'internal',
+        summary: `This page uses the ${parsed.protocol.replace(':', '')} protocol and does not expose TLS details.`,
+      }
+    } catch {
+      return {
+        state: 'unknown',
+        summary: 'Security information is unavailable for this page.',
+      }
+    }
+  }
+
+  private resetTabSecurityInfo(tab: Tab) {
+    const nextInfo = this.getDefaultSecurityInfo(tab.url)
+    const changed = JSON.stringify(tab.securityInfo || null) !== JSON.stringify(nextInfo)
+    tab.securityInfo = nextInfo
+    if (changed) {
+      this.sendToUI('tab:updated', { id: tab.id, change: { securityInfo: nextInfo } })
+    }
+  }
+
+  private attachSecurityStateTracking(tab: Tab) {
+    const debuggerClient = tab.view.webContents.debugger as typeof tab.view.webContents.debugger & {
+      attach: (version: string) => void
+      isAttached: () => boolean
+      sendCommand: (method: string, params?: Record<string, unknown>) => Promise<any>
+      on: (event: 'message' | 'detach', listener: (...args: any[]) => void) => void
+    }
+
+    try {
+      if (!debuggerClient.isAttached()) {
+        debuggerClient.attach('1.3')
+      }
+    } catch {
+      this.resetTabSecurityInfo(tab)
+      return
+    }
+
+    debuggerClient.sendCommand('Security.enable').catch(() => {})
+
+    debuggerClient.on('message', (_event, method: string, params: Record<string, unknown>) => {
+      if (method !== 'Security.visibleSecurityStateChanged') return
+      const nextInfo = this.normalizeVisibleSecurityState(params)
+      tab.securityInfo = nextInfo
+      const nextLevel = this.getSecurityLevelForSecurityInfo(tab.url, nextInfo)
+      tab.securityLevel = nextLevel
+      this.sendToUI('tab:updated', {
+        id: tab.id,
+        change: {
+          securityInfo: nextInfo,
+          securityLevel: nextLevel,
+        },
+      })
+    })
+
+    debuggerClient.on('detach', () => {
+      this.resetTabSecurityInfo(tab)
+    })
+  }
+
+  private getSecurityLevelForSecurityInfo(url: string, securityInfo?: SiteSecurityInfo): TabSecurityLevel {
+    if (!securityInfo) return this.getSecurityLevelForUrl(url)
+    if (securityInfo.state === 'secure') return 'secure'
+    if (securityInfo.state === 'insecure') return 'insecure'
+    if (securityInfo.state === 'internal') return 'internal'
+    return this.getSecurityLevelForUrl(url)
+  }
+
+  private normalizeVisibleSecurityState(payload: Record<string, unknown>): SiteSecurityInfo {
+    const visibleSecurityState = payload?.visibleSecurityState
+    if (!visibleSecurityState || typeof visibleSecurityState !== 'object') {
+      return { state: 'unknown', summary: 'Security information is unavailable for this page.' }
+    }
+
+    const stateRecord = visibleSecurityState as Record<string, unknown>
+    const rawState = typeof stateRecord.securityState === 'string' ? stateRecord.securityState : 'unknown'
+    const explanations = Array.isArray(stateRecord.explanations) ? stateRecord.explanations : []
+    const certificateState = stateRecord.certificateSecurityState && typeof stateRecord.certificateSecurityState === 'object'
+      ? stateRecord.certificateSecurityState as Record<string, unknown>
+      : null
+
+    const issues = explanations.flatMap((item) => {
+      if (!item || typeof item !== 'object') return []
+      const record = item as Record<string, unknown>
+      const title = typeof record.summary === 'string' && record.summary.trim()
+        ? record.summary.trim()
+        : typeof record.description === 'string' && record.description.trim()
+          ? record.description.trim()
+          : 'Security detail'
+      const explanationState = typeof record.securityState === 'string' ? record.securityState : rawState
+      return [{
+        title,
+        summary: typeof record.description === 'string' ? record.description : undefined,
+        description: typeof record.recommendations === 'string' ? record.recommendations : undefined,
+        severity: this.mapExplanationSeverity(explanationState),
+      }]
+    })
+
+    const protocol = typeof certificateState?.protocol === 'string' ? certificateState.protocol : undefined
+    const cipher = typeof certificateState?.cipher === 'string' ? certificateState.cipher : undefined
+    const mixedContent = this.resolveMixedContent(certificateState, explanations)
+    const certificateNetworkError = typeof certificateState?.certificateNetworkError === 'string'
+      ? certificateState.certificateNetworkError
+      : undefined
+
+    return {
+      state: this.mapVisibleSecurityState(rawState),
+      summary: this.buildSecuritySummary(rawState, mixedContent, certificateNetworkError),
+      issuer: typeof certificateState?.issuer === 'string' ? certificateState.issuer : undefined,
+      subjectName: typeof certificateState?.subjectName === 'string' ? certificateState.subjectName : undefined,
+      validFrom: typeof certificateState?.validFrom === 'number' ? certificateState.validFrom : undefined,
+      validTo: typeof certificateState?.validTo === 'number' ? certificateState.validTo : undefined,
+      protocol,
+      cipher,
+      certificateNetworkError,
+      mixedContent,
+      issues,
+    }
+  }
+
+  private mapVisibleSecurityState(value: string): SiteSecurityInfo['state'] {
+    if (value === 'secure') return 'secure'
+    if (value === 'neutral') return 'neutral'
+    if (value === 'insecure' || value === 'insecure-broken') return 'insecure'
+    if (value === 'info') return 'neutral'
+    return 'unknown'
+  }
+
+  private mapExplanationSeverity(value: string): NonNullable<SiteSecurityInfo['issues']>[number]['severity'] {
+    if (value === 'secure') return 'secure'
+    if (value === 'neutral' || value === 'info') return 'info'
+    if (value === 'warning') return 'warning'
+    return 'insecure'
+  }
+
+  private resolveMixedContent(
+    certificateState: Record<string, unknown> | null,
+    explanations: unknown[],
+  ): SiteSecurityInfo['mixedContent'] {
+    const mixedContentType = typeof certificateState?.mixedContentType === 'string'
+      ? certificateState.mixedContentType
+      : explanations.find((item) => typeof item === 'object' && item && typeof (item as Record<string, unknown>).mixedContentType === 'string')
+        ? String((explanations.find((item) => typeof item === 'object' && item && typeof (item as Record<string, unknown>).mixedContentType === 'string') as Record<string, unknown>).mixedContentType)
+        : ''
+
+    if (mixedContentType === 'blockable') return 'ran'
+    if (mixedContentType === 'optionally-blockable') return 'displayed'
+    if (mixedContentType === 'none' || !mixedContentType) return 'none'
+    return 'unknown'
+  }
+
+  private buildSecuritySummary(
+    rawState: string,
+    mixedContent: SiteSecurityInfo['mixedContent'],
+    certificateNetworkError?: string,
+  ) {
+    if (certificateNetworkError) {
+      return 'The certificate for this site has a validation problem.'
+    }
+    if (mixedContent === 'ran') {
+      return 'Parts of this page were loaded insecurely, so the connection is not fully secure.'
+    }
+    if (mixedContent === 'displayed') {
+      return 'This page displays some content over an insecure connection.'
+    }
+    if (rawState === 'secure') {
+      return 'Your connection to this site is secure.'
+    }
+    if (rawState === 'neutral' || rawState === 'info') {
+      return 'This site has limited or incomplete security information.'
+    }
+    if (rawState === 'insecure' || rawState === 'insecure-broken') {
+      return 'Your connection to this site is not secure.'
+    }
+    return 'Security information is unavailable for this page.'
+  }
+
+  private async refreshTabSecurityInfo(tab: Tab) {
+    const urlSnapshot = tab.url
+    const fallbackInfo = this.getDefaultSecurityInfo(urlSnapshot)
+
+    if (fallbackInfo.state === 'internal' || fallbackInfo.state === 'insecure' || fallbackInfo.state === 'unknown') {
+      tab.securityInfo = fallbackInfo
+      tab.securityLevel = this.getSecurityLevelForSecurityInfo(tab.url, fallbackInfo)
+      this.sendToUI('tab:updated', {
+        id: tab.id,
+        change: {
+          securityInfo: tab.securityInfo,
+          securityLevel: tab.securityLevel,
+        },
+      })
+      return
+    }
+
+    const tlsInfo = await this.fetchTlsSecurityInfo(urlSnapshot)
+    if (!tlsInfo) return
+    if (tab.url !== urlSnapshot) return
+
+    tab.securityInfo = tlsInfo
+    tab.securityLevel = this.getSecurityLevelForSecurityInfo(tab.url, tlsInfo)
+    this.sendToUI('tab:updated', {
+      id: tab.id,
+      change: {
+        securityInfo: tab.securityInfo,
+        securityLevel: tab.securityLevel,
+      },
+    })
+  }
+
+  private fetchTlsSecurityInfo(targetUrl: string): Promise<SiteSecurityInfo | null> {
+    let parsed: URL
+    try {
+      parsed = new URL(targetUrl)
+    } catch {
+      return Promise.resolve(null)
+    }
+
+    if (parsed.protocol !== 'https:') {
+      return Promise.resolve(this.getDefaultSecurityInfo(targetUrl))
+    }
+
+    const hostname = parsed.hostname
+    const port = parsed.port ? Number(parsed.port) : 443
+    if (!hostname || !Number.isFinite(port) || port <= 0) {
+      return Promise.resolve(null)
+    }
+
+    return new Promise((resolve) => {
+      const socket = tls.connect({
+        host: hostname,
+        port,
+        servername: hostname,
+        rejectUnauthorized: false,
+      })
+
+      const finalize = (info: SiteSecurityInfo | null) => {
+        if (!socket.destroyed) {
+          socket.destroy()
+        }
+        resolve(info)
+      }
+
+      socket.setTimeout(5000, () => {
+        finalize({
+          state: 'unknown',
+          summary: 'Security information could not be loaded from the site certificate.',
+        })
+      })
+
+      socket.once('secureConnect', () => {
+        const peer = socket.getPeerCertificate(true) as Record<string, any>
+        const issuer = peer?.issuer
+        const subject = peer?.subject
+        const cipherInfo = socket.getCipher()
+
+        const toTimestamp = (value: unknown) => {
+          if (typeof value !== 'string' || !value.trim()) return undefined
+          const time = Date.parse(value)
+          return Number.isFinite(time) ? time : undefined
+        }
+
+        const certificateError = socket.authorizationError
+          ? String(socket.authorizationError)
+          : undefined
+        finalize({
+          state: certificateError ? 'insecure' : 'secure',
+          summary: certificateError
+            ? 'The certificate for this site has a validation problem.'
+            : 'Your connection to this site is secure.',
+          issuer: issuer?.O || issuer?.CN || undefined,
+          subjectName: subject?.CN || undefined,
+          validFrom: toTimestamp(peer?.valid_from),
+          validTo: toTimestamp(peer?.valid_to),
+          protocol: socket.getProtocol() || undefined,
+          cipher: typeof cipherInfo?.standardName === 'string'
+            ? cipherInfo.standardName
+            : typeof cipherInfo?.name === 'string'
+              ? cipherInfo.name
+              : undefined,
+          certificateNetworkError: certificateError,
+          mixedContent: 'none',
+          issues: certificateError
+            ? [{
+              title: 'Certificate warning',
+              summary: certificateError,
+              severity: 'insecure',
+            }]
+            : [],
+        })
+      })
+
+      socket.once('error', (error) => {
+        const errorMessage = error instanceof Error ? error.message : String(error)
+        finalize({
+          state: 'insecure',
+          summary: 'The certificate for this site has a validation problem.',
+          certificateNetworkError: errorMessage,
+          mixedContent: 'unknown',
+          issues: [{
+            title: 'Certificate warning',
+            summary: errorMessage,
+            severity: 'insecure',
+          }],
+        })
+      })
+    })
   }
 
   private applyWindowBackgroundColor() {
@@ -403,6 +749,7 @@ export class TabManager {
       favicon: this.getInternalPageFavicon(resolvedTarget.displayUrl),
       loadingState: 'loading',
       securityLevel: this.getSecurityLevelForUrl(resolvedTarget.displayUrl),
+      securityInfo: this.getDefaultSecurityInfo(resolvedTarget.displayUrl),
     }
 
     this.tabs.set(id, tab)
@@ -425,10 +772,12 @@ export class TabManager {
     })
 
     // Load URL
+    this.attachSecurityStateTracking(tab)
     view.webContents.loadURL(resolvedTarget.loadUrl)
 
     view.webContents.on('did-start-loading', () => {
       this.updateTabHoveredLink(tab, '')
+      this.resetTabSecurityInfo(tab)
       this.updateTabLoadingState(tab, 'loading')
     })
 
@@ -450,8 +799,9 @@ export class TabManager {
       const displayUrl = this.toDisplayUrl(newUrl)
       tab.url = displayUrl
       tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
+      this.resetTabSecurityInfo(tab)
       this.updateTabHoveredLink(tab, '')
-      this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel } })
+      this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel, securityInfo: tab.securityInfo } })
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
       this.syncNavigationState(tab)
     })
@@ -460,8 +810,9 @@ export class TabManager {
       const displayUrl = this.toDisplayUrl(newUrl)
       tab.url = displayUrl
       tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
+      this.resetTabSecurityInfo(tab)
       this.updateTabHoveredLink(tab, '')
-      this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel } })
+      this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel, securityInfo: tab.securityInfo } })
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
       this.syncNavigationState(tab)
     })
@@ -476,6 +827,7 @@ export class TabManager {
       this.syncHistoryToTab(tab)
       this.syncSettingsToTab(tab)
       void this.resolveTabFavicon(tab)
+      void this.refreshTabSecurityInfo(tab)
       if (this.activeTabId === id) {
         this.syncFindInPageOverlay()
       }
@@ -493,10 +845,11 @@ export class TabManager {
       tab.url = displayUrl
       tab.title = this.getNavigationErrorTitle('network')
       tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
+      this.resetTabSecurityInfo(tab)
       tab.loadingState = 'failed'
       this.sendToUI('tab:updated', {
         id,
-        change: { url: displayUrl, title: tab.title, securityLevel: tab.securityLevel, loadingState: tab.loadingState },
+        change: { url: displayUrl, title: tab.title, securityLevel: tab.securityLevel, securityInfo: tab.securityInfo, loadingState: tab.loadingState },
       })
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
 
@@ -581,6 +934,7 @@ export class TabManager {
       favicon: tab.favicon,
       loadingState: tab.loadingState,
       securityLevel: tab.securityLevel,
+      securityInfo: tab.securityInfo,
       canGoBack: false,
       canGoForward: false,
     })
@@ -633,7 +987,7 @@ export class TabManager {
     return this.tabs.get(id)
   }
 
-  listTabs(): Array<{ id: number; title: string; url: string; hoveredLinkUrl?: string; favicon?: string; loadingState: TabLoadingState; securityLevel: TabSecurityLevel; active: boolean; canGoBack: boolean; canGoForward: boolean }> {
+  listTabs(): Array<{ id: number; title: string; url: string; hoveredLinkUrl?: string; favicon?: string; loadingState: TabLoadingState; securityLevel: TabSecurityLevel; securityInfo?: SiteSecurityInfo; active: boolean; canGoBack: boolean; canGoForward: boolean }> {
     return Array.from(this.tabs.values()).map((tab) => ({
       id: tab.id,
       title: tab.title,
@@ -642,6 +996,7 @@ export class TabManager {
       favicon: tab.favicon,
       loadingState: tab.loadingState,
       securityLevel: tab.securityLevel,
+      securityInfo: tab.securityInfo,
       active: tab.id === this.activeTabId,
       canGoBack: !tab.view.webContents.isDestroyed() && tab.view.webContents.navigationHistory.canGoBack(),
       canGoForward: !tab.view.webContents.isDestroyed() && tab.view.webContents.navigationHistory.canGoForward(),
@@ -657,6 +1012,7 @@ export class TabManager {
     tab.url = resolved.displayUrl
     tab.favicon = this.getInternalPageFavicon(resolved.displayUrl)
     tab.securityLevel = this.getSecurityLevelForUrl(resolved.displayUrl)
+    tab.securityInfo = this.getDefaultSecurityInfo(resolved.displayUrl)
     tab.loadingState = 'loading'
     const internalTitle = this.getInternalPageTitle(resolved.displayUrl)
     if (internalTitle) {
@@ -668,13 +1024,14 @@ export class TabManager {
           title: internalTitle,
           favicon: tab.favicon,
           securityLevel: tab.securityLevel,
+          securityInfo: tab.securityInfo,
           loadingState: tab.loadingState,
         },
       })
     } else {
       this.sendToUI('tab:updated', {
         id,
-        change: { url: resolved.displayUrl, favicon: tab.favicon, securityLevel: tab.securityLevel, loadingState: tab.loadingState },
+        change: { url: resolved.displayUrl, favicon: tab.favicon, securityLevel: tab.securityLevel, securityInfo: tab.securityInfo, loadingState: tab.loadingState },
       })
     }
     tab.view.webContents.loadURL(resolved.loadUrl)

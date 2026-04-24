@@ -115,6 +115,16 @@ export function registerOverlayHandlers(context: ManagerContext) {
     context.shellViewManager?.sendToTop('overlay:appmenu:hide')
   })
 
+  ipcMain.on('shell:overlay:siteinfo:show', (_event, payload) => {
+    context.shellViewManager?.sendToOverlay('overlay:siteinfo:show', payload)
+    context.shellViewManager?.sendToTop('overlay:siteinfo:show', payload)
+  })
+
+  ipcMain.on('shell:overlay:siteinfo:hide', () => {
+    context.shellViewManager?.sendToOverlay('overlay:siteinfo:hide')
+    context.shellViewManager?.sendToTop('overlay:siteinfo:hide')
+  })
+
   ipcMain.on('shell:overlay:downloads:show', (_event, payload) => {
     context.shellViewManager?.sendToOverlay('overlay:downloads:show', payload)
     context.shellViewManager?.sendToTop('overlay:downloads:show', payload)
