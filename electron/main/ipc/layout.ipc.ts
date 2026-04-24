@@ -29,8 +29,12 @@ export function registerLayoutHandlers(context: ManagerContext) {
         id: tab.id,
         title: tab.title,
         url: tab.url,
+        hoveredLinkUrl: tab.hoveredLinkUrl,
         favicon: tab.favicon,
+        loadingState: tab.loadingState,
         securityLevel: tab.securityLevel,
+        canGoBack: tab.canGoBack,
+        canGoForward: tab.canGoForward,
       })),
       activeTabId: context.tabManager.getActiveTabId(),
     })

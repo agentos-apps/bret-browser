@@ -5,6 +5,7 @@ export interface Tab {
   id: number;
   title: string;
   url: string;
+  hoveredLinkUrl?: string;
   favicon?: string;
   loadingState: TabLoadingState;
   securityLevel: TabSecurityLevel;

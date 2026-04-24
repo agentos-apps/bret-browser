@@ -1,6 +1,6 @@
 export type InternalPageIconKey = 'agent' | 'history' | 'downloads' | 'settings'
 
-export const INTERNAL_PAGE_AGENT_ICON_PUBLIC_PATH = '/logo_pure.png'
+export const INTERNAL_PAGE_AGENT_ICON_PUBLIC_PATH = './logo_pure.png'
 export const INTERNAL_PAGE_AGENT_ICON_FILE_NAME = 'logo_pure.png'
 
 const ICON_STROKE = '#64748b'

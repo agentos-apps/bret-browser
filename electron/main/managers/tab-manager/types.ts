@@ -7,6 +7,7 @@ export interface Tab {
   view: WebContentsView
   title: string
   url: string
+  hoveredLinkUrl?: string
   favicon?: string
   loadingState: TabLoadingState
   securityLevel: TabSecurityLevel

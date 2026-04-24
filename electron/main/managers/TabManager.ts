@@ -399,6 +399,7 @@ export class TabManager {
       view,
       title: initialTitle,
       url: resolvedTarget.displayUrl,
+      hoveredLinkUrl: '',
       favicon: this.getInternalPageFavicon(resolvedTarget.displayUrl),
       loadingState: 'loading',
       securityLevel: this.getSecurityLevelForUrl(resolvedTarget.displayUrl),
@@ -427,6 +428,7 @@ export class TabManager {
     view.webContents.loadURL(resolvedTarget.loadUrl)
 
     view.webContents.on('did-start-loading', () => {
+      this.updateTabHoveredLink(tab, '')
       this.updateTabLoadingState(tab, 'loading')
     })
 
@@ -448,6 +450,7 @@ export class TabManager {
       const displayUrl = this.toDisplayUrl(newUrl)
       tab.url = displayUrl
       tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
+      this.updateTabHoveredLink(tab, '')
       this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel } })
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
       this.syncNavigationState(tab)
@@ -457,9 +460,14 @@ export class TabManager {
       const displayUrl = this.toDisplayUrl(newUrl)
       tab.url = displayUrl
       tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
+      this.updateTabHoveredLink(tab, '')
       this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel } })
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
       this.syncNavigationState(tab)
+    })
+
+    view.webContents.on('update-target-url', (_event, targetUrl) => {
+      this.updateTabHoveredLink(tab, this.toDisplayUrl(targetUrl || ''))
     })
 
     view.webContents.on('did-finish-load', () => {
@@ -569,6 +577,7 @@ export class TabManager {
       id,
       title: tab.title,
       url: tab.url,
+      hoveredLinkUrl: tab.hoveredLinkUrl,
       favicon: tab.favicon,
       loadingState: tab.loadingState,
       securityLevel: tab.securityLevel,
@@ -587,6 +596,7 @@ export class TabManager {
 
     const previousTabId = this.activeTabId
     const newTab = this.tabs.get(id)!
+    this.updateTabHoveredLink(newTab, '')
 
     // 1. Add the new page view first so the window background never leaks through during tab switches.
     if (this.canMutateWindowContentView()) {
@@ -623,11 +633,12 @@ export class TabManager {
     return this.tabs.get(id)
   }
 
-  listTabs(): Array<{ id: number; title: string; url: string; favicon?: string; loadingState: TabLoadingState; securityLevel: TabSecurityLevel; active: boolean; canGoBack: boolean; canGoForward: boolean }> {
+  listTabs(): Array<{ id: number; title: string; url: string; hoveredLinkUrl?: string; favicon?: string; loadingState: TabLoadingState; securityLevel: TabSecurityLevel; active: boolean; canGoBack: boolean; canGoForward: boolean }> {
     return Array.from(this.tabs.values()).map((tab) => ({
       id: tab.id,
       title: tab.title,
       url: tab.url,
+      hoveredLinkUrl: tab.hoveredLinkUrl,
       favicon: tab.favicon,
       loadingState: tab.loadingState,
       securityLevel: tab.securityLevel,
@@ -1536,6 +1547,13 @@ export class TabManager {
     if (tab.loadingState === loadingState) return
     tab.loadingState = loadingState
     this.sendToUI('tab:updated', { id: tab.id, change: { loadingState } })
+  }
+
+  private updateTabHoveredLink(tab: Tab, hoveredLinkUrl: string) {
+    const nextHoveredLinkUrl = hoveredLinkUrl.trim()
+    if ((tab.hoveredLinkUrl || '') === nextHoveredLinkUrl) return
+    tab.hoveredLinkUrl = nextHoveredLinkUrl
+    this.sendToUI('tab:updated', { id: tab.id, change: { hoveredLinkUrl: nextHoveredLinkUrl } })
   }
 
   private syncNavigationState(tab: Tab) {

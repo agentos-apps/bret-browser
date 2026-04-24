@@ -289,6 +289,7 @@ describe('TabManager', () => {
         id: 1,
         title: '新标签页',
         url: 'https://example.com',
+        hoveredLinkUrl: '',
         favicon: undefined,
         loadingState: 'loading',
         active: true,
@@ -435,5 +436,27 @@ describe('TabManager', () => {
       }),
     )
     expect(manager.listTabs()[0]?.loadingState).toBe('failed')
+  })
+
+  it('hover 链接时同步底部状态栏所需的目标地址，离开后清空', () => {
+    const { manager, broadcastToUI } = createManager()
+
+    const tab = manager.createTab('https://hover.example')
+    vi.clearAllMocks()
+
+    tab.view.webContents.emit('update-target-url', {}, 'https://download.agent-os.net/agentos/desktop/AgentOSDesktop_Windows_x64_v0.3.1.exe')
+    expect(manager.listTabs()[0]?.hoveredLinkUrl).toBe('https://download.agent-os.net/agentos/desktop/AgentOSDesktop_Windows_x64_v0.3.1.exe')
+    expect(broadcastToUI).toHaveBeenCalledWith('tab:updated', {
+      id: tab.id,
+      change: { hoveredLinkUrl: 'https://download.agent-os.net/agentos/desktop/AgentOSDesktop_Windows_x64_v0.3.1.exe' },
+    })
+
+    vi.clearAllMocks()
+    tab.view.webContents.emit('update-target-url', {}, '')
+    expect(manager.listTabs()[0]?.hoveredLinkUrl).toBe('')
+    expect(broadcastToUI).toHaveBeenCalledWith('tab:updated', {
+      id: tab.id,
+      change: { hoveredLinkUrl: '' },
+    })
   })
 })

@@ -7,6 +7,7 @@ import { FindInPageOverlay, resolveFindInPageOverlayBounds } from '@/components/
 import { OmniboxEditMenuOverlay } from '@/components/Browser/OmniboxEditMenuOverlay';
 import { OmniboxOverlay, resolveOmniboxOverlayBounds } from '@/components/Browser/OmniboxOverlay';
 import type { BookmarkItem } from '@/components/Browser/types';
+import { useTabs } from '@/hooks/useTabs';
 
 function findBookmarkItem(items: BookmarkItem[], id: string): BookmarkItem | null {
   for (const item of items) {
@@ -20,6 +21,7 @@ function findBookmarkItem(items: BookmarkItem[], id: string): BookmarkItem | nul
 }
 
 export const OverlayViewApp: React.FC = () => {
+  const { tabs, activeTabId } = useTabs();
   const [omnibox, setOmnibox] = useState<OmniboxOverlayPayload | null>(null);
   const [omniboxEditMenu, setOmniboxEditMenu] = useState<OmniboxEditMenuPayload | null>(null);
   const [appMenu, setAppMenu] = useState<AppMenuPayload | null>(null);
@@ -34,6 +36,8 @@ export const OverlayViewApp: React.FC = () => {
     height: Math.max(window.innerHeight || 0, 1),
   });
   const [chromeCover, setChromeCover] = useState<{ visible: boolean; height: number; color: string } | null>(null);
+  const activeTab = useMemo(() => tabs.find((tab) => tab.id === activeTabId) ?? null, [tabs, activeTabId]);
+  const hoveredLinkUrl = activeTab?.hoveredLinkUrl?.trim() ?? '';
 
   useEffect(() => {
     const removeOmniboxShow = window.shellEventAPI.onOmniboxShow((payload: OmniboxOverlayPayload) => {
@@ -175,6 +179,21 @@ export const OverlayViewApp: React.FC = () => {
     }),
     [windowMetrics],
   );
+  const hoverStatusBounds = useMemo(
+    () => {
+      const estimatedWidth = hoveredLinkUrl
+        ? Math.round(hoveredLinkUrl.length * 8.4 + 36)
+        : 260;
+      const maxWidth = Math.max(220, windowMetrics.width);
+      return {
+        x: 0,
+        y: Math.max(0, windowMetrics.height - 34),
+        width: Math.max(220, Math.min(maxWidth, estimatedWidth)),
+        height: 34,
+      };
+    },
+    [hoveredLinkUrl, windowMetrics],
+  );
   const activeGroup: 'none' | 'appmenu' | 'downloads' | 'bookmarks' | 'omnibox' | 'find' = appMenu
       ? 'appmenu'
     : downloadsMenu
@@ -264,11 +283,21 @@ export const OverlayViewApp: React.FC = () => {
     () => (findInPage ? resolveFindInPageOverlayBounds(findInPage, windowMetrics) : null),
     [findInPage, windowMetrics],
   );
-  const isOverlayActive = activeGroup !== 'none' || Boolean(omniboxEditMenu) || Boolean(bookmarkDrag) || Boolean(chromeCover);
+  const isOverlayActive = activeGroup !== 'none'
+    || Boolean(omniboxEditMenu)
+    || Boolean(bookmarkDrag)
+    || Boolean(chromeCover)
+    || Boolean(hoveredLinkUrl);
   const overlayRootPointerClass = activeGroup === 'appmenu' || activeGroup === 'downloads' || activeGroup === 'bookmarks' || activeGroup === 'find' || Boolean(omniboxEditMenu)
     || Boolean(bookmarkDrag)
     ? 'pointer-events-auto'
     : 'pointer-events-none';
+  const overlayShouldCaptureInput = activeGroup === 'appmenu'
+    || activeGroup === 'downloads'
+    || activeGroup === 'bookmarks'
+    || activeGroup === 'find'
+    || Boolean(omniboxEditMenu)
+    || Boolean(bookmarkDrag);
   const overlayViewBounds = useMemo(() => {
     if (!isOverlayActive) return null;
     if (omniboxEditMenu) {
@@ -289,6 +318,9 @@ export const OverlayViewApp: React.FC = () => {
     if (bookmarkDrag) {
       return viewportBounds;
     }
+    if (hoveredLinkUrl) {
+      return hoverStatusBounds;
+    }
     if (activeGroup === 'omnibox') {
       return omniboxBounds;
     }
@@ -301,6 +333,8 @@ export const OverlayViewApp: React.FC = () => {
     findInPageBounds,
     omniboxEditMenu,
     bookmarkDrag,
+    hoveredLinkUrl,
+    hoverStatusBounds,
     viewportBounds,
   ]);
 
@@ -311,11 +345,17 @@ export const OverlayViewApp: React.FC = () => {
 
   useEffect(() => {
     window.browserAPI?.setOverlayBounds(overlayViewBounds);
-    window.browserAPI?.setOverlayInteractive(Boolean(overlayViewBounds));
-  }, [overlayViewBounds]);
+    window.browserAPI?.setOverlayInteractive(overlayShouldCaptureInput);
+  }, [overlayShouldCaptureInput, overlayViewBounds]);
 
   return (
     <div className={`relative w-full h-full bg-transparent ${overlayRootPointerClass}`}>
+      {hoveredLinkUrl && (
+        <div className="absolute left-0 bottom-0 z-[120] inline-flex max-w-full pointer-events-none overflow-hidden text-ellipsis whitespace-nowrap rounded-[10px] border border-[color-mix(in_srgb,var(--line-strong)_72%,transparent_28%)] bg-[color-mix(in_srgb,var(--surface)_96%,white_4%)] px-3 py-[6px] text-[12px] leading-none text-[var(--text-soft)] backdrop-blur-md">
+          {hoveredLinkUrl}
+        </div>
+      )}
+
       {activeGroup === 'omnibox' && omnibox && !omniboxEditMenu && (
         <OmniboxOverlay
           payload={omnibox}
