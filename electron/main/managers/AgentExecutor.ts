@@ -25,6 +25,7 @@ import type {
   CapturePageToolArgs,
   EvaluateToolArgs,
   PageInfoToolArgs,
+  RuntimeContextToolArgs,
   ToolCall,
   ToolCallArgsMap,
   ToolCallName,
@@ -106,6 +107,9 @@ export class AgentExecutor {
     }
     if (toolName === 'getPageInfo') {
       return this.getPageInfo(getArgs<'getPageInfo'>())
+    }
+    if (toolName === 'getRuntimeContext') {
+      return this.getRuntimeContext(getArgs<'getRuntimeContext'>())
     }
     if (toolName === 'evaluate') {
       return this.evaluateScript(getArgs<'evaluate'>())
@@ -383,6 +387,65 @@ export class AgentExecutor {
     }
   }
 
+  private getRuntimeContext(_args: RuntimeContextToolArgs): ActionResult {
+    const now = new Date()
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+    const offsetMinutes = -now.getTimezoneOffset()
+    const browserSettings = this.tabManager.getBrowserSettings()
+    const configuredLanguage = browserSettings.language
+    const locale = Intl.DateTimeFormat().resolvedOptions().locale || 'en-US'
+    const resolvedLanguage = configuredLanguage === 'system'
+      ? (locale.toLowerCase().startsWith('zh') ? 'zh-CN' : locale)
+      : configuredLanguage
+    const activeTab = this.tabManager.getActiveTab()
+
+    const runtimeContext = {
+      currentTime: {
+        iso: now.toISOString(),
+        local: this.formatLocalDateTime(now, locale, timezone),
+        timezone,
+        offsetMinutes,
+        unixMs: now.getTime(),
+      },
+      browserLanguage: {
+        configured: configuredLanguage,
+        resolved: resolvedLanguage,
+        locale,
+      },
+      browserSettings: {
+        searchEngine: browserSettings.searchEngine,
+        theme: browserSettings.theme,
+        askBeforeDownload: browserSettings.askBeforeDownload,
+        sendDoNotTrack: browserSettings.sendDoNotTrack,
+        blockThirdPartyCookies: browserSettings.blockThirdPartyCookies,
+        bookmarksBarMode: browserSettings.bookmarksBarMode,
+      },
+      system: {
+        platform: process.platform,
+      },
+      activeTab: activeTab
+        ? {
+            id: activeTab.id,
+            title: activeTab.title,
+            url: activeTab.url,
+            loadingState: activeTab.loadingState,
+            securityLevel: activeTab.securityLevel,
+          }
+        : null,
+    }
+
+    return {
+      success: true,
+      extracted_content: [
+        `Current time: ${runtimeContext.currentTime.local} (${timezone})`,
+        `Browser language: ${resolvedLanguage}${configuredLanguage === 'system' ? ` via system (${locale})` : ''}`,
+        `Search engine: ${browserSettings.searchEngine}`,
+        activeTab ? `Active tab: ${activeTab.title || activeTab.url}` : 'Active tab: none',
+      ].join('\n'),
+      metadata: { runtimeContext },
+    }
+  }
+
   private async evaluateScript(args: EvaluateToolArgs): Promise<ActionResult> {
     const tab = this.tabManager.getActiveTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
@@ -414,6 +477,18 @@ export class AgentExecutor {
       trimmed.includes('=>')
     if (looksLikeFunction) return trimmed
     return `(() => { ${script} })()`
+  }
+
+  private formatLocalDateTime(date: Date, locale: string, timezone: string): string {
+    try {
+      return new Intl.DateTimeFormat(locale, {
+        dateStyle: 'full',
+        timeStyle: 'long',
+        timeZone: timezone,
+      }).format(date)
+    } catch {
+      return date.toLocaleString()
+    }
   }
 
   private safeSerialize(value: unknown): string {

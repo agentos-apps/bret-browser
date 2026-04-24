@@ -127,6 +127,11 @@ const SIDEBAR_TOOL_DEFINITIONS: ToolDefinition[] = [
     parameters: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
+    name: 'getRuntimeContext',
+    description: 'Read the current runtime context, including time, timezone, browser language, and browser settings.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
     name: 'extract',
     description: 'Extract data from the active page by element id or script.',
     parameters: {
@@ -157,6 +162,11 @@ const SIDEBAR_TOOL_DEFINITIONS: ToolDefinition[] = [
 ]
 
 const FULLPAGE_TOOL_DEFINITIONS: ToolDefinition[] = [
+  {
+    name: 'getRuntimeContext',
+    description: 'Read the current runtime context, including time, timezone, browser language, and browser settings.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
   {
     name: 'navigateToUrl',
     description: 'Open a URL in a new page tab. Do not assume sidebar mode will open automatically.',

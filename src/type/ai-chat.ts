@@ -47,6 +47,7 @@ export type ToolCallName =
   | 'fileUpload'
   | 'fillForm'
   | 'getPageInfo'
+  | 'getRuntimeContext'
   | 'extract'
   | 'waitFor'
   | 'resize'
@@ -125,6 +126,7 @@ export type CapturePageToolArgs = {
 
 export type ReadPageToolArgs = Record<string, never>;
 export type PageInfoToolArgs = Record<string, never>;
+export type RuntimeContextToolArgs = Record<string, never>;
 
 export type EvaluateToolArgs = {
   script?: string;
@@ -209,6 +211,7 @@ export type ToolCallArgsMap = {
   fileUpload: BrowserFileUploadToolArgs;
   fillForm: BrowserFillFormToolArgs;
   getPageInfo: PageInfoToolArgs;
+  getRuntimeContext: RuntimeContextToolArgs;
   extract: BrowserExtractToolArgs;
   waitFor: BrowserWaitForToolArgs;
   resize: BrowserResizeToolArgs;

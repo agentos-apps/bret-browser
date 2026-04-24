@@ -47,7 +47,15 @@ describe('AgentExecutor', () => {
   function createExecutor(activeTab?: unknown) {
     const tabManager = {
       getActiveTab: vi.fn(() => activeTab ?? null),
-      getBrowserSettings: vi.fn(() => ({ searchEngine: 'google' })),
+      getBrowserSettings: vi.fn(() => ({
+        searchEngine: 'google',
+        language: 'system',
+        theme: 'system',
+        askBeforeDownload: true,
+        sendDoNotTrack: false,
+        blockThirdPartyCookies: false,
+        bookmarksBarMode: 'always',
+      })),
     }
     return {
       executor: new AgentExecutor(tabManager as never),
@@ -210,6 +218,15 @@ describe('AgentExecutor', () => {
       getConsoleMessages,
       getNetworkRequests,
       getDownloadRecords,
+      getBrowserSettings: vi.fn(() => ({
+        searchEngine: 'google',
+        language: 'system',
+        theme: 'system',
+        askBeforeDownload: true,
+        sendDoNotTrack: false,
+        blockThirdPartyCookies: false,
+        bookmarksBarMode: 'always',
+      })),
     }
     const executor = new AgentExecutor(tabManager as never)
 
@@ -255,6 +272,61 @@ describe('AgentExecutor', () => {
       success: true,
       extracted_content: '读取到 1 条下载记录。',
       metadata: { records: [{ filename: 'a.txt' }], totalCount: 1 },
+    })
+  })
+
+  it('getRuntimeContext 返回当前时间、时区、浏览器语言和活动标签页摘要', async () => {
+    const activeTab = {
+      id: 7,
+      title: 'Example Domain',
+      url: 'https://example.com',
+      loadingState: 'idle',
+      securityLevel: 'secure',
+    }
+    const { executor } = createExecutor(activeTab)
+
+    const result = await executor.executeTool({
+      name: 'getRuntimeContext',
+      args: {},
+    })
+
+    expect(result.success).toBe(true)
+    expect(result.extracted_content).toContain('Current time:')
+    expect(result.extracted_content).toContain('Browser language:')
+    expect(result.extracted_content).toContain('Search engine: google')
+    expect(result.metadata).toMatchObject({
+      runtimeContext: {
+        currentTime: {
+          iso: expect.any(String),
+          local: expect.any(String),
+          timezone: expect.any(String),
+          offsetMinutes: expect.any(Number),
+          unixMs: expect.any(Number),
+        },
+        browserLanguage: {
+          configured: 'system',
+          resolved: expect.any(String),
+          locale: expect.any(String),
+        },
+        browserSettings: {
+          searchEngine: 'google',
+          theme: 'system',
+          askBeforeDownload: true,
+          sendDoNotTrack: false,
+          blockThirdPartyCookies: false,
+          bookmarksBarMode: 'always',
+        },
+        system: {
+          platform: expect.any(String),
+        },
+        activeTab: {
+          id: 7,
+          title: 'Example Domain',
+          url: 'https://example.com',
+          loadingState: 'idle',
+          securityLevel: 'secure',
+        },
+      },
     })
   })
 
