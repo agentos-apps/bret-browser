@@ -50,9 +50,34 @@ const NotSecureIcon = () => (
   </svg>
 );
 
-const OmniboxSecurityIcon: React.FC<{ securityLevel?: TabSecurityLevel; url?: string }> = ({ securityLevel, url }) => {
+const OmniboxSecurityIcon: React.FC<{ securityLevel?: TabSecurityLevel; url?: string; favicon?: string }> = ({ securityLevel, url, favicon }) => {
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [favicon, url]);
+
   const internalPageIcon = getInternalPageIconUrl(url);
+  const preferredInternalIcon = typeof favicon === 'string' && favicon.trim()
+    ? favicon.trim()
+    : internalPageIcon;
   if (internalPageIcon) {
+    if (preferredInternalIcon && !hasError) {
+      return (
+        <img
+          src={preferredInternalIcon}
+          className="w-[18px] h-[18px] flex-shrink-0"
+          alt=""
+          aria-hidden="true"
+          onError={() => {
+            if (preferredInternalIcon !== internalPageIcon) {
+              setHasError(true);
+            }
+          }}
+        />
+      );
+    }
+
     return <img src={internalPageIcon} className="w-[18px] h-[18px] flex-shrink-0" alt="" aria-hidden="true" />;
   }
 
@@ -713,7 +738,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({
         onClick={handleOpenSiteInfo}
         title={t('omnibox.secureConnection')}
       >
-        <OmniboxSecurityIcon securityLevel={activeTab?.securityLevel} url={activeTab?.url} />
+        <OmniboxSecurityIcon securityLevel={activeTab?.securityLevel} url={activeTab?.url} favicon={activeTab?.favicon} />
       </button>
 
       <div className="relative flex-1 h-full">

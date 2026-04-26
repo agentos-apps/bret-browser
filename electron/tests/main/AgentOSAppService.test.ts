@@ -84,6 +84,7 @@ describe('AgentOSAppService', () => {
     })
 
     await service.start()
+    expect(snapshots[1]).toEqual({ status: 'reconnecting', attempt: 0 })
     await service.reconnect()
 
     expect(service.getConnectionSnapshot()).toEqual({ status: 'reconnecting', attempt: 0 })
@@ -116,6 +117,19 @@ describe('AgentOSAppService', () => {
       status: 'disconnected',
       attempt: 3,
       error: 'network lost',
+    })
+  })
+
+  it('启动失败时会回退为 disconnected 并附带错误', async () => {
+    mocks.registerBundleMock.mockRejectedValueOnce(new Error('boot failed'))
+    const service = new AgentOSAppService()
+
+    await expect(service.start()).rejects.toThrow('boot failed')
+
+    expect(service.getConnectionSnapshot()).toEqual({
+      status: 'disconnected',
+      attempt: 0,
+      error: 'boot failed',
     })
   })
 })

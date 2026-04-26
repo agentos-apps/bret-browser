@@ -57,6 +57,11 @@ export class AgentOSAppService {
   async start(): Promise<void> {
     if (!this.startPromise) {
       this.startPromise = this.startInternal().catch((error) => {
+        this.updateConnectionSnapshot({
+          status: 'disconnected',
+          attempt: 0,
+          error: error instanceof Error ? error.message : String(error),
+        })
         this.startPromise = null
         throw error
       })
@@ -113,6 +118,10 @@ export class AgentOSAppService {
   }
 
   private async startInternal(): Promise<void> {
+    this.updateConnectionSnapshot({
+      status: 'reconnecting',
+      attempt: 0,
+    })
     this.ensureConnectionLogging()
 
     const auth = await this.sdk.agentos.registerBundle({

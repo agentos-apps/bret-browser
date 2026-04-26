@@ -101,6 +101,10 @@ export class BrowserModeRuntime {
       localAgentService,
     })
 
+    void this.getAgentOSAppService().start().catch((error) => {
+      console.error('[AgentOS appkit] failed to auto-start on browser mode enter', error)
+    })
+
     shellViewManager.broadcast('browser:settings:update', tabManager.getBrowserSettings())
     shellViewManager.broadcast('agentos:connection:update', this.getAgentOSAppService().getConnectionSnapshot())
 

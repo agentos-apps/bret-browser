@@ -1790,6 +1790,7 @@
     <script src="./vendor-marked.umd.js"></script>
     <script>
       const agentApi = runtimeWindow.agentAPI || rootWindow.agentAPI || null
+      const browserApi = runtimeWindow.browserAPI || rootWindow.browserAPI || null
       const NEW_SESSION_KEY = '__new__'
       const state = {
         sessions: [],
@@ -3872,6 +3873,19 @@
         openSessionContextMenu(sessionId, event.clientX, event.clientY)
       })
 
+      function openLinkInAppNewTab(href) {
+        if (!href) return false
+        if (agentApi && typeof agentApi.openUrlInNewTab === 'function') {
+          agentApi.openUrlInNewTab(href)
+          return true
+        }
+        if (browserApi && typeof browserApi.createTab === 'function') {
+          browserApi.createTab(href)
+          return true
+        }
+        return false
+      }
+
       mainBodyEl.addEventListener('click', (event) => {
         const link = event.target.closest('a[href]')
         if (link && mainBodyEl.contains(link)) {
@@ -3879,11 +3893,10 @@
           if (href) {
             event.preventDefault()
             event.stopPropagation()
-            if (window.agentAPI && typeof window.agentAPI.openUrlInNewTab === 'function') {
-              window.agentAPI.openUrlInNewTab(href)
+            if (openLinkInAppNewTab(href)) {
               return
             }
-            window.open(href, '_blank', 'noopener,noreferrer')
+            window.location.assign(href)
             return
           }
         }

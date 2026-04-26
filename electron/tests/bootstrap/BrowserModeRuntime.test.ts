@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
   const closeAllTabsMock = vi.fn()
   const getActiveTabMock = vi.fn()
   const setBrowserShortcutActionsTabManagerMock = vi.fn()
+  const agentOSStartMock = vi.fn(async () => undefined)
 
   return {
     initializeShellViewManagerMock,
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => {
     closeAllTabsMock,
     getActiveTabMock,
     setBrowserShortcutActionsTabManagerMock,
+    agentOSStartMock,
     shellViewManagerInstance: {
       initialize: initializeShellViewManagerMock,
       broadcast: broadcastShellViewManagerMock,
@@ -145,6 +147,11 @@ describe('BrowserModeRuntime', () => {
       getState: () => state as never,
       patchState,
       getManagerContext: () => ({ tabManager: state.tabManager } as never),
+      getAgentOSAppService: () => ({
+        start: mocks.agentOSStartMock,
+        getConnectionSnapshot: () => ({ status: 'reconnecting', attempt: 0 }),
+        sdk: {},
+      } as never),
     })
 
     await runtime.enter()
@@ -153,6 +160,8 @@ describe('BrowserModeRuntime', () => {
     expect(win.setResizable).toHaveBeenCalledWith(true)
     expect(mocks.initializeShellViewManagerMock).toHaveBeenCalled()
     expect(mocks.broadcastShellViewManagerMock).toHaveBeenCalledWith('shell:window:metrics', { width: 1440, height: 900 })
+    expect(mocks.agentOSStartMock).toHaveBeenCalled()
+    expect(mocks.broadcastShellViewManagerMock).toHaveBeenCalledWith('agentos:connection:update', { status: 'reconnecting', attempt: 0 })
     expect(appWindow.setupResizeHandler).toHaveBeenCalled()
     expect(win.show).toHaveBeenCalled()
     expect(mocks.createTabMock).toHaveBeenCalled()
