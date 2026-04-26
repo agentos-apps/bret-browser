@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => {
   const viewInstances: any[] = []
 
   const appGetPathMock = vi.fn(() => '/tmp/bret-tests')
-  const shellOpenExternalMock = vi.fn()
+  const shellOpenExternalMock = vi.fn(async () => {})
   const loadSettingsFromDiskMock = vi.fn(() => ({
     searchEngine: 'google',
     homePage: 'https://example.com',
@@ -297,6 +297,75 @@ describe('TabManager', () => {
     ])
     expect(broadcastToUI).toHaveBeenCalledWith('tab:created', expect.objectContaining({ id: 1 }))
     expect(broadcastToUI).toHaveBeenCalledWith('tab:active', { id: 1 })
+  })
+
+  it('站点请求弹窗窗口时仍统一改为新标签页打开', () => {
+    const { manager } = createManager()
+
+    const firstTab = manager.createTab('https://origin.example')
+    const openHandler = (firstTab.view.webContents.setWindowOpenHandler as any).mock.calls[0]?.[0]
+    expect(typeof openHandler).toBe('function')
+
+    const result = openHandler({
+      url: 'https://login.example/oauth',
+      disposition: 'new-window',
+      features: 'popup=yes,width=720,height=640',
+    })
+
+    expect(result).toEqual(expect.objectContaining({ action: 'allow' }))
+    const childWebContents = result.createWindow({
+      webPreferences: {
+        sandbox: false,
+      },
+    })
+    expect(childWebContents).toBeTruthy()
+    expect(manager.listTabs()).toHaveLength(2)
+    expect(manager.listTabs()[1]).toEqual(expect.objectContaining({
+      url: 'https://login.example/oauth',
+    }))
+    expect(manager.getActiveTabId()).toBe(2)
+  })
+
+  it('外部协议仍交给系统处理而不是在应用内开标签页', () => {
+    const { manager } = createManager()
+
+    const firstTab = manager.createTab('https://origin.example')
+    const openHandler = (firstTab.view.webContents.setWindowOpenHandler as any).mock.calls[0]?.[0]
+    expect(typeof openHandler).toBe('function')
+
+    const result = openHandler({
+      url: 'mailto:test@example.com',
+      disposition: 'new-window',
+      features: 'popup=yes,width=720,height=640',
+    })
+
+    expect(result).toEqual({ action: 'deny' })
+    expect(mocks.shellOpenExternalMock).toHaveBeenCalledWith('mailto:test@example.com')
+    expect(manager.listTabs()).toHaveLength(1)
+  })
+
+  it('子窗口自关闭后会同步移除对应标签页，避免切换到已销毁视图', () => {
+    const { manager } = createManager()
+
+    const firstTab = manager.createTab('https://origin.example')
+    const openHandler = (firstTab.view.webContents.setWindowOpenHandler as any).mock.calls[0]?.[0]
+    const popupResult = openHandler({
+      url: 'https://login.example/oauth',
+      disposition: 'new-window',
+      features: 'popup=yes,width=720,height=640',
+    })
+    popupResult.createWindow({ webPreferences: {} })
+
+    expect(manager.listTabs()).toHaveLength(2)
+    const popupTab = manager.listTabs()[1]
+    const popupView = mocks.viewInstances[1]
+    popupView.webContents.isDestroyed.mockReturnValue(true)
+    popupView.webContents.emit('destroyed')
+
+    expect(manager.listTabs()).toHaveLength(1)
+    expect(manager.getActiveTabId()).toBe(1)
+    expect(manager.listTabs()[0]).toEqual(expect.objectContaining({ url: 'https://origin.example' }))
+    expect(() => manager.setActiveTab(1)).not.toThrow()
   })
 
   it('切换活动标签页时移除旧视图并应用新布局', () => {

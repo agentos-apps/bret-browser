@@ -104,6 +104,10 @@ export class TabManager {
   private pendingChromeRestoreTimer: ReturnType<typeof setTimeout> | null = null
   private readonly setChromeTransitionCover?: (cover: { visible: boolean; height: number; color: string } | null) => void
 
+  private isViewDestroyed(view: WebContentsView) {
+    return view.webContents.isDestroyed()
+  }
+
   constructor(
     window: BrowserWindow,
     layoutManager: ViewLayoutManager,
@@ -694,22 +698,18 @@ export class TabManager {
     }
   }
 
-  private shouldOpenInPopup(details: { disposition?: string; features?: string }) {
-    const disposition = (details.disposition || '').toLowerCase()
-    const features = (details.features || '').toLowerCase()
-
-    if (disposition === 'new-window') return true
-    if (features.includes('popup')) return true
-    if (features.includes('width=')) return true
-    if (features.includes('height=')) return true
-    return false
-  }
-
-  createTab(url?: string) {
+  createTab(
+    url?: string,
+    options?: {
+      view?: WebContentsView
+      activate?: boolean
+      skipInitialLoad?: boolean
+    },
+  ) {
     // 默认打开新标签页
     const resolvedTarget = this.resolveTargetUrl(url || this.newTabUrl)
     
-    const view = new WebContentsView({
+    const view = options?.view ?? new WebContentsView({
       webPreferences: {
         preload: PRELOAD_PATH,
         nodeIntegration: false,
@@ -727,13 +727,30 @@ export class TabManager {
     view.webContents.setWindowOpenHandler((details) => {
       const { url } = details
       if (this.isSupportedNavigationUrl(url)) {
-        if (this.shouldOpenInPopup(details)) {
-          return { action: 'allow' }
+        return {
+          action: 'allow',
+          createWindow: (windowOptions) => {
+            const childView = new WebContentsView({
+              ...windowOptions,
+              webPreferences: {
+                ...(windowOptions.webPreferences || {}),
+                preload: PRELOAD_PATH,
+                nodeIntegration: false,
+                contextIsolation: true,
+                sandbox: true,
+              },
+            })
+            const childTab = this.createTab(url, {
+              view: childView,
+              activate: details.disposition !== 'background-tab',
+              skipInitialLoad: true,
+            })
+            return childTab.view.webContents
+          },
         }
-        this.createTab(url)
       } else {
         // External protocols (mailto, tel, etc.)
-        shell.openExternal(url)
+        void shell.openExternal(url).catch(() => {})
       }
       return { action: 'deny' }
     })
@@ -773,7 +790,9 @@ export class TabManager {
 
     // Load URL
     this.attachSecurityStateTracking(tab)
-    view.webContents.loadURL(resolvedTarget.loadUrl)
+    if (!options?.skipInitialLoad) {
+      view.webContents.loadURL(resolvedTarget.loadUrl)
+    }
 
     view.webContents.on('did-start-loading', () => {
       this.updateTabHoveredLink(tab, '')
@@ -908,6 +927,10 @@ export class TabManager {
       }
     })
 
+    view.webContents.on('destroyed', () => {
+      this.handleDestroyedTab(id)
+    })
+
     // Console messages
     view.webContents.on('console-message', (event: any) => {
       const payload = event && typeof event === 'object' ? event : {}
@@ -940,7 +963,9 @@ export class TabManager {
     })
     
     // 始终激活新创建的标签页
-    this.setActiveTab(id)
+    if (options?.activate !== false) {
+      this.setActiveTab(id)
+    }
     
     return tab
   }
@@ -950,6 +975,10 @@ export class TabManager {
 
     const previousTabId = this.activeTabId
     const newTab = this.tabs.get(id)!
+    if (this.isViewDestroyed(newTab.view)) {
+      this.handleDestroyedTab(id)
+      return
+    }
     this.updateTabHoveredLink(newTab, '')
 
     // 1. Add the new page view first so the window background never leaks through during tab switches.
@@ -1085,6 +1114,48 @@ export class TabManager {
     }
 
     // 4. Notify Renderer
+    this.sendToUI('tab:destroyed', { id })
+  }
+
+  private handleDestroyedTab(id: number) {
+    const destroyedTab = this.tabs.get(id)
+    if (!destroyedTab) return
+
+    if (this.activeTabId === id) {
+      if (this.canMutateWindowContentView()) {
+        try {
+          this.window.contentView.removeChildView(destroyedTab.view)
+        } catch {
+          // Ignore detach failures for already-destroyed child views.
+        }
+      }
+      this.activeTabId = null
+    }
+
+    this.tabs.delete(id)
+    this.consoleLogs.delete(id)
+    this.networkLogs.delete(id)
+    this.webContentsIdToTabId.delete(destroyedTab.view.webContents.id)
+    this.findInPageStateByTabId.delete(id)
+    if (this.htmlFullscreenTabId === id) {
+      this.htmlFullscreenTabId = null
+      this.layoutManager.updateMetrics({ chromeHidden: false })
+    }
+
+    if (this.tabs.size === 0) {
+      this.clearPendingChromeRestoreTimer()
+      this.findInPageVisible = false
+      this.sendToUI('overlay:find:hide')
+      this.sendToUI('tab:destroyed', { id })
+      return
+    }
+
+    if (this.activeTabId === null) {
+      const remainingIds = Array.from(this.tabs.keys())
+      const nextId = remainingIds[remainingIds.length - 1]
+      this.setActiveTab(nextId)
+    }
+
     this.sendToUI('tab:destroyed', { id })
   }
 
