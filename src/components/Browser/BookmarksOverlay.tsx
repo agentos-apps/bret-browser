@@ -67,6 +67,8 @@ export function BookmarksOverlay({ payload, viewport, onClose, contained = false
   const [contextTarget, setContextTarget] = useState<{ item: BookmarkOverlayItem; x: number; y: number } | null>(null)
   const titleInputRef = useRef<HTMLInputElement | null>(null)
   const lastDialogKeyRef = useRef<string | null>(null)
+  const isDialogComposingRef = useRef(false)
+  const dialogCompositionEndTimeoutRef = useRef<number | null>(null)
   const dragInProgressRef = useRef(false)
   const pendingDragRef = useRef<{ id: string; startX: number; startY: number } | null>(null)
 
@@ -152,6 +154,14 @@ export function BookmarksOverlay({ payload, viewport, onClose, contained = false
       lastDialogKeyRef.current = null
     }
   }, [dialogState])
+
+  useEffect(() => {
+    return () => {
+      if (dialogCompositionEndTimeoutRef.current !== null) {
+        window.clearTimeout(dialogCompositionEndTimeoutRef.current)
+      }
+    }
+  }, [])
 
   const menuStyle = useMemo<React.CSSProperties | undefined>(() => {
     if (!payload) return undefined
@@ -284,6 +294,37 @@ export function BookmarksOverlay({ payload, viewport, onClose, contained = false
     await window.browserAPI?.addBookmarkFolder({ title, folderId: dialogState.folderId ?? null })
     setDialogState(null)
     onClose()
+  }
+
+  const handleDialogCompositionStart = () => {
+    if (dialogCompositionEndTimeoutRef.current !== null) {
+      window.clearTimeout(dialogCompositionEndTimeoutRef.current)
+      dialogCompositionEndTimeoutRef.current = null
+    }
+    isDialogComposingRef.current = true
+  }
+
+  const handleDialogCompositionEnd = () => {
+    dialogCompositionEndTimeoutRef.current = window.setTimeout(() => {
+      isDialogComposingRef.current = false
+      dialogCompositionEndTimeoutRef.current = null
+    }, 0)
+  }
+
+  const handleDialogInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || isDialogComposingRef.current || event.nativeEvent.keyCode === 229) {
+      return
+    }
+
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      void submitDialog()
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setDialogState(null)
+      onClose()
+    }
   }
 
   const getContextActions = (targetItem: BookmarkOverlayItem | null | undefined) => {
@@ -501,17 +542,9 @@ export function BookmarksOverlay({ payload, viewport, onClose, contained = false
                   const nextTitle = event.target.value
                   setDialogState((current) => current ? { ...current, title: nextTitle } : current)
                 }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    void submitDialog()
-                  }
-                  if (event.key === 'Escape') {
-                    event.preventDefault()
-                    setDialogState(null)
-                    onClose()
-                  }
-                }}
+                onCompositionStart={handleDialogCompositionStart}
+                onCompositionEnd={handleDialogCompositionEnd}
+                onKeyDown={handleDialogInputKeyDown}
                 className="w-full h-[40px] px-3 rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] text-[14px] text-[var(--text)] outline-none focus:border-[rgba(32,93,234,0.5)]"
               />
             </div>
@@ -528,17 +561,9 @@ export function BookmarksOverlay({ payload, viewport, onClose, contained = false
                       ? { ...current, url: nextUrl }
                       : current)
                   }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      void submitDialog()
-                    }
-                    if (event.key === 'Escape') {
-                      event.preventDefault()
-                      setDialogState(null)
-                      onClose()
-                    }
-                  }}
+                  onCompositionStart={handleDialogCompositionStart}
+                  onCompositionEnd={handleDialogCompositionEnd}
+                  onKeyDown={handleDialogInputKeyDown}
                   className="w-full h-[40px] px-3 rounded-[12px] border border-[var(--line)] bg-[var(--surface-alt)] text-[14px] text-[var(--text)] outline-none focus:border-[rgba(32,93,234,0.5)]"
                 />
               </div>
