@@ -207,6 +207,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({
   const focusRetryTimeoutRef = useRef<number | null>(null);
   const focusRetryTokenRef = useRef(0);
   const isComposingRef = useRef(false);
+  const compositionEndTimeoutRef = useRef<number | null>(null);
   const activeTabRef = useRef<Tab | null>(activeTab);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -530,6 +531,9 @@ export const Omnibox: React.FC<OmniboxProps> = ({
 
   useEffect(() => {
     return () => {
+      if (compositionEndTimeoutRef.current !== null) {
+        window.clearTimeout(compositionEndTimeoutRef.current);
+      }
       window.browserAPI?.hideOmnibox();
     };
   }, []);
@@ -756,10 +760,17 @@ export const Omnibox: React.FC<OmniboxProps> = ({
           value={urlInput}
           onChange={handleInputChange}
           onCompositionStart={() => {
+            if (compositionEndTimeoutRef.current !== null) {
+              window.clearTimeout(compositionEndTimeoutRef.current);
+              compositionEndTimeoutRef.current = null;
+            }
             isComposingRef.current = true;
           }}
           onCompositionEnd={() => {
-            isComposingRef.current = false;
+            compositionEndTimeoutRef.current = window.setTimeout(() => {
+              isComposingRef.current = false;
+              compositionEndTimeoutRef.current = null;
+            }, 0);
           }}
           onKeyDown={handleNavigate}
           onFocus={handleInputFocus}
