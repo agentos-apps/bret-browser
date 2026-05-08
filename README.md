@@ -114,10 +114,10 @@ Useful platform-specific build commands:
 - `pnpm build:mac:dmg`
 - `pnpm build:win`
 
-For the current macOS release build (`0.2.0`), artifacts are written to:
+For the current macOS release build (`0.2.1`), artifacts are written to:
 
 ```text
-build/release/0.2.0/
+build/release/0.2.1/
 ```
 
 ## Verification And Tests

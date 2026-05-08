@@ -1,4 +1,4 @@
-# Bret Browser 0.2.0 打包与发布说明
+# Bret Browser 0.2.1 打包与发布说明
 
 ## 目标
 
@@ -63,7 +63,7 @@ pnpm release:win
 ## 版本约定
 
 - 桌面端版本号以根目录 `package.json` 为唯一来源
-- 当前版本为 `0.2.0`
+- 当前版本为 `0.2.1`
 - 产物目录按版本分组输出到 `build/release/<version>/`
 
 ## 产物结构
@@ -117,7 +117,7 @@ Windows 典型产物：
 
 必须设置：
 
-- `BRET_UPDATE_BASE_URL=https://your-static-host/releases/0.2.0/`
+- `BRET_UPDATE_BASE_URL=https://your-static-host/releases/0.2.1/`
 
 要求：
 

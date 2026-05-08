@@ -114,10 +114,10 @@ pnpm build:web
 - `pnpm build:mac:dmg`
 - `pnpm build:win`
 
-当前 macOS 发布版本 `0.2.0` 的产物默认输出到：
+当前 macOS 发布版本 `0.2.1` 的产物默认输出到：
 
 ```text
-build/release/0.2.0/
+build/release/0.2.1/
 ```
 
 ## 校验与测试
