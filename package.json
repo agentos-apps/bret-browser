@@ -1,7 +1,7 @@
 {
   "name": "bret-browser",
   "productName": "Bret",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "main": "dist-electron/main/index.js",
   "description": "An AI-powered browser with agent control, built on Electron + React.",
   "author": "LiteVar",

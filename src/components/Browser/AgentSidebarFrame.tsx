@@ -6,9 +6,10 @@ interface AgentSidebarFrameProps {
   onResize: (width: number) => void;
   maxWidth?: number;
   theme?: 'light' | 'dark';
+  language?: 'en' | 'zh-CN';
 }
 
-export const AgentSidebarFrame: React.FC<AgentSidebarFrameProps> = ({ width, isOpen, onResize, maxWidth, theme }) => {
+export const AgentSidebarFrame: React.FC<AgentSidebarFrameProps> = ({ width, isOpen, onResize, maxWidth, theme, language }) => {
   const [isDragging, setIsDragging] = useState(false);
   const startXRef = useRef<number>(0);
   const startWidthRef = useRef<number>(0);
@@ -28,21 +29,23 @@ export const AgentSidebarFrame: React.FC<AgentSidebarFrameProps> = ({ width, isO
 
   useEffect(() => {
     const targetWindow = iframeRef.current?.contentWindow;
-    if (!targetWindow || !theme) return;
+    if (!targetWindow) return;
 
     targetWindow.postMessage({
-      type: 'bret:sidebar-theme:update',
+      type: 'bret:sidebar-settings:update',
       theme,
+      language,
     }, window.location.origin);
-  }, [theme, isOpen]);
+  }, [theme, language, isOpen]);
 
-  const syncThemeToFrame = () => {
+  const syncSettingsToFrame = () => {
     const targetWindow = iframeRef.current?.contentWindow;
-    if (!targetWindow || !theme) return;
+    if (!targetWindow) return;
 
     targetWindow.postMessage({
-      type: 'bret:sidebar-theme:update',
+      type: 'bret:sidebar-settings:update',
       theme,
+      language,
     }, window.location.origin);
   };
 
@@ -104,7 +107,7 @@ export const AgentSidebarFrame: React.FC<AgentSidebarFrameProps> = ({ width, isO
             title="Bret Agent Sidebar"
             src={frameSrc}
             className="w-full h-full border-0 bg-transparent"
-            onLoad={syncThemeToFrame}
+            onLoad={syncSettingsToFrame}
           />
         </div>
       </div>

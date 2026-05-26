@@ -23,7 +23,7 @@ export const SideViewApp: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [windowWidth, setWindowWidth] = useState<number | null>(null);
   const rafRef = useRef<number | null>(null);
-  const { theme } = useBrowserPreferences();
+  const { theme, language } = useBrowserPreferences();
 
   const updateLayout = useCallback(() => {
     window.browserAPI?.updateLayout({
@@ -94,6 +94,7 @@ export const SideViewApp: React.FC = () => {
         onResize={setSidebarWidth}
         maxWidth={windowWidth ? windowWidth * 0.5 : undefined}
         theme={theme}
+        language={language}
       />
     </div>
   );
