@@ -174,20 +174,26 @@ export class LocalAgentService {
 
   async listModels(): Promise<ModelListItem[]> {
     await this.ensureSdkReady()
-    const models = await this.sdk.llmkit.listModels()
+    const models = await this.sdk.modelkit.listModels()
     return models
-      .filter((model) => model.supportsTextInference)
-      .map((model) => ({
-        id: model.id,
-        name: model.name,
-        alias: model.alias,
-        description: model.description,
-        isRemote: model.isRemote,
-        isCustom: model.isCustom,
-        contextWindowSize: model.contextWindowSize,
-        isVisionLanguage: model.isVisionLanguage,
-        supportsTextInference: model.supportsTextInference,
-      }))
+      .filter((model) => model.task === 'chat')
+      .map((model) => {
+        const isVisionLanguage =
+          Boolean(model.capabilities?.vision) ||
+          (model.input ?? []).includes('image') ||
+          (model.input ?? []).includes('video')
+        return {
+          id: model.id,
+          name: model.name,
+          alias: model.alias,
+          description: model.description,
+          isRemote: Boolean(model.isRemote),
+          isCustom: Boolean(model.isCustom),
+          contextWindowSize: model.contextWindowSize,
+          isVisionLanguage,
+          supportsTextInference: true,
+        }
+      })
   }
 
   async startRun(
