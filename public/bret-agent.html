@@ -100,9 +100,13 @@
         if (settingsState.settings.theme === 'light' || settingsState.settings.theme === 'dark') {
           return settingsState.settings.theme
         }
+        const systemTheme = runtimeWindow.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        if (settingsState.settings.theme === 'system') {
+          return systemTheme
+        }
         const storedTheme = runtimeWindow.localStorage.getItem('bret-resolved-theme')
         if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme
-        return runtimeWindow.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        return systemTheme
       }
 
       const applyThemePreference = () => {
