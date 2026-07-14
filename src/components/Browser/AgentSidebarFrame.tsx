@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { AgentPageContext, AgentSidebarResumeIntent } from '../../../shared/agentPageContext';
 
 interface AgentSidebarFrameProps {
   width: number;
@@ -7,9 +8,11 @@ interface AgentSidebarFrameProps {
   maxWidth?: number;
   theme?: 'light' | 'dark';
   language?: 'en' | 'zh-CN';
+  activePageContext?: AgentPageContext | null;
+  resumeIntent?: AgentSidebarResumeIntent | null;
 }
 
-export const AgentSidebarFrame: React.FC<AgentSidebarFrameProps> = ({ width, isOpen, onResize, maxWidth, theme, language }) => {
+export const AgentSidebarFrame: React.FC<AgentSidebarFrameProps> = ({ width, isOpen, onResize, maxWidth, theme, language, activePageContext, resumeIntent }) => {
   const [isDragging, setIsDragging] = useState(false);
   const startXRef = useRef<number>(0);
   const startWidthRef = useRef<number>(0);
@@ -36,7 +39,18 @@ export const AgentSidebarFrame: React.FC<AgentSidebarFrameProps> = ({ width, isO
       theme,
       language,
     }, window.location.origin);
-  }, [theme, language, isOpen]);
+    targetWindow.postMessage({
+      type: 'bret:sidebar-context:update',
+      open: isOpen,
+      pageContext: activePageContext,
+    }, window.location.origin);
+    if (resumeIntent) {
+      targetWindow.postMessage({
+        type: 'bret:sidebar-resume',
+        intent: resumeIntent,
+      }, window.location.origin);
+    }
+  }, [theme, language, isOpen, activePageContext, resumeIntent]);
 
   const syncSettingsToFrame = () => {
     const targetWindow = iframeRef.current?.contentWindow;
@@ -47,6 +61,17 @@ export const AgentSidebarFrame: React.FC<AgentSidebarFrameProps> = ({ width, isO
       theme,
       language,
     }, window.location.origin);
+    targetWindow.postMessage({
+      type: 'bret:sidebar-context:update',
+      open: isOpen,
+      pageContext: activePageContext,
+    }, window.location.origin);
+    if (resumeIntent) {
+      targetWindow.postMessage({
+        type: 'bret:sidebar-resume',
+        intent: resumeIntent,
+      }, window.location.origin);
+    }
   };
 
   const frameSrc = useMemo(() => {

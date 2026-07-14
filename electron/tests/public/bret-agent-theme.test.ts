@@ -1,57 +1,184 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-
-type RuntimeWindowStub = {
-  localStorage: {
-    getItem: (key: string) => string | null
-  }
-  matchMedia: (query: string) => { matches: boolean }
-}
-
-function loadThemeResolver() {
-  const html = fs.readFileSync(path.resolve(process.cwd(), 'public/bret-agent.html'), 'utf8')
-  const match = html.match(/const getResolvedTheme = \(\) => \{([\s\S]*?)\n      \}/)
-
-  if (!match) {
-    throw new Error('Unable to find getResolvedTheme in public/bret-agent.html')
-  }
-
-  return (settingsTheme: string | undefined, storedTheme: string | null, systemDark: boolean) => {
-    const settingsState = { settings: { theme: settingsTheme } }
-    const runtimeWindow: RuntimeWindowStub = {
-      localStorage: {
-        getItem: () => storedTheme,
-      },
-      matchMedia: () => ({ matches: systemDark }),
-    }
-    const createResolver = new Function(
-      'settingsState',
-      'runtimeWindow',
-      `return () => {${match[1]}\n      }`,
-    ) as (
-      settingsState: { settings: { theme: string | undefined } },
-      runtimeWindow: RuntimeWindowStub,
-    ) => () => 'light' | 'dark'
-
-    return createResolver(settingsState, runtimeWindow)()
-  }
-}
+import { getResolvedTheme } from '../../../src/agent/theme'
+import { COPY, formatElapsedDuration, processMessagesToStages, type HistoryMessage } from '../../../src/agent/data'
 
 describe('bret-agent theme resolution', () => {
-  const resolveTheme = loadThemeResolver()
-
   it('uses the current system theme instead of a stale resolved-theme cache', () => {
-    expect(resolveTheme('system', 'light', true)).toBe('dark')
-    expect(resolveTheme('system', 'dark', false)).toBe('light')
+    expect(getResolvedTheme('system', 'light', true)).toBe('dark')
+    expect(getResolvedTheme('system', 'dark', false)).toBe('light')
   })
 
   it('keeps the resolved-theme cache as a bootstrap fallback before settings arrive', () => {
-    expect(resolveTheme(undefined, 'dark', false)).toBe('dark')
+    expect(getResolvedTheme(undefined, 'dark', false)).toBe('dark')
   })
 
   it('honors an explicitly selected theme', () => {
-    expect(resolveTheme('light', 'dark', true)).toBe('light')
-    expect(resolveTheme('dark', 'light', false)).toBe('dark')
+    expect(getResolvedTheme('light', 'dark', true)).toBe('light')
+    expect(getResolvedTheme('dark', 'light', false)).toBe('dark')
+  })
+})
+
+describe('bret-agent server-backed history', () => {
+  const app = fs.readFileSync(path.resolve(process.cwd(), 'src/agent/AgentApp.tsx'), 'utf8')
+  const data = fs.readFileSync(path.resolve(process.cwd(), 'src/agent/data.ts'), 'utf8')
+
+  it('loads summary history and process details through AgentOS', () => {
+    expect(app).toContain('agentApi.getHistorySummary')
+    expect(app).toContain('agentApi.getHistoryProcess')
+    expect(data).toContain("displayType: 'process'")
+  })
+
+  it('does not persist message snapshots in the local session catalog', () => {
+    expect(app).not.toContain('agentApi.upsertSession')
+    expect(app).not.toContain('persistSession(')
+    expect(app).not.toContain('sessionRolledOver')
+  })
+
+  it('loads the newest server session when no active view was persisted', () => {
+    expect(app).toContain('currentId || next[0]?.id || null')
+  })
+
+  it('keeps the live transcript when a completed run refreshes the session catalog', () => {
+    expect(app).toContain('isDraftSessionViewRef.current')
+    expect(app).toContain('refreshSessions(sessionId, { reloadHistory: false })')
+  })
+
+  it('restores website sessions by site context while preserving manual new chats', () => {
+    const frame = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Browser/AgentSidebarFrame.tsx'), 'utf8')
+    const sideView = fs.readFileSync(path.resolve(process.cwd(), 'src/views/SideViewApp.tsx'), 'utf8')
+    expect(frame).toContain("type: 'bret:sidebar-context:update'")
+    expect(sideView).toContain('createAgentPageContext(activeTab)')
+    expect(app).toContain("surface === 'sidebar'")
+    expect(app).toContain('resolveActiveSiteSession')
+    expect(app).toContain('manualDraftRef.current')
+  })
+
+  it('isolates sidebar context by tab while keeping same-tab navigation continuous', () => {
+    expect(app).toContain('lastPageTabIdRef.current !== pageContext.tabId')
+    expect(app).toContain('if (!justOpened && !tabChanged)')
+    expect(app).toContain('bindSessionToActiveSite')
+    expect(app).toContain('manualDraftByTabIdRef')
+    expect(app).toContain('`${NEW_SESSION_KEY}:${surface}:${tabId')
+  })
+
+  it('waits for the website and history before consuming a sidebar resume intent', () => {
+    expect(app).toContain('restoreResumeIntentDraft(intent)')
+    expect(app).toContain("pageContext.loadingState !== 'idle'")
+    expect(app).toContain('const historyLoaded = await activateSession(resumeIntent.sessionId)')
+    expect(app).toContain('await sendMessage(resumeIntent.message')
+    expect(app).toContain("type: 'bret:sidebar-resume:consumed'")
+  })
+
+  it('shows website favicons in the header and fullpage session list', () => {
+    expect(app).toContain('<SessionFavicon src={session.favicon}')
+    expect(app).toContain('<SessionFavicon src={pageContext?.favicon}')
+  })
+
+  it('keeps the composer between two and ten text rows', () => {
+    expect(app).toContain('const COMPOSER_MIN_ROWS = 2')
+    expect(app).toContain('const COMPOSER_MAX_ROWS = 10')
+    expect(app).toContain('rows={COMPOSER_MIN_ROWS}')
+    expect(app).toContain('h-12 min-h-12 max-h-60')
+    expect(app).toContain("textarea.style.height = '0px'")
+    expect(app).toContain('new ResizeObserver(resizeForWidth)')
+  })
+})
+
+describe('bret-agent structured process stages', () => {
+  const message = (patch: Partial<HistoryMessage>): HistoryMessage => ({
+    sessionId: 'root-session',
+    originalTaskId: 'turn-1',
+    taskId: 'task-1',
+    role: 'agent',
+    to: 'user',
+    type: 'text',
+    content: '',
+    createTime: '2026-07-14T00:00:00.000Z',
+    ...patch,
+  })
+
+  it('filters internal status and system prompt messages', () => {
+    const stages = processMessagesToStages([
+      message({ role: 'system', content: 'You are Bret, internal system prompt.' }),
+      message({ type: 'taskStatus', content: { status: 'start' } }),
+      message({ type: 'reasoning', content: 'Inspect the active page.' }),
+      message({ type: 'taskStatus', content: { status: 'done' } }),
+    ], 'root-session')
+
+    expect(stages).toHaveLength(1)
+    expect(stages[0]).toMatchObject({ type: 'reasoning', text: 'Inspect the active page.' })
+  })
+
+  it('pairs function calls and returns into a completed tool card', () => {
+    const stages = processMessagesToStages([
+      message({
+        type: 'functionCall',
+        content: { id: 'call-1', name: 'takeScreenshot', arguments: { fullPage: true } },
+      }),
+      message({
+        type: 'toolReturn',
+        content: { id: 'call-1', result: { ok: true, image: 'captured' } },
+        createTime: '2026-07-14T00:00:01.000Z',
+      }),
+    ], 'root-session')
+
+    expect(stages).toHaveLength(1)
+    expect(stages[0]).toMatchObject({
+      type: 'toolCall',
+      callId: 'call-1',
+      functionName: 'takeScreenshot',
+      arguments: { fullPage: true },
+      completed: true,
+      result: { ok: true, image: 'captured' },
+    })
+  })
+
+  it('keeps child-session answers as sub-agent results', () => {
+    const stages = processMessagesToStages([
+      message({
+        type: 'functionCall',
+        content: { id: 'call-sub', name: 'callSubAgent', arguments: { agentName: 'researcher' } },
+      }),
+      message({
+        sessionId: 'child-session',
+        parentTaskId: 'task-1',
+        taskId: 'child-task',
+        content: 'Research completed.',
+        createTime: '2026-07-14T00:00:02.000Z',
+      }),
+    ], 'root-session')
+
+    expect(stages[1]).toMatchObject({
+      type: 'agentResult',
+      text: 'Research completed.',
+      agentName: 'researcher',
+    })
+  })
+})
+
+describe('bret-agent process duration', () => {
+  it('formats elapsed seconds as localized hours, minutes, and seconds', () => {
+    expect(formatElapsedDuration(4, COPY['zh-CN'])).toBe('4秒')
+    expect(formatElapsedDuration(64, COPY['zh-CN'])).toBe('1分 4秒')
+    expect(formatElapsedDuration(3604, COPY['zh-CN'])).toBe('1时 0分 4秒')
+    expect(formatElapsedDuration(3604, COPY.en)).toBe('1h 0m 4s')
+  })
+})
+
+describe('bret-agent React entry', () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), 'bret-agent.html'), 'utf8')
+  const viteConfig = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8')
+
+  it('keeps the internal-page filename while mounting a React root', () => {
+    expect(html).toContain('<div id="root"></div>')
+    expect(html).toContain('src="/src/agent/main.tsx"')
+    expect(html).not.toContain('fetch(\'/@vite/client\'')
+  })
+
+  it('builds the agent as a stable secondary Vite entry', () => {
+    expect(viteConfig).toContain("'bret-agent': path.resolve(__dirname, 'bret-agent.html')")
+    expect(viteConfig).toContain("? 'assets/bret-agent.js'")
   })
 })

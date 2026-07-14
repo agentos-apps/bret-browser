@@ -19,7 +19,9 @@ describe('registerLayoutHandlers', () => {
         updateMetrics,
       },
       tabManager: {
-        getActiveTab: () => ({ url: 'https://example.com' }),
+        getActiveTab: () => ({ id: 9, url: 'https://example.com' }),
+        getSidebarOpenForTab: () => false,
+        setSidebarOpenForTab: vi.fn(),
         refreshLayout,
       },
       shellViewManager: {
@@ -53,7 +55,11 @@ describe('registerLayoutHandlers', () => {
         updateMetrics,
       },
       tabManager: {
-        getActiveTab: () => ({ url: 'bret://settings' }),
+        getActiveTab: () => ({ id: 9, url: 'bret://settings' }),
+        getSidebarOpenForTab: vi.fn()
+          .mockReturnValueOnce(false)
+          .mockReturnValueOnce(true),
+        setSidebarOpenForTab: vi.fn(),
         refreshLayout,
       },
       shellViewManager: {
@@ -89,7 +95,9 @@ describe('registerLayoutHandlers', () => {
         updateMetrics,
       },
       tabManager: {
-        getActiveTab: () => ({ url: 'file:///Applications/Bret.app/Contents/Resources/new-tab.html' }),
+        getActiveTab: () => ({ id: 9, url: 'file:///Applications/Bret.app/Contents/Resources/new-tab.html' }),
+        getSidebarOpenForTab: () => false,
+        setSidebarOpenForTab: vi.fn(),
         refreshLayout,
       },
       shellViewManager: {

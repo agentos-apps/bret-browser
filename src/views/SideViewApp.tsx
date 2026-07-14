@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AgentSidebarFrame } from '@/components/Browser/AgentSidebarFrame';
+import { useTabs } from '@/hooks/useTabs';
 import { useBrowserPreferences } from '@/settings/browserPreferences';
+import { createAgentPageContext, type AgentSidebarResumeIntent } from '../../shared/agentPageContext';
 
 const SIDEBAR_WIDTH_STORAGE_KEY = 'bret-sidebar-width';
 const DEFAULT_SIDEBAR_WIDTH = 620;
@@ -22,8 +24,18 @@ export const SideViewApp: React.FC = () => {
   const [sidebarWidth, setSidebarWidth] = useState(() => readStoredSidebarWidth());
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [windowWidth, setWindowWidth] = useState<number | null>(null);
+  const [resumeIntent, setResumeIntent] = useState<AgentSidebarResumeIntent | null>(null);
   const rafRef = useRef<number | null>(null);
   const { theme, language } = useBrowserPreferences();
+  const { tabs, activeTabId } = useTabs();
+  const activeTab = tabs.find((tab) => tab.id === activeTabId);
+  const activePageContext = useMemo(() => createAgentPageContext(activeTab), [
+    activeTab?.id,
+    activeTab?.url,
+    activeTab?.title,
+    activeTab?.favicon,
+    activeTab?.loadingState,
+  ]);
 
   const updateLayout = useCallback(() => {
     window.browserAPI?.updateLayout({
@@ -68,6 +80,9 @@ export const SideViewApp: React.FC = () => {
         setIsSidebarOpen(payload.open);
       }
     });
+    const removeResume = window.shellEventAPI.onAgentSidebarResume((intent) => {
+      if (intent?.intentId) setResumeIntent(intent);
+    });
     const removeWindowMetrics = window.shellEventAPI.onWindowMetrics((metrics) => {
       setWindowWidth(typeof metrics.width === 'number' ? metrics.width : null);
     });
@@ -78,12 +93,23 @@ export const SideViewApp: React.FC = () => {
     return () => {
       removeToggle();
       removeSet();
+      removeResume();
       removeWindowMetrics();
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
     };
+  }, []);
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.data?.type !== 'bret:sidebar-resume:consumed') return;
+      const intentId = typeof event.data.intentId === 'string' ? event.data.intentId : '';
+      setResumeIntent((current) => current?.intentId === intentId ? null : current);
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
   }, []);
 
   return (
@@ -95,6 +121,8 @@ export const SideViewApp: React.FC = () => {
         maxWidth={windowWidth ? windowWidth * 0.5 : undefined}
         theme={theme}
         language={language}
+        activePageContext={activePageContext}
+        resumeIntent={resumeIntent}
       />
     </div>
   );

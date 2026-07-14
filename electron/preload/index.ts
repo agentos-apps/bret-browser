@@ -1,6 +1,7 @@
 import { ipcRenderer, contextBridge } from 'electron'
 import { isAgentPage, isDownloadsPage, isHistoryPage, isSettingsPage, isShellViewPage, resolveDevServerOrigin } from './pageGuards'
 import type { BrowserSettings } from '../../shared/contracts/browserSettings'
+import type { AgentSidebarResumeIntent } from '../../shared/agentPageContext'
 import type { ToolCall } from '../main/agent-runtime/toolTypes'
 
 const DEV_SERVER_ORIGIN = resolveDevServerOrigin(process.env.VITE_DEV_SERVER_URL)
@@ -230,6 +231,7 @@ const browserBridge = {
 const shellEventBridge = {
   onSidebarToggle: (listener: () => void) => onIpcSignal('sidebar:toggle', listener),
   onSidebarSet: (listener: (payload: SidebarStatePayload) => void) => onIpcEvent('sidebar:set', listener),
+  onAgentSidebarResume: (listener: (payload: AgentSidebarResumeIntent) => void) => onIpcEvent('agent:sidebar-resume', listener),
   requestSidebarState: () => ipcRenderer.send('shell:sidebar:state:request'),
   onWindowMetrics: (listener: (payload: WindowMetricsPayload) => void) => onIpcEvent('shell:window:metrics', listener),
   requestWindowMetrics: () => ipcRenderer.send('shell:window:metrics:request'),
@@ -281,10 +283,14 @@ const agentBridge = {
   createSession: (options?: { surface?: 'sidebar' | 'fullpage' }) => ipcRenderer.invoke('agent:session:create', options),
   listSessions: () => ipcRenderer.invoke('agent:session:list'),
   getSession: (sessionId: string) => ipcRenderer.invoke('agent:session:get', sessionId),
-  prepareSession: (payload: { sessionId: string; surface?: 'sidebar' | 'fullpage' }) => ipcRenderer.invoke('agent:session:prepare', payload),
+  resolveActiveSiteSession: () => ipcRenderer.invoke('agent:session:resolve-active-site'),
+  bindSessionToActiveSite: (sessionId: string) => ipcRenderer.invoke('agent:session:bind-active-site', sessionId),
+  getHistorySummary: (payload: { sessionId: string; page?: number; pageSize?: number }) => ipcRenderer.invoke('agent:session:history-summary', payload),
+  getHistoryProcess: (payload: { sessionId: string; originalTaskId: string; page?: number; pageSize?: number }) => ipcRenderer.invoke('agent:session:history-process', payload),
   listModels: () => ipcRenderer.invoke('agent:model:list'),
-  upsertSession: (snapshot: unknown) => ipcRenderer.invoke('agent:session:upsert', snapshot),
+  renameSession: (payload: { sessionId: string; title: string }) => ipcRenderer.invoke('agent:session:rename', payload),
   deleteSession: (sessionId: string) => ipcRenderer.invoke('agent:session:delete', sessionId),
+  resumeSessionInSidebar: (payload: unknown) => ipcRenderer.invoke('agent:session:resume-sidebar', payload),
   startRun: (payload: unknown) => ipcRenderer.invoke('agent:run:start', payload),
   stopRun: (runId?: string) => ipcRenderer.invoke('agent:run:stop', runId),
   onStreamEvent: (listener: (payload: unknown) => void) => onIpcEvent('agent:stream-event', listener),
@@ -310,13 +316,14 @@ const platformBridge = {
 
 const currentUrl = parseCurrentUrl()
 const isShellPage = currentUrl ? isShellViewPage(currentUrl, DEV_SERVER_ORIGIN) : false
+const isAgentViewPage = currentUrl ? isAgentPage(currentUrl, DEV_SERVER_ORIGIN) : false
 
 if (currentUrl && isShellPage) {
   contextBridge.exposeInMainWorld('shellEventAPI', shellEventBridge)
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
   contextBridge.exposeInMainWorld('platformAPI', platformBridge)
-} else if (currentUrl && currentUrl.protocol === 'file:') {
+} else if (currentUrl && (currentUrl.protocol === 'file:' || isAgentViewPage)) {
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('platformAPI', platformBridge)
   if (isHistoryPage(currentUrl)) {
@@ -325,7 +332,7 @@ if (currentUrl && isShellPage) {
   if (isDownloadsPage(currentUrl)) {
     contextBridge.exposeInMainWorld('downloadsAPI', downloadsBridge)
   }
-  if (isAgentPage(currentUrl)) {
+  if (isAgentViewPage) {
     contextBridge.exposeInMainWorld('agentAPI', agentBridge)
   }
 }

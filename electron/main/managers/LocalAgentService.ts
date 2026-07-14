@@ -4,6 +4,7 @@ import {
   AgentEventType,
   AgentOSSDK,
   ContentType,
+  ModelTask,
   asJsonMap,
   ensureError,
   type AgentEvent,
@@ -12,13 +13,15 @@ import {
   type Capability,
   type Content,
   type FunctionCall,
+  type HistoryTurnSummary,
   type ToolReturn,
   type UserTask,
 } from 'agentos-sdk-ts'
 import { getOpenToolFunctionsForSurface, type AgentSurface } from '../agent-runtime/toolRegistry'
 import type { AgentExecutor } from './AgentExecutor'
-import { LocalAgentDatabase } from './LocalAgentDatabase'
+import { LocalAgentDatabase, type LocalAgentSession } from './LocalAgentDatabase'
 import { logMainInfo } from '../utils/logger'
+import type { AgentPageContext } from '../../../shared/agentPageContext'
 
 type MessageContext = {
   type?: string
@@ -46,22 +49,12 @@ type ModelListItem = {
   supportsTextInference: boolean
 }
 
-type SessionSnapshot = {
-  id: string
-  title: string
-  surface: AgentSurface
-  backendSessionId?: string
-  createdAt: number
-  updatedAt: number
-  messages: unknown[]
-}
-
 type ActiveRun = {
   runId: string
-  localSessionId: string
-  backendSessionId: string
+  rootSessionId: string
   sender: WebContents
   surface: AgentSurface
+  pageContext?: AgentPageContext
   aborted: boolean
   abortController: AbortController
   taskId?: string
@@ -88,9 +81,12 @@ type AgentToolCallStreamChunk = {
 }
 
 type AgentTextStreamChunk = {
-  type: 'message' | 'reasoning'
+  type: 'message' | 'reasoning' | 'agent_result'
   content?: string
   mode?: 'append' | 'replace'
+  sessionId?: string
+  taskId?: string
+  parentTaskId?: string
 }
 
 type AgentTaskStatusStreamChunk = {
@@ -114,7 +110,11 @@ export class LocalAgentService {
     private readonly sdk: AgentOSSDK = new AgentOSSDK({ baseUrl: DEFAULT_AGENTOS_BASE_URL, receiveTimeout: 0 }),
   ) {}
 
-  async createSession(sourceUrl?: string, requestedSurface?: AgentSurface): Promise<SessionSnapshot> {
+  async createSession(
+    sourceUrl?: string,
+    requestedSurface?: AgentSurface,
+    pageContext?: AgentPageContext | null,
+  ): Promise<LocalAgentSession> {
     await this.ensureSdkReady()
     const surface = requestedSurface || this.resolveSurface(sourceUrl)
     logMainInfo('LocalAgentService', '初始化会话能力', {
@@ -123,60 +123,57 @@ export class LocalAgentService {
       surface,
       tools: getOpenToolFunctionsForSurface(surface).map((tool) => tool.name),
     })
-    const backendSessionId = await this.initRemoteSession(surface)
-    return this.db.createSession(backendSessionId, surface)
+    const sessionId = await this.initRemoteSession(surface)
+    return this.db.createSession(sessionId, surface, surface === 'sidebar' ? pageContext : null)
   }
 
-  listSessions(): SessionSnapshot[] {
+  listSessions(): LocalAgentSession[] {
     return this.db.listSessions()
   }
 
-  getSession(sessionId: string): SessionSnapshot | null {
+  getSession(sessionId: string): LocalAgentSession | null {
     return this.db.getSession(sessionId)
   }
 
-  upsertSession(snapshot: SessionSnapshot): SessionSnapshot {
-    return this.db.upsertSession(snapshot)
+  findLatestSessionForSite(siteKey: string): LocalAgentSession | null {
+    return this.db.findLatestSessionBySiteKey(siteKey)
   }
 
-  async prepareSession(
-    sourceUrl: string | undefined,
-    requestedSurface: AgentSurface | undefined,
-    localSessionId: string,
-  ): Promise<{ session: SessionSnapshot; rolledOver: boolean } | null> {
+  bindSessionContext(sessionId: string, pageContext?: AgentPageContext | null): LocalAgentSession | null {
+    if (!pageContext) return this.db.getSession(sessionId)
+    return this.db.bindSessionContext(sessionId, pageContext)
+  }
+
+  renameSession(sessionId: string, title: string): LocalAgentSession | null {
+    return this.db.renameSession(sessionId, title)
+  }
+
+  async getHistorySummary(sessionId: string, page = 1, pageSize = 30): Promise<HistoryTurnSummary[]> {
     await this.ensureSdkReady()
-    const current = this.db.getSession(localSessionId)
-    if (!current) return null
-
-    const surface = requestedSurface || current.surface || this.resolveSurface(sourceUrl)
-    const backendSessionId = current.backendSessionId || current.id
-    const isValid = await this.validateRemoteSession(backendSessionId)
-    if (isValid) {
-      return {
-        session: {
-          ...current,
-          surface,
-          backendSessionId,
-        },
-        rolledOver: false,
-      }
-    }
-
-    return {
-      session: await this.rolloverSession(current, surface),
-      rolledOver: true,
-    }
+    if (!this.db.getSession(sessionId)) return []
+    return this.sdk.agentkit.historySummary({ sessionId, page, pageSize })
   }
 
-  deleteSession(sessionId: string): void {
+  async getHistoryProcess(sessionId: string, originalTaskId: string, page = 1, pageSize = 50): Promise<AgentMessage[]> {
+    await this.ensureSdkReady()
+    if (!this.db.getSession(sessionId)) return []
+    return this.sdk.agentkit.historyProcess({ sessionId, originalTaskId, page, pageSize })
+  }
+
+  async deleteSession(sessionId: string): Promise<void> {
+    await this.ensureSdkReady()
+    try {
+      await this.sdk.agentkit.clear({ sessionId })
+    } catch (error) {
+      if (!isSessionExpiredError(error)) throw error
+    }
     this.db.deleteSession(sessionId)
   }
 
   async listModels(): Promise<ModelListItem[]> {
     await this.ensureSdkReady()
-    const models = await this.sdk.modelkit.listModels()
+    const models = await this.sdk.modelkit.listModelsByTask(ModelTask.chat)
     return models
-      .filter((model) => model.task === 'chat')
       .map((model) => {
         const isVisionLanguage =
           Boolean(model.capabilities?.vision) ||
@@ -200,6 +197,7 @@ export class LocalAgentService {
     sender: WebContents,
     sourceUrl: string | undefined,
     requestedSurface: AgentSurface | undefined,
+    pageContext: AgentPageContext | null | undefined,
     input: {
       sessionId: string
       message: string
@@ -208,28 +206,39 @@ export class LocalAgentService {
       contexts?: MessageContext[]
       surface?: AgentSurface
     }
-  ): Promise<{ runId: string; sessionId: string; backendSessionId: string; sessionRolledOver: boolean }> {
+  ): Promise<{ runId: string; sessionId: string }> {
     await this.ensureSdkReady()
-    const prepared = await this.prepareSession(sourceUrl, requestedSurface, input.sessionId)
-    if (!prepared?.session) {
+    const session = this.db.getSession(input.sessionId)
+    if (!session) {
       throw new Error(`Session not found: ${input.sessionId}`)
     }
 
     const runId = randomUUID()
-    const surface = requestedSurface || input.surface || prepared.session.surface || this.resolveSurface(sourceUrl)
+    const surface = requestedSurface || input.surface || session.surface || this.resolveSurface(sourceUrl)
+    const title = session.title === '新聊天'
+      ? input.message.trim()
+        ? deriveSessionTitle(input.message)
+        : input.attachments?.length
+          ? '[图片]'
+          : undefined
+      : undefined
+    if (surface === 'sidebar' && pageContext) {
+      this.db.bindSessionContext(session.id, pageContext)
+    }
+    this.db.touchSession(session.id, { title, updatedAt: Date.now() })
     logMainInfo('LocalAgentService', '启动会话运行', {
-      sessionId: prepared.session.id,
-      backendSessionId: prepared.session.backendSessionId || prepared.session.id,
+      sessionId: session.id,
       sourceUrl,
       requestedSurface,
       surface,
+      ...(surface === 'sidebar' && pageContext ? { pageContext } : {}),
     })
     const activeRun: ActiveRun = {
       runId,
-      localSessionId: prepared.session.id,
-      backendSessionId: prepared.session.backendSessionId || prepared.session.id,
+      rootSessionId: session.id,
       sender,
       surface,
+      ...(surface === 'sidebar' && pageContext ? { pageContext } : {}),
       aborted: false,
       abortController: new AbortController(),
       streamedAssistantText: '',
@@ -239,13 +248,12 @@ export class LocalAgentService {
 
     void this.runAgent(activeRun, input).finally(() => {
       this.activeRuns.delete(runId)
+      this.db.touchSession(session.id, { updatedAt: Date.now() })
     })
 
     return {
       runId,
-      sessionId: prepared.session.id,
-      backendSessionId: prepared.session.backendSessionId || prepared.session.id,
-      sessionRolledOver: prepared.rolledOver,
+      sessionId: session.id,
     }
   }
 
@@ -284,7 +292,7 @@ export class LocalAgentService {
     activeRun.aborted = true
     activeRun.abortController.abort()
     void this.sdk.agentkit.stop({
-      sessionId: activeRun.backendSessionId,
+      sessionId: activeRun.rootSessionId,
       taskId: activeRun.taskId,
     }).catch(() => undefined)
   }
@@ -306,7 +314,7 @@ export class LocalAgentService {
         input.message,
         input.contexts,
         input.attachments,
-        activeRun.surface
+        activeRun.pageContext,
       )
 
       const stream = await this.openChatStream(activeRun, userTask)
@@ -346,29 +354,10 @@ export class LocalAgentService {
     }
   }
 
-  private async openChatStream(activeRun: ActiveRun, userTask: UserTask, allowRecovery = true): Promise<AsyncGenerator<AgentEvent>> {
-    try {
-      return await this.sdk.withAppAuthRetry((token) =>
-        Promise.resolve(this.sdk.agentKit.chat(token, activeRun.backendSessionId, userTask, activeRun.abortController.signal))
-      )
-    } catch (error) {
-      if (!allowRecovery || !isSessionExpiredError(error)) {
-        throw error
-      }
-
-      const snapshot = this.db.getSession(activeRun.localSessionId)
-      if (!snapshot) {
-        throw error
-      }
-      const updated = await this.rolloverSession(snapshot, activeRun.surface)
-      activeRun.backendSessionId = updated.backendSessionId || updated.id
-      this.sendChunk(activeRun, {
-        type: 'session_rollover',
-        sessionId: activeRun.localSessionId,
-        backendSessionId: activeRun.backendSessionId,
-      })
-      return await this.openChatStream(activeRun, userTask, false)
-    }
+  private async openChatStream(activeRun: ActiveRun, userTask: UserTask): Promise<AsyncGenerator<AgentEvent>> {
+    return this.sdk.withAppAuthRetry((token) =>
+      Promise.resolve(this.sdk.agentKit.chat(token, activeRun.rootSessionId, userTask, activeRun.abortController.signal))
+    )
   }
 
   private async initRemoteSession(surface: AgentSurface): Promise<string> {
@@ -379,36 +368,14 @@ export class LocalAgentService {
       : randomUUID()
   }
 
-  private async validateRemoteSession(sessionId: string): Promise<boolean> {
-    try {
-      await this.sdk.agentkit.history({ sessionId })
-      return true
-    } catch (error) {
-      if (isSessionExpiredError(error)) {
-        return false
-      }
-      throw error
-    }
-  }
-
-  private async rolloverSession(snapshot: SessionSnapshot, surface: AgentSurface): Promise<SessionSnapshot> {
-    const backendSessionId = await this.initRemoteSession(surface)
-    return this.db.upsertSession({
-      ...snapshot,
-      surface,
-      backendSessionId,
-      updatedAt: Date.now(),
-    })
-  }
-
   private buildUserTask(
     modelId: string | undefined,
     currentMessage: string,
     contexts?: MessageContext[],
     attachments?: ImageAttachment[],
-    _surface: AgentSurface = 'fullpage'
+    pageContext?: AgentPageContext
   ): UserTask {
-    const contextText = Array.isArray(contexts) && contexts.length > 0
+    const inheritedContextText = Array.isArray(contexts) && contexts.length > 0
       ? contexts
           .slice()
           .sort((a, b) => (b.priority || 0) - (a.priority || 0))
@@ -418,14 +385,12 @@ export class LocalAgentService {
           })
           .join('\n\n')
       : ''
-
-    const text = contextText
-      ? `${contextText}\n\n[User Request]\n${currentMessage}`
-      : currentMessage
+    const pageContextText = buildPageContextPrompt(pageContext)
+    const contextText = [pageContextText, inheritedContextText].filter(Boolean).join('\n\n')
 
     const content: Content[] = []
-    if (text.trim()) {
-      content.push({ type: ContentType.text, message: text })
+    if (currentMessage.trim()) {
+      content.push({ type: ContentType.text, message: currentMessage })
     }
 
     for (const attachment of attachments || []) {
@@ -437,6 +402,7 @@ export class LocalAgentService {
     return {
       content,
       isChunk: true,
+      extraSystemPrompt: contextText || undefined,
       llmConfig: modelId
         ? { modelId, supportsToolCall: true, supportsReasoning: true }
         : undefined,
@@ -511,14 +477,23 @@ export class LocalAgentService {
     if (loweredType.includes('reason')) {
       if (text) {
         activeRun.streamedReasoningText += text
-        this.sendTextChunk(activeRun, 'reasoning', text, 'append')
+        this.sendTextChunk(activeRun, 'reasoning', text, 'append', {
+          sessionId: chunk.sessionId,
+          taskId: chunk.taskId,
+          parentTaskId: chunk.parentTaskId,
+        })
       }
       return
     }
 
     if (loweredType.includes('text') && role === 'agent' && to === 'user' && text && !this.shouldSuppressAgentText(loweredType, text)) {
-      activeRun.streamedAssistantText += text
-      this.sendTextChunk(activeRun, 'message', text, 'append')
+      const isChildResult = isChildAgentOutput(chunk.sessionId, chunk.parentTaskId, activeRun.rootSessionId)
+      if (!isChildResult) activeRun.streamedAssistantText += text
+      this.sendTextChunk(activeRun, isChildResult ? 'agent_result' : 'message', text, 'append', {
+        sessionId: chunk.sessionId,
+        taskId: chunk.taskId,
+        parentTaskId: chunk.parentTaskId,
+      })
       return
     }
 
@@ -561,7 +536,11 @@ export class LocalAgentService {
     if (reasoningText && loweredType.includes('reason') && !this.shouldSuppressAgentText(loweredType, reasoningText)) {
       if (reasoningText !== activeRun.streamedReasoningText) {
         activeRun.streamedReasoningText = reasoningText
-        this.sendTextChunk(activeRun, 'reasoning', reasoningText, 'replace')
+        this.sendTextChunk(activeRun, 'reasoning', reasoningText, 'replace', {
+          sessionId: message.sessionId,
+          taskId: message.taskId,
+          parentTaskId: message.parentTaskId,
+        })
       }
       return
     }
@@ -570,16 +549,31 @@ export class LocalAgentService {
       if (contentText && !this.shouldSuppressAgentText(loweredType, contentText)) {
         if (contentText !== activeRun.streamedReasoningText) {
           activeRun.streamedReasoningText = contentText
-          this.sendTextChunk(activeRun, 'reasoning', contentText, 'replace')
+          this.sendTextChunk(activeRun, 'reasoning', contentText, 'replace', {
+            sessionId: message.sessionId,
+            taskId: message.taskId,
+            parentTaskId: message.parentTaskId,
+          })
         }
       }
       return
     }
 
     if (loweredType.includes('text') && role === 'agent' && to === 'user' && contentText && !this.shouldSuppressAgentText(loweredType, contentText)) {
-      if (contentText !== activeRun.streamedAssistantText) {
+      const isChildResult = isChildAgentOutput(message.sessionId, message.parentTaskId, activeRun.rootSessionId)
+      if (isChildResult) {
+        this.sendTextChunk(activeRun, 'agent_result', contentText, 'replace', {
+          sessionId: message.sessionId,
+          taskId: message.taskId,
+          parentTaskId: message.parentTaskId,
+        })
+      } else if (contentText !== activeRun.streamedAssistantText) {
         activeRun.streamedAssistantText = contentText
-        this.sendTextChunk(activeRun, 'message', contentText, 'replace')
+        this.sendTextChunk(activeRun, 'message', contentText, 'replace', {
+          sessionId: message.sessionId,
+          taskId: message.taskId,
+          parentTaskId: message.parentTaskId,
+        })
       }
     }
   }
@@ -591,6 +585,7 @@ export class LocalAgentService {
     }
 
     const functionCall = functionCallJson as FunctionCall
+    const callbackSessionId = resolveEventSessionId(payload, activeRun.rootSessionId)
     const args = functionCall.arguments && typeof functionCall.arguments === 'object' && !Array.isArray(functionCall.arguments)
       ? functionCall.arguments as Record<string, unknown>
       : {}
@@ -612,7 +607,7 @@ export class LocalAgentService {
     const agentVisibleResult = sanitizeToolResultForAgent(toolResult)
 
     await this.sdk.agentkit.callback({
-      sessionId: activeRun.backendSessionId,
+      sessionId: callbackSessionId,
       toolReturn: {
         id: functionCall.id,
         result: callbackResult,
@@ -661,8 +656,9 @@ export class LocalAgentService {
     type: AgentTextStreamChunk['type'],
     content: string,
     mode: AgentTextStreamChunk['mode'],
+    metadata: Pick<AgentTextStreamChunk, 'sessionId' | 'taskId' | 'parentTaskId'> = {},
   ): void {
-    const chunk: AgentTextStreamChunk = { type, content, mode }
+    const chunk: AgentTextStreamChunk = { type, content, mode, ...metadata }
     this.sendChunk(activeRun, chunk)
   }
 
@@ -799,8 +795,7 @@ export class LocalAgentService {
         ? {
             agentEventType: event?.agentEventType,
             runId: activeRun.runId,
-            sessionId: activeRun.localSessionId,
-            backendSessionId: activeRun.backendSessionId,
+            sessionId: activeRun.rootSessionId,
             type: typeof parsedRecord.type === 'string' ? parsedRecord.type : undefined,
             role: typeof parsedRecord.role === 'string' ? parsedRecord.role : undefined,
             to: typeof parsedRecord.to === 'string' ? parsedRecord.to : undefined,
@@ -810,8 +805,7 @@ export class LocalAgentService {
         : {
             agentEventType: event?.agentEventType,
             runId: activeRun.runId,
-            sessionId: activeRun.localSessionId,
-            backendSessionId: activeRun.backendSessionId,
+            sessionId: activeRun.rootSessionId,
             data: summarizeEventForLog(parsed),
           }
 
@@ -820,8 +814,7 @@ export class LocalAgentService {
       console.info('[AgentOS stream]', {
         agentEventType: event?.agentEventType,
         runId: activeRun.runId,
-        sessionId: activeRun.localSessionId,
-        backendSessionId: activeRun.backendSessionId,
+        sessionId: activeRun.rootSessionId,
         logError: ensureError(error).message,
       })
     }
@@ -1052,6 +1045,41 @@ function safeJsonParse(value: string): unknown {
   }
 }
 
+function resolveEventSessionId(payload: Record<string, unknown>, rootSessionId: string): string {
+  return typeof payload.sessionId === 'string' && payload.sessionId.trim()
+    ? payload.sessionId.trim()
+    : rootSessionId
+}
+
+function isChildAgentOutput(sessionId: unknown, parentTaskId: unknown, rootSessionId: string): boolean {
+  const normalizedSessionId = typeof sessionId === 'string' ? sessionId.trim() : ''
+  const normalizedParentTaskId = typeof parentTaskId === 'string' ? parentTaskId.trim() : ''
+  return Boolean(
+    normalizedParentTaskId ||
+    (normalizedSessionId && normalizedSessionId !== rootSessionId),
+  )
+}
+
+function deriveSessionTitle(message: string): string {
+  const firstLine = message
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean) || '新聊天'
+  return firstLine.length > 20 ? `${firstLine.slice(0, 20)}…` : firstLine
+}
+
+function buildPageContextPrompt(pageContext?: AgentPageContext): string {
+  if (!pageContext?.url || !pageContext.siteKey) return ''
+  return [
+    '[Current browser context — authoritative for this turn]',
+    `URL: ${pageContext.url}`,
+    `Domain: ${pageContext.siteKey}`,
+    ...(pageContext.title ? [`Title: ${pageContext.title}`] : []),
+    '',
+    'The page context above is current for this request. Do not assume that the website from an earlier turn is still active.',
+  ].join('\n')
+}
+
 function isSessionExpiredError(error: unknown): boolean {
   const message = ensureError(error).message
   const normalized = String(message || '').toLowerCase()
@@ -1079,7 +1107,10 @@ function isSessionExpiredError(error: unknown): boolean {
 }
 
 export const __testables = {
+  buildPageContextPrompt,
+  isChildAgentOutput,
   isSessionExpiredError,
   normalizeToolResultForCallback,
+  resolveEventSessionId,
   sanitizeToolResultForAgent,
 }

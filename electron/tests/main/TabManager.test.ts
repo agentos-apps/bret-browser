@@ -299,6 +299,114 @@ describe('TabManager', () => {
     expect(broadcastToUI).toHaveBeenCalledWith('tab:active', { id: 1 })
   })
 
+  it('按标签页隔离并在切换时恢复侧边栏状态', () => {
+    const { manager } = createManager()
+    const onActiveTabChanged = vi.fn()
+    manager.setActiveTabChangedHandler(onActiveTabChanged)
+
+    const first = manager.createTab('https://first.example')
+    manager.setSidebarOpenForTab(first.id, true)
+    const second = manager.createTab('https://second.example')
+
+    expect(manager.getSidebarOpenForTab(first.id)).toBe(true)
+    expect(manager.getSidebarOpenForTab(second.id)).toBe(false)
+    expect(onActiveTabChanged).toHaveBeenLastCalledWith(second, false)
+
+    manager.setActiveTab(first.id)
+    expect(onActiveTabChanged).toHaveBeenLastCalledWith(first, true)
+  })
+
+  it('同一标签页导航时保留侧边栏状态并通知新的页面上下文', () => {
+    const { manager } = createManager()
+    const onActiveTabChanged = vi.fn()
+    manager.setActiveTabChangedHandler(onActiveTabChanged)
+    const tab = manager.createTab('https://first.example')
+    manager.setSidebarOpenForTab(tab.id, true)
+
+    manager.loadURL(tab.id, 'https://second.example/path')
+
+    expect(manager.getSidebarOpenForTab(tab.id)).toBe(true)
+    expect(onActiveTabChanged).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: tab.id, url: 'https://second.example/path' }),
+      true,
+    )
+  })
+
+  it('开发模式下从 Vite 服务器加载 bret agent React 入口', () => {
+    const previousDevServerUrl = process.env.VITE_DEV_SERVER_URL
+    process.env.VITE_DEV_SERVER_URL = 'http://127.0.0.1:7777/'
+
+    try {
+      const { manager } = createManager()
+      const tab = manager.createTab('bret://agent?surface=fullpage')
+
+      expect(tab.url).toBe('bret://agent?surface=fullpage')
+      expect(tab.view.webContents.loadURL).toHaveBeenCalledWith(
+        'http://127.0.0.1:7777/bret-agent.html?surface=fullpage',
+      )
+
+      tab.view.webContents.emit(
+        'did-navigate',
+        {},
+        'http://127.0.0.1:7777/bret-agent.html?surface=fullpage',
+      )
+      expect(manager.listTabs()[0]?.url).toBe('bret://agent?surface=fullpage')
+    } finally {
+      if (previousDevServerUrl === undefined) {
+        delete process.env.VITE_DEV_SERVER_URL
+      } else {
+        process.env.VITE_DEV_SERVER_URL = previousDevServerUrl
+      }
+    }
+  })
+
+  it('重复打开 Bret Agent 时复用并激活已有标签页', () => {
+    const { manager } = createManager()
+    const first = manager.createTab('bret://agent')
+    manager.createTab('https://example.com')
+
+    const reused = manager.createTab('bret://agent?surface=fullpage')
+
+    expect(reused).toBe(first)
+    expect(manager.listTabs()).toHaveLength(2)
+    expect(manager.getActiveTabId()).toBe(first.id)
+    expect(first.view.webContents.loadURL).toHaveBeenCalledTimes(1)
+  })
+
+  it('导航到 Bret Agent 时复用已有标签页并把启动指令交给该实例', () => {
+    const { manager } = createManager()
+    const agentTab = manager.createTab('bret://agent')
+    const sourceTab = manager.createTab('https://example.com')
+    const promptUrl = 'bret://agent?prompt=hello&newSession=0&autoSend=1'
+
+    manager.loadURL(sourceTab.id, promptUrl)
+
+    expect(manager.listTabs()).toHaveLength(2)
+    expect(manager.getActiveTabId()).toBe(agentTab.id)
+    expect(sourceTab.url).toBe('https://example.com')
+    expect(agentTab.url).toBe(promptUrl)
+    expect(agentTab.view.webContents.loadURL).toHaveBeenLastCalledWith(
+      expect.stringContaining('bret-agent.html?prompt=hello&newSession=0&autoSend=1'),
+    )
+  })
+
+  it('主文档加载失败后不会被 did-stop-loading 覆盖成 idle', () => {
+    const { manager } = createManager()
+    const tab = manager.createTab('https://offline.example')
+
+    tab.view.webContents.emit(
+      'did-fail-load',
+      {},
+      -105,
+      'NAME_NOT_RESOLVED',
+      'https://offline.example/',
+      true,
+    )
+    tab.view.webContents.emit('did-stop-loading')
+
+    expect(manager.listTabs()[0]?.loadingState).toBe('failed')
+  })
+
   it('站点请求弹窗窗口时仍统一改为新标签页打开', () => {
     const { manager } = createManager()
 

@@ -4,6 +4,7 @@ import type { ToolCallInput } from './type/ai-chat';
 import type { BookmarkItem, Tab } from './components/Browser/types';
 import type { AppMenuPayload, BookmarkOverlayPayload, DownloadsOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload, SiteInfoOverlayPayload } from './components/Browser/omniboxTypes';
 import type { BrowserSettings } from '../shared/contracts/browserSettings';
+import type { AgentSidebarResumeIntent } from '../shared/agentPageContext';
 import type { Message } from './type/ai-chat';
 
 type OverlayRect = {
@@ -37,6 +38,37 @@ type AgentOSConnectionPayload = {
   error?: string;
 };
 
+type AgentHistoryMessage = {
+  sessionId: string
+  originalTaskId: string
+  taskId: string
+  parentTaskId?: string
+  role: string
+  to: string
+  type: string
+  content: unknown
+  reasoningContent?: string
+  completions?: {
+    model?: string
+    usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number; contextUsageRatio?: number }
+  }
+  createTime: string
+}
+
+type AgentHistorySummary = {
+  originalTaskId: string
+  sessionId: string
+  userMessage: AgentHistoryMessage | null
+  finalMessage: AgentHistoryMessage | null
+  status: string
+  error: string | null
+  createdAt: string | null
+  completedAt: string | null
+  durationMs: number | null
+  usage: { promptTokens: number; completionTokens: number; totalTokens: number; contextUsageRatio?: number } | null
+  processMessageCount: number
+}
+
 type ChromeTransitionCoverPayload = {
   visible: boolean;
   height: number;
@@ -52,6 +84,7 @@ interface Window {
   shellEventAPI: {
     onSidebarToggle: (listener: () => void) => () => void
     onSidebarSet: (listener: (payload: { open?: boolean }) => void) => () => void
+    onAgentSidebarResume: (listener: (payload: AgentSidebarResumeIntent) => void) => () => void
     requestSidebarState: () => void
     onWindowMetrics: (listener: (payload: { width?: number; height?: number }) => void) => () => void
     requestWindowMetrics: () => void
@@ -210,44 +243,68 @@ interface Window {
       id: string
       title: string
       surface: 'sidebar' | 'fullpage'
-      backendSessionId?: string
+      siteKey?: string
+      lastPageUrl?: string
+      favicon?: string
+      contextUpdatedAt?: number
       createdAt: number
       updatedAt: number
-      messages: Message[]
     } | null>
     listSessions: () => Promise<Array<{
       id: string
       title: string
       surface: 'sidebar' | 'fullpage'
-      backendSessionId?: string
+      siteKey?: string
+      lastPageUrl?: string
+      favicon?: string
+      contextUpdatedAt?: number
       createdAt: number
       updatedAt: number
-      messages: Message[]
     }>>
     getSession: (sessionId: string) => Promise<{
       id: string
       title: string
       surface: 'sidebar' | 'fullpage'
-      backendSessionId?: string
+      siteKey?: string
+      lastPageUrl?: string
+      favicon?: string
+      contextUpdatedAt?: number
       createdAt: number
       updatedAt: number
-      messages: Message[]
     } | null>
-    prepareSession: (payload: {
+    resolveActiveSiteSession: () => Promise<{
+      id: string
+      title: string
+      surface: 'sidebar' | 'fullpage'
+      siteKey?: string
+      lastPageUrl?: string
+      favicon?: string
+      contextUpdatedAt?: number
+      createdAt: number
+      updatedAt: number
+    } | null>
+    bindSessionToActiveSite: (sessionId: string) => Promise<{
+      id: string
+      title: string
+      surface: 'sidebar' | 'fullpage'
+      siteKey?: string
+      lastPageUrl?: string
+      favicon?: string
+      contextUpdatedAt?: number
+      createdAt: number
+      updatedAt: number
+    } | null>
+    getHistorySummary: (payload: {
       sessionId: string
-      surface?: 'sidebar' | 'fullpage'
-    }) => Promise<{
-      session: {
-        id: string
-        title: string
-        surface: 'sidebar' | 'fullpage'
-        backendSessionId?: string
-        createdAt: number
-        updatedAt: number
-        messages: Message[]
-      }
-      rolledOver: boolean
-    } | null>
+      page?: number
+      pageSize?: number
+    }) => Promise<AgentHistorySummary[]>
+    getHistoryProcess: (payload: {
+      sessionId: string
+      originalTaskId: string
+      page?: number
+      pageSize?: number
+    }) => Promise<AgentHistoryMessage[]>
     listModels: () => Promise<Array<{
       id: string
       name: string
@@ -259,24 +316,27 @@ interface Window {
       isVisionLanguage: boolean
       supportsTextInference: boolean
     }>>
-    upsertSession: (snapshot: {
-      id: string
+    renameSession: (payload: {
+      sessionId: string
       title: string
-      surface?: 'sidebar' | 'fullpage'
-      backendSessionId?: string
-      createdAt: number
-      updatedAt: number
-      messages: Message[]
     }) => Promise<{
       id: string
       title: string
       surface: 'sidebar' | 'fullpage'
-      backendSessionId?: string
+      siteKey?: string
+      lastPageUrl?: string
+      favicon?: string
+      contextUpdatedAt?: number
       createdAt: number
       updatedAt: number
-      messages: Message[]
     } | null>
     deleteSession: (sessionId: string) => Promise<boolean>
+    resumeSessionInSidebar: (payload: {
+      sessionId: string
+      message: string
+      modelId?: string
+      attachments?: AgentSidebarResumeIntent['attachments']
+    }) => Promise<{ ok: boolean; intentId?: string; tabId?: number; error?: string }>
     startRun: (payload: {
       sessionId: string
       surface?: 'sidebar' | 'fullpage'
@@ -294,17 +354,18 @@ interface Window {
         priority?: number
         ephemeral?: boolean
       }>
-    }) => Promise<{ runId: string; sessionId: string; backendSessionId: string; sessionRolledOver: boolean }>
+    }) => Promise<{ runId: string; sessionId: string }>
     stopRun: (runId?: string) => Promise<{ ok: boolean; stopped: boolean; runId: string | null }>
     onStreamEvent: (listener: (payload: {
       runId: string
       chunk: {
-        type: 'message' | 'reasoning' | 'tool_call' | 'done' | 'error' | 'usage' | 'session_rollover'
+        type: 'message' | 'reasoning' | 'agent_result' | 'tool_call' | 'task_status' | 'done' | 'error' | 'usage'
         content?: string
         mode?: 'append' | 'replace'
         error?: string
         sessionId?: string
-        backendSessionId?: string
+        taskId?: string
+        parentTaskId?: string
         usage?: {
           totalTokens?: number
         }

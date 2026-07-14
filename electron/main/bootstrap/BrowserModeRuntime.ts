@@ -8,6 +8,7 @@ import { TabManager } from '../managers/TabManager'
 import { ViewLayoutManager } from '../managers/ViewLayoutManager'
 import { createBrowserShortcutActionContext } from '../shortcuts/browserShortcuts'
 import type { ManagerContext } from '../types'
+import { isAssistantSidebarAvailable } from '../utils/assistantSidebar'
 import type { AppRuntimeState } from './types'
 import { Menu } from 'electron'
 
@@ -72,6 +73,14 @@ export class BrowserModeRuntime {
       },
       shellViewManager.setChromeTransitionCover.bind(shellViewManager),
     )
+    tabManager.setActiveTabChangedHandler((tab, requestedOpen) => {
+      const open = requestedOpen && isAssistantSidebarAvailable(tab.url)
+      viewLayoutManager.updateMetrics({ sidebarOpen: open })
+      tabManager.refreshLayout()
+      shellViewManager.refreshLayout()
+      shellViewManager.sendToSide('sidebar:set', { open })
+      shellViewManager.sendToTop('sidebar:set', { open })
+    })
     tabManager.setBrowserShortcutActions(createBrowserShortcutActionContext(this.getManagerContext()))
     Menu.setApplicationMenu(createDevToolsMenu(this.getManagerContext(), tabManager.getBrowserSettings().language))
 
@@ -83,11 +92,8 @@ export class BrowserModeRuntime {
         tabManager.createTab(url)
       },
       openUrlInSidebar: (url) => {
-        tabManager.createTab(url)
-        viewLayoutManager.updateMetrics({ sidebarOpen: true })
-        shellViewManager.refreshLayout()
-        shellViewManager.sendToSide('sidebar:set', { open: true })
-        shellViewManager.sendToTop('sidebar:set', { open: true })
+        const tab = tabManager.createTab(url)
+        tabManager.setSidebarOpenForTab(tab.id, true)
       },
     })
 

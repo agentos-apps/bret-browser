@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => {
   const createTabMock = vi.fn()
   const closeAllTabsMock = vi.fn()
   const getActiveTabMock = vi.fn()
+  const setActiveTabChangedHandlerMock = vi.fn()
   const setBrowserShortcutActionsTabManagerMock = vi.fn()
   const agentOSStartMock = vi.fn(async () => undefined)
 
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => {
     createTabMock,
     closeAllTabsMock,
     getActiveTabMock,
+    setActiveTabChangedHandlerMock,
     setBrowserShortcutActionsTabManagerMock,
     agentOSStartMock,
     shellViewManagerInstance: {
@@ -37,6 +39,7 @@ const mocks = vi.hoisted(() => {
       createTab: createTabMock,
       closeAllTabs: closeAllTabsMock,
       getActiveTab: getActiveTabMock,
+      setActiveTabChangedHandler: setActiveTabChangedHandlerMock,
       setBrowserShortcutActions: setBrowserShortcutActionsTabManagerMock,
       getBrowserSettings: vi.fn(() => ({ language: 'system' })),
     },
@@ -79,6 +82,7 @@ vi.mock('../../main/managers/TabManager', () => ({
     createTab = mocks.createTabMock
     closeAllTabs = mocks.closeAllTabsMock
     getActiveTab = mocks.getActiveTabMock
+    setActiveTabChangedHandler = mocks.setActiveTabChangedHandlerMock
     setBrowserShortcutActions = mocks.setBrowserShortcutActionsTabManagerMock
     getBrowserSettings = mocks.tabManagerInstance.getBrowserSettings
   },

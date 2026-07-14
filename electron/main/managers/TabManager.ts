@@ -52,6 +52,7 @@ import {
   INTERNAL_PAGE_VECTOR_ICON_URLS,
   getInternalPageIconKey,
 } from '../../../shared/internalPageIcons'
+import { logMainError } from '../utils/logger'
 
 export type { ConsoleMessageEntry, NetworkRequestEntry, Tab } from './tab-manager/types'
 
@@ -66,6 +67,8 @@ type FindInPageState = {
 export class TabManager {
   private tabs: Map<number, Tab> = new Map()
   private activeTabId: number | null = null
+  private sidebarOpenByTabId: Map<number, boolean> = new Map()
+  private activeTabChangedHandler: ((tab: Tab, sidebarOpen: boolean) => void) | null = null
   private window: BrowserWindow
   private layoutManager: ViewLayoutManager
   private publicPath: string
@@ -708,6 +711,16 @@ export class TabManager {
   ) {
     // 默认打开新标签页
     const resolvedTarget = this.resolveTargetUrl(url || this.newTabUrl)
+    if (!options?.view && this.isAgentPageUrl(resolvedTarget.displayUrl)) {
+      const existingAgentTab = this.findAgentPageTab()
+      if (existingAgentTab) {
+        if (this.hasAgentLaunchPrompt(resolvedTarget.displayUrl)) {
+          this.loadURL(existingAgentTab.id, resolvedTarget.displayUrl, { skipAgentSingletonReuse: true })
+        }
+        if (options?.activate !== false) this.setActiveTab(existingAgentTab.id)
+        return existingAgentTab
+      }
+    }
     
     const view = options?.view ?? new WebContentsView({
       webPreferences: {
@@ -726,6 +739,16 @@ export class TabManager {
     // Handle new windows
     view.webContents.setWindowOpenHandler((details) => {
       const { url } = details
+      if (this.isAgentPageUrl(url)) {
+        const existingAgentTab = this.findAgentPageTab()
+        if (existingAgentTab) {
+          if (this.hasAgentLaunchPrompt(url)) {
+            this.loadURL(existingAgentTab.id, url, { skipAgentSingletonReuse: true })
+          }
+          if (details.disposition !== 'background-tab') this.setActiveTab(existingAgentTab.id)
+          return { action: 'deny' }
+        }
+      }
       if (this.isSupportedNavigationUrl(url)) {
         return {
           action: 'allow',
@@ -770,6 +793,7 @@ export class TabManager {
     }
 
     this.tabs.set(id, tab)
+    this.sidebarOpenByTabId.set(id, false)
     this.consoleLogs.set(id, [])
     this.networkLogs.set(id, [])
     this.webContentsIdToTabId.set(view.webContents.id, id)
@@ -801,7 +825,9 @@ export class TabManager {
     })
 
     view.webContents.on('did-stop-loading', () => {
-      this.updateTabLoadingState(tab, 'idle')
+      if (tab.loadingState !== 'failed') {
+        this.updateTabLoadingState(tab, 'idle')
+      }
       this.syncNavigationState(tab)
     })
     
@@ -821,6 +847,7 @@ export class TabManager {
       this.resetTabSecurityInfo(tab)
       this.updateTabHoveredLink(tab, '')
       this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel, securityInfo: tab.securityInfo } })
+      this.notifyActiveTabChanged(tab)
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
       this.syncNavigationState(tab)
     })
@@ -832,6 +859,7 @@ export class TabManager {
       this.resetTabSecurityInfo(tab)
       this.updateTabHoveredLink(tab, '')
       this.sendToUI('tab:updated', { id, change: { url: displayUrl, securityLevel: tab.securityLevel, securityInfo: tab.securityInfo } })
+      this.notifyActiveTabChanged(tab)
       this.recordHistoryEntry(displayUrl, tab.title, tab.favicon)
       this.syncNavigationState(tab)
     })
@@ -946,6 +974,13 @@ export class TabManager {
         timestamp: Date.now(),
       }
       this.pushConsoleLog(id, entry)
+      if (resolvedLevel === 'error' && this.isAgentPageUrl(tab.url)) {
+        logMainError('TabManager', 'Bret Agent 页面控制台错误', String(resolvedMessage), {
+          url: tab.url,
+          lineNumber: entry.lineNumber,
+          sourceId: entry.sourceId,
+        })
+      }
     })
 
     // 通知 Renderer 创建了新标签页
@@ -999,8 +1034,32 @@ export class TabManager {
 
     this.activeTabId = id
     this.sendToUI('tab:active', { id })
+    this.notifyActiveTabChanged(newTab)
     this.syncChromeVisibility()
     this.syncFindInPageOverlay()
+  }
+
+  setActiveTabChangedHandler(handler: ((tab: Tab, sidebarOpen: boolean) => void) | null) {
+    this.activeTabChangedHandler = handler
+  }
+
+  private notifyActiveTabChanged(tab: Tab) {
+    if (this.activeTabId !== tab.id) return
+    this.activeTabChangedHandler?.(tab, this.getSidebarOpenForTab(tab.id))
+  }
+
+  setSidebarOpenForTab(id: number, open: boolean) {
+    if (!this.tabs.has(id)) return
+    this.sidebarOpenByTabId.set(id, open)
+    if (this.activeTabId === id) {
+      const tab = this.tabs.get(id)
+      if (tab) this.notifyActiveTabChanged(tab)
+    }
+  }
+
+  getSidebarOpenForTab(id: number | null = this.activeTabId) {
+    if (id === null) return false
+    return this.sidebarOpenByTabId.get(id) === true
   }
 
   getActiveTab(): Tab | undefined {
@@ -1010,6 +1069,10 @@ export class TabManager {
 
   getActiveTabId(): number | null {
     return this.activeTabId
+  }
+
+  getTabForWebContentsId(webContentsId: number | undefined) {
+    return this.getTabByWebContentsId(webContentsId)
   }
 
   getTab(id: number): Tab | undefined {
@@ -1033,11 +1096,21 @@ export class TabManager {
   }
 
   // Navigation Methods
-  loadURL(id: number, url: string) {
+  loadURL(id: number, url: string, options?: { skipAgentSingletonReuse?: boolean }) {
     const tab = this.tabs.get(id)
     if (!tab) return
 
     const resolved = this.resolveTargetUrl(url)
+    if (!options?.skipAgentSingletonReuse && this.isAgentPageUrl(resolved.displayUrl)) {
+      const existingAgentTab = this.findAgentPageTab(id)
+      if (existingAgentTab) {
+        if (this.hasAgentLaunchPrompt(resolved.displayUrl)) {
+          this.loadURL(existingAgentTab.id, resolved.displayUrl, { skipAgentSingletonReuse: true })
+        }
+        this.setActiveTab(existingAgentTab.id)
+        return
+      }
+    }
     tab.url = resolved.displayUrl
     tab.favicon = this.getInternalPageFavicon(resolved.displayUrl)
     tab.securityLevel = this.getSecurityLevelForUrl(resolved.displayUrl)
@@ -1063,6 +1136,7 @@ export class TabManager {
         change: { url: resolved.displayUrl, favicon: tab.favicon, securityLevel: tab.securityLevel, securityInfo: tab.securityInfo, loadingState: tab.loadingState },
       })
     }
+    this.notifyActiveTabChanged(tab)
     tab.view.webContents.loadURL(resolved.loadUrl)
   }
 
@@ -1083,6 +1157,7 @@ export class TabManager {
     this.disposeTabView(tabToClose.view)
 
     this.tabs.delete(id)
+    this.sidebarOpenByTabId.delete(id)
     this.consoleLogs.delete(id)
     this.networkLogs.delete(id)
     this.webContentsIdToTabId.delete(tabToClose.view.webContents.id)
@@ -1133,6 +1208,7 @@ export class TabManager {
     }
 
     this.tabs.delete(id)
+    this.sidebarOpenByTabId.delete(id)
     this.consoleLogs.delete(id)
     this.networkLogs.delete(id)
     this.webContentsIdToTabId.delete(destroyedTab.view.webContents.id)
@@ -1181,6 +1257,7 @@ export class TabManager {
     
     // 清空所有数据结构
     this.tabs.clear()
+    this.sidebarOpenByTabId.clear()
     this.consoleLogs.clear()
     this.networkLogs.clear()
     this.webContentsIdToTabId.clear()
@@ -2091,6 +2168,22 @@ export class TabManager {
     return url.toLowerCase().startsWith('bret://agent')
   }
 
+  private findAgentPageTab(excludeTabId?: number) {
+    return Array.from(this.tabs.values()).find((tab) => (
+      tab.id !== excludeTabId &&
+      this.isAgentPageUrl(tab.url) &&
+      !this.isViewDestroyed(tab.view)
+    ))
+  }
+
+  private hasAgentLaunchPrompt(url: string) {
+    try {
+      return new URL(url).searchParams.has('prompt')
+    } catch {
+      return false
+    }
+  }
+
   private isErrorPageUrl(url: string) {
     return url.toLowerCase().endsWith('/bret-error.html')
   }
@@ -2194,7 +2287,10 @@ export class TabManager {
     const normalizedSearch = params.toString()
     const search = normalizedSearch ? `?${normalizedSearch}` : ''
     const displayUrl = `bret://${page}${search}${parsed.hash || ''}`
-    const loadUrl = `${this.resolvePublicFileUrl(fileName)}${search}${parsed.hash || ''}`
+    const devServerUrl = process.env.VITE_DEV_SERVER_URL?.trim()
+    const loadUrl = page === 'agent' && devServerUrl
+      ? new URL(`${fileName}${search}${parsed.hash || ''}`, devServerUrl.endsWith('/') ? devServerUrl : `${devServerUrl}/`).toString()
+      : `${this.resolvePublicFileUrl(fileName)}${search}${parsed.hash || ''}`
     return { loadUrl, displayUrl }
   }
 
@@ -2319,8 +2415,33 @@ export class TabManager {
   }
 
   private toDisplayUrl(rawUrl: string) {
+    const internalDevServerUrl = this.fromInternalDevServerUrl(rawUrl)
+    if (internalDevServerUrl) return internalDevServerUrl
     const internalUrl = this.fromInternalFileUrl(rawUrl)
     return internalUrl ?? rawUrl
+  }
+
+  private fromInternalDevServerUrl(rawUrl: string): string | null {
+    const devServerUrl = process.env.VITE_DEV_SERVER_URL?.trim()
+    if (!devServerUrl) return null
+
+    let parsed: URL
+    let devBase: URL
+    try {
+      parsed = new URL(rawUrl)
+      devBase = new URL(devServerUrl.endsWith('/') ? devServerUrl : `${devServerUrl}/`)
+    } catch {
+      return null
+    }
+
+    if (parsed.origin !== devBase.origin) return null
+    for (const [page, fileName] of Object.entries(INTERNAL_PAGE_FILE_MAP)) {
+      const internalPageUrl = new URL(fileName, devBase)
+      if (parsed.pathname === internalPageUrl.pathname) {
+        return `bret://${page}${parsed.search}${parsed.hash}`
+      }
+    }
+    return null
   }
 
   private fromInternalFileUrl(rawUrl: string): string | null {
@@ -2506,9 +2627,10 @@ export class TabManager {
         )
 
         tab.title = `HTTP ${details.statusCode}`
+        tab.loadingState = 'failed'
         const displayUrl = this.toDisplayUrl(details.url)
         tab.url = displayUrl
-        this.sendToUI('tab:updated', { id: tab.id, change: { title: tab.title, url: displayUrl } })
+        this.sendToUI('tab:updated', { id: tab.id, change: { title: tab.title, url: displayUrl, loadingState: 'failed' } })
 
         void this.navigationErrorRenderer.render(tab, {
           kind: 'http',

@@ -57,7 +57,11 @@ export function isDownloadsPage(url: URL) {
   return getFileNameFromUrl(url) === 'bret-downloads.html'
 }
 
-export function isAgentPage(url: URL) {
-  if (url.protocol !== 'file:') return false
-  return getFileNameFromUrl(url) === 'bret-agent.html'
+export function isAgentPage(url: URL, devServerOrigin: string | null = null) {
+  if (url.protocol === 'file:') {
+    return getFileNameFromUrl(url) === 'bret-agent.html'
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  if (!devServerOrigin || url.origin.toLowerCase() !== devServerOrigin) return false
+  return normalizePathname(url.pathname || '/') === '/bret-agent.html'
 }

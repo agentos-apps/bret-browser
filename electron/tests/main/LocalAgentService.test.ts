@@ -1,6 +1,40 @@
 import { describe, expect, it } from 'vitest'
 
 describe('LocalAgentService tool result sanitization', () => {
+  it('builds a request-scoped page system prompt from the latest page context', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.buildPageContextPrompt({
+      tabId: 7,
+      url: 'https://example.com/latest?mode=1',
+      siteKey: 'example.com',
+      title: 'Latest page',
+      loadingState: 'idle',
+    })).toContain([
+      '[Current browser context — authoritative for this turn]',
+      'URL: https://example.com/latest?mode=1',
+      'Domain: example.com',
+      'Title: Latest page',
+    ].join('\n'))
+  })
+
+  it('routes callback events to child sessions and falls back to the root session', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.resolveEventSessionId({ sessionId: ' child-session ' }, 'root-session')).toBe('child-session')
+    expect(__testables.resolveEventSessionId({ sessionId: '   ' }, 'root-session')).toBe('root-session')
+    expect(__testables.resolveEventSessionId({}, 'root-session')).toBe('root-session')
+  })
+
+  it('separates child agent output from the root assistant response', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.isChildAgentOutput('child-session', undefined, 'root-session')).toBe(true)
+    expect(__testables.isChildAgentOutput('root-session', 'child-task', 'root-session')).toBe(true)
+    expect(__testables.isChildAgentOutput('root-session', undefined, 'root-session')).toBe(false)
+    expect(__testables.isChildAgentOutput(undefined, undefined, 'root-session')).toBe(false)
+  })
+
   it('detects expired-session errors from AgentOS responses', async () => {
     const { __testables } = await import('../../main/managers/LocalAgentService')
 

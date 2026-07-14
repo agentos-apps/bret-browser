@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { registerAgentHandlers } from '../../main/ipc/agent.ipc'
+import { ipcMainHandleMock } from '../setup/electron-mocks'
+
+describe('registerAgentHandlers website session resume', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('opens the website in a new tab and the sidebar before queuing the chat', async () => {
+    const updateMetrics = vi.fn()
+    const refreshLayout = vi.fn()
+    const sendToSide = vi.fn()
+    const sendToTop = vi.fn()
+    const createTab = vi.fn(() => ({ id: 10 }))
+    const setSidebarOpenForTab = vi.fn()
+
+    registerAgentHandlers({
+      localAgentService: {
+        getSession: vi.fn(() => ({
+          id: 'session-1',
+          title: 'Example chat',
+          surface: 'sidebar',
+          siteKey: 'example.com',
+          lastPageUrl: 'https://example.com/last',
+          createdAt: 1,
+          updatedAt: 2,
+        })),
+      },
+      viewLayoutManager: { updateMetrics },
+      tabManager: {
+        createTab,
+        setSidebarOpenForTab,
+        refreshLayout,
+      },
+      shellViewManager: { refreshLayout, sendToSide, sendToTop },
+    } as never)
+
+    const handler = ipcMainHandleMock.mock.calls.find((call) => call[0] === 'agent:session:resume-sidebar')?.[1]
+    expect(handler).toBeTypeOf('function')
+    const result = await handler({ sender: { id: 88 } }, {
+      sessionId: 'session-1',
+      message: 'continue',
+      attachments: [],
+    })
+
+    expect(result).toMatchObject({ ok: true, intentId: expect.any(String), tabId: 10 })
+    expect(createTab).toHaveBeenCalledWith('https://example.com/last')
+    expect(setSidebarOpenForTab).toHaveBeenCalledWith(10, true)
+    expect(updateMetrics).toHaveBeenCalledWith({ sidebarOpen: true })
+    expect(sendToSide).toHaveBeenCalledWith('sidebar:set', { open: true })
+    expect(sendToSide).toHaveBeenCalledWith('agent:sidebar-resume', expect.objectContaining({
+      sessionId: 'session-1',
+      targetUrl: 'https://example.com/last',
+      targetSiteKey: 'example.com',
+      message: 'continue',
+    }))
+    expect(createTab.mock.invocationCallOrder[0]).toBeLessThan(updateMetrics.mock.invocationCallOrder[0])
+    const resumeCallOrder = sendToSide.mock.invocationCallOrder.find((_, index) => sendToSide.mock.calls[index][0] === 'agent:sidebar-resume')
+    const sidebarOpenCallOrder = sendToSide.mock.invocationCallOrder.find((_, index) => sendToSide.mock.calls[index][0] === 'sidebar:set')
+    expect(sidebarOpenCallOrder as number).toBeLessThan(resumeCallOrder as number)
+  })
+})

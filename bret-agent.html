@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bret Agent</title>
+    <link rel="icon" type="image/png" href="./logo_pure.png" />
+    <script>
+      ;(() => {
+        const parentWindow = window.parent && window.parent !== window ? window.parent : window
+        const settings = parentWindow.__BRET_SETTINGS__ || window.__BRET_SETTINGS__ || {}
+        const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        const cachedTheme = window.localStorage.getItem('bret-resolved-theme')
+        const theme = settings.theme === 'light' || settings.theme === 'dark'
+          ? settings.theme
+          : settings.theme === 'system'
+            ? systemTheme
+            : cachedTheme === 'light' || cachedTheme === 'dark'
+              ? cachedTheme
+              : systemTheme
+        document.documentElement.dataset.theme = theme
+        document.documentElement.style.colorScheme = theme
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/agent/main.tsx"></script>
+  </body>
+</html>

@@ -1,12 +1,6 @@
 import { ipcMain } from 'electron'
 import type { ManagerContext } from '../types'
-
-function isAssistantDisabledUrl(url: string | undefined | null) {
-  if (typeof url !== 'string' || !url) return false
-  const lower = url.toLowerCase()
-  if (lower.startsWith('bret://')) return true
-  return /\/(?:new-tab|bret-(?:settings|history|downloads|agent|error))\.html(?:$|[?#])/.test(lower)
-}
+import { isAssistantSidebarAvailable } from '../utils/assistantSidebar'
 
 /**
  * 注册布局相关的 IPC 处理器
@@ -115,8 +109,11 @@ export function registerLayoutHandlers(context: ManagerContext) {
   // 请求侧边栏状态
   ipcMain.on('shell:sidebar:state:request', (event) => {
     if (!context.viewLayoutManager) return
-    const metrics = context.viewLayoutManager.getMetrics()
-    event.sender.send('sidebar:set', { open: metrics.sidebarOpen })
+    const activeTab = context.tabManager?.getActiveTab()
+    const open = activeTab && context.tabManager
+      ? context.tabManager.getSidebarOpenForTab(activeTab.id) && isAssistantSidebarAvailable(activeTab.url)
+      : context.viewLayoutManager.getMetrics().sidebarOpen
+    event.sender.send('sidebar:set', { open })
   })
 
   // 切换侧边栏
@@ -126,8 +123,12 @@ export function registerLayoutHandlers(context: ManagerContext) {
       return
     }
     const metrics = context.viewLayoutManager.getMetrics()
-    const currentUrl = context.tabManager?.getActiveTab()?.url
-    const nextOpen = metrics.sidebarOpen ? false : !isAssistantDisabledUrl(currentUrl)
+    const activeTab = context.tabManager?.getActiveTab()
+    const currentOpen = activeTab && context.tabManager
+      ? context.tabManager.getSidebarOpenForTab(activeTab.id)
+      : metrics.sidebarOpen
+    const nextOpen = currentOpen ? false : isAssistantSidebarAvailable(activeTab?.url)
+    if (activeTab) context.tabManager?.setSidebarOpenForTab(activeTab.id, nextOpen)
     context.viewLayoutManager.updateMetrics({ sidebarOpen: nextOpen })
     context.tabManager?.refreshLayout()
     context.shellViewManager?.refreshLayout()

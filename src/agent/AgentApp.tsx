@@ -1,0 +1,1192 @@
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { marked } from 'marked'
+import {
+  COPY,
+  compactInlineText,
+  formatElapsedDuration,
+  isInternalAgentText,
+  mapHistorySummaries,
+  mapSession,
+  mergeStreamContent,
+  processMessagesToStages,
+  readFilesAsAttachments,
+  type AgentCopy,
+  type AgentMessage,
+  type AgentModel,
+  type AgentSession,
+  type Attachment,
+  type HistoryMessage,
+  type ProcessStage,
+  type ToolCallStage,
+  type Surface,
+} from './data'
+import { getResolvedTheme, resolveLanguage } from './theme'
+import type { AgentPageContext, AgentSidebarResumeIntent } from '../../shared/agentPageContext'
+
+const ACTIVE_VIEW_STORAGE_KEY = 'bret-agent-active-view'
+const SCROLL_STORAGE_KEY = 'bret-agent-scroll-map'
+const SELECTED_MODEL_STORAGE_KEY = 'bret-agent-selected-model-id'
+const FULLPAGE_SIDEBAR_WIDTH_STORAGE_KEY = 'bret-agent-fullpage-sidebar-width'
+const NEW_SESSION_KEY = '__new__'
+const HISTORY_PAGE_SIZE = 30
+const FULLPAGE_SIDEBAR_MIN_WIDTH = 248
+const FULLPAGE_SIDEBAR_MAX_WIDTH = 520
+const COMPOSER_MIN_ROWS = 2
+const COMPOSER_MAX_ROWS = 10
+const AGENT_FAVICON_URL = new URL('./logo_pure.png', window.location.href).toString()
+
+export function resizeComposerTextarea(textarea: HTMLTextAreaElement) {
+  const view = textarea.ownerDocument.defaultView
+  const style = view?.getComputedStyle(textarea)
+  const lineHeight = Number.parseFloat(style?.lineHeight || '') || 24
+  const padding = Number.parseFloat(style?.paddingTop || '') + Number.parseFloat(style?.paddingBottom || '') || 0
+  const border = Number.parseFloat(style?.borderTopWidth || '') + Number.parseFloat(style?.borderBottomWidth || '') || 0
+  const minScrollHeight = lineHeight * COMPOSER_MIN_ROWS + padding
+  const maxScrollHeight = lineHeight * COMPOSER_MAX_ROWS + padding
+
+  // Measure from the smallest possible box so a previous/sidebar-layout height
+  // cannot become part of the next scrollHeight calculation.
+  textarea.style.height = '0px'
+  const contentHeight = textarea.scrollHeight
+  const clampedScrollHeight = Math.min(Math.max(contentHeight, minScrollHeight), maxScrollHeight)
+  const cssHeight = style?.boxSizing === 'border-box'
+    ? clampedScrollHeight + border
+    : clampedScrollHeight - padding
+
+  textarea.style.height = `${cssHeight}px`
+  textarea.style.overflowY = contentHeight > maxScrollHeight ? 'auto' : 'hidden'
+}
+
+type AgentWindow = Window & typeof globalThis & {
+  __BRET_SETTINGS__?: { theme?: 'light' | 'dark' | 'system'; language?: 'en' | 'zh-CN' | 'system' }
+}
+
+type Draft = { text: string; attachments: Attachment[] }
+type DialogState = { type: 'rename' | 'delete'; sessionId: string } | null
+type Preview = { url: string; name: string } | null
+
+const rootWindow = (window.parent && window.parent !== window ? window.parent : window) as AgentWindow
+const runtimeWindow = window as AgentWindow
+const agentApi = runtimeWindow.agentAPI || rootWindow.agentAPI || null
+const browserApi = runtimeWindow.browserAPI || rootWindow.browserAPI || null
+
+function Icon({ name, className = 'h-[22px] w-[22px]' }: { name: string; className?: string }) {
+  const common = { className, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true }
+  if (name === 'sidebar') return <svg {...common}><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 4v16"/><path d="M6.5 8.5h.01M6.5 12h.01M6.5 15.5h.01"/></svg>
+  if (name === 'compose') return <svg {...common}><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+  if (name === 'search') return <svg {...common}><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+  if (name === 'plus') return <svg {...common}><path d="M12 5v14M5 12h14"/></svg>
+  if (name === 'send') return <svg {...common}><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+  if (name === 'stop') return <svg {...common} fill="currentColor" stroke="none"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+  if (name === 'down') return <svg {...common}><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+  if (name === 'close') return <svg {...common}><path d="M18 6L6 18M6 6l12 12"/></svg>
+  if (name === 'copy') return <svg {...common}><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+  if (name === 'check') return <svg {...common}><path d="M20 6L9 17l-5-5"/></svg>
+  if (name === 'info') return <svg {...common}><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+  if (name === 'external') return <svg {...common}><path d="M14 5h5v5M10 14l9-9"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+  if (name === 'surface-main') return <svg {...common}><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 10h8M8 14h8"/></svg>
+  if (name === 'surface-sidebar') return <svg {...common}><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M15 5v14M7.5 10h4M7.5 14h4"/></svg>
+  if (name === 'vision') return <svg {...common}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M20.5 15l-5.2-5.2a1 1 0 0 0-1.4 0L7 17"/></svg>
+  return <svg {...common}><path d="M7 3.5h7l4.5 4.5V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4.5M8.5 12h7M8.5 16h7"/></svg>
+}
+
+function SessionFavicon({ src, title, className = 'h-5 w-5' }: { src?: string; title?: string; className?: string }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [src])
+  return <img
+    src={!failed && src ? src : AGENT_FAVICON_URL}
+    className={`${className} shrink-0 rounded-[4px] object-contain`}
+    alt=""
+    title={title}
+    onError={() => setFailed(true)}
+  />
+}
+
+function mapResumeIntentAttachments(intent: AgentSidebarResumeIntent): Attachment[] {
+  return intent.attachments.map((attachment, index) => ({
+    id: attachment.id || `resume-attachment-${intent.intentId}-${index}`,
+    name: attachment.name || `image-${index + 1}`,
+    mimeType: attachment.mimeType || 'image/png',
+    dataUrl: attachment.dataUrl,
+  }))
+}
+
+function readJsonStorage<T>(storage: Storage, key: string, fallback: T): T {
+  try {
+    const raw = storage.getItem(key)
+    return raw ? JSON.parse(raw) as T : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function formatCompactCount(value: number | null | undefined) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '--'
+  const absolute = Math.abs(value)
+  if (absolute < 1000) return Math.round(value).toString()
+  const threshold = absolute >= 1_000_000 ? 1_000_000 : 1000
+  const suffix = threshold === 1_000_000 ? 'M' : 'K'
+  const scaled = value / threshold
+  return `${scaled.toFixed(Math.abs(scaled) >= 10 ? 0 : 1).replace(/\.0$/, '')}${suffix}`
+}
+
+function modelLabel(model: AgentModel | null, copy: AgentCopy, detailed = false) {
+  if (!model) return copy.auto
+  const alias = model.alias?.trim() || ''
+  const name = model.name?.trim() || ''
+  if (detailed && alias && name && alias !== name) return `${alias} (${name})`
+  return name || alias || model.id
+}
+
+function surfaceLabel(surface: Surface, copy: AgentCopy) {
+  return surface === 'sidebar' ? copy.sidePanelLabel : copy.mainViewLabel
+}
+
+function isNewSessionMarker(message: AgentMessage, copy: AgentCopy) {
+  return message.displayType === 'system' && compactInlineText(message.content) === compactInlineText(copy.newSessionLabel)
+}
+
+function formatJson(value: unknown, pretty = false) {
+  try {
+    return JSON.stringify(value, null, pretty ? 2 : undefined)
+  } catch {
+    return String(value)
+  }
+}
+
+function parseMaybeJson(value: unknown) {
+  if (typeof value !== 'string') return value
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    return value
+  }
+}
+
+function ToolStageCard({ stage, copy, now }: { stage: ToolCallStage; copy: AgentCopy; now: number }) {
+  const [expanded, setExpanded] = useState(false)
+  const active = !stage.completed
+  const elapsedSeconds = stage.startedAt
+    ? Math.max(0, Math.floor(((stage.completedAt || now) - stage.startedAt) / 1000))
+    : 0
+  const title = stage.delegatedAgent ? `${copy.delegateTo} ${stage.delegatedAgent}` : stage.functionName
+  const status = stage.error
+    ? copy.failed
+    : active
+      ? `${copy.runningTool} · ${formatElapsedDuration(elapsedSeconds, copy)}`
+      : copy.completed
+  return <div className={`overflow-hidden rounded-xl border ${active ? 'border-[var(--line-strong)] bg-[var(--panel-strong)] shadow-[inset_3px_0_0_var(--text-soft)]' : 'border-[var(--line)] bg-[var(--surface-soft)]'}`}>
+    <button type="button" disabled={!stage.completed} className="flex w-full items-center gap-4 border-0 bg-transparent px-4 py-3 text-left" onClick={() => setExpanded((value) => !value)}>
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <code className="shrink-0 text-xs font-medium">{title}</code>
+          {!stage.delegatedAgent && <code className="min-w-0 flex-1 truncate text-[11px] text-[var(--text-faint)]">{formatJson(stage.arguments)}</code>}
+        </span>
+        <span className={`mt-1 block text-[11px] ${stage.error ? 'font-medium text-[var(--danger)]' : 'text-[var(--text-faint)]'}`}>{status}</span>
+      </span>
+      <span className="shrink-0 text-[var(--text-faint)]">{active ? <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"/> : <span className={`inline-block transition-transform ${expanded ? 'rotate-90' : ''}`}>›</span>}</span>
+    </button>
+    {active && <div className="h-0.5 animate-pulse bg-[var(--text-soft)]"/>}
+    {stage.completed && expanded && <pre className="m-0 max-h-72 overflow-auto border-t border-[var(--line)] bg-[var(--panel-strong)] px-4 py-3 text-[10px] leading-5 text-[var(--text-soft)]">{formatJson(stage.result, true)}</pre>}
+  </div>
+}
+
+function ProcessTimeline({ stages, copy, now }: { stages: ProcessStage[]; copy: AgentCopy; now: number }) {
+  let delegatedAgent: string | undefined
+  return <div className="space-y-4 pt-1">{stages.map((stage) => {
+    if (stage.type === 'toolCall' && stage.delegatedAgent) delegatedAgent = stage.delegatedAgent
+    const nested = Boolean(delegatedAgent && !(stage.type === 'toolCall' && stage.delegatedAgent))
+    const finishesDelegation = nested && stage.type === 'agentResult'
+    const content = stage.type === 'toolCall'
+      ? <ToolStageCard stage={stage} copy={copy} now={now}/>
+      : stage.type === 'agentResult'
+        ? <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-4 py-3"><div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-[var(--text-faint)]">{stage.agentName || delegatedAgent ? `${stage.agentName || delegatedAgent} · ${copy.subAgentResult}` : copy.subAgentResult}</div><div className="agent-prose agent-process-prose" dangerouslySetInnerHTML={{ __html: marked.parse(stage.text || '', { async: false }) as string }}/></div>
+        : <div className="agent-prose agent-process-prose text-[var(--text-soft)]" dangerouslySetInnerHTML={{ __html: marked.parse(stage.text || '', { async: false }) as string }}/>
+    if (finishesDelegation) delegatedAgent = undefined
+    return <div key={stage.id} className={nested ? 'ml-3 border-l border-[var(--line-strong)] pl-4' : ''}>{content}</div>
+  })}</div>
+}
+
+function ProcessView({ message, copy, now, onToggle }: { message: AgentMessage; copy: AgentCopy; now: number; onToggle: (message: AgentMessage) => void }) {
+  const process = message.process
+  if (!process) return null
+  const running = process.status === 'queued' || process.status === 'running'
+  const elapsedSeconds = process.durationMs != null
+    ? Math.max(0, Math.floor(process.durationMs / 1000))
+    : process.startedAt
+      ? Math.max(0, Math.floor(((process.completedAt || now) - process.startedAt) / 1000))
+      : 0
+  const toolCount = process.stages.filter((stage) => stage.type === 'toolCall').length
+  const subAgentResultCount = process.stages.filter((stage) => stage.type === 'agentResult').length
+  const summary = [
+    toolCount ? `${toolCount} ${copy.toolsCount}` : '',
+    subAgentResultCount ? `${subAgentResultCount} ${copy.subAgentResults}` : '',
+  ].filter(Boolean).join(' · ')
+  const canToggle = process.loading || process.stages.length > 0 || (message.processMessageCount || 0) > 0
+  const label = process.startedAt
+    ? `${running ? copy.running : copy.processed} ${formatElapsedDuration(elapsedSeconds, copy)}${summary ? ` · ${summary}` : ''}`
+    : copy.preparing
+  return <section className="space-y-4 py-1">
+    <div className="flex min-w-0 items-center gap-3">
+      <button type="button" disabled={!canToggle} aria-expanded={process.expanded} className={`flex shrink-0 items-center gap-2 border-0 bg-transparent p-0 text-sm text-[var(--text-soft)] ${canToggle ? 'hover:text-[var(--text)]' : 'cursor-default'}`} onClick={() => onToggle(message)}>
+        {running && <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"/>}
+        <span>{label}</span>
+        {process.loading ? <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-r-transparent"/> : canToggle ? <span className={`inline-block transition-transform ${process.expanded ? 'rotate-90' : ''}`}>›</span> : null}
+      </button>
+      <span className="h-px min-w-0 flex-1 bg-[var(--line-strong)]"/>
+    </div>
+    {process.expanded && <ProcessTimeline stages={process.stages} copy={copy} now={now}/>} 
+    {process.error && <div className="rounded-xl border border-[var(--line)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"><span className="font-medium">{process.status === 'error' ? copy.failed : copy.processLoadFailed}</span><details className="mt-1 text-xs"><summary className="cursor-pointer">{copy.technicalDetails}</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{process.error}</pre></details></div>}
+  </section>
+}
+
+function MessageView({ message, copy, onPreview, onLoadEarlier, onLoadProcess, onOpenLink, now }: {
+  message: AgentMessage
+  copy: AgentCopy
+  onPreview: (preview: Preview) => void
+  onLoadEarlier: () => void
+  onLoadProcess: (message: AgentMessage) => void
+  onOpenLink: (href: string) => void
+  now: number
+}) {
+  const [copied, setCopied] = useState(false)
+  const copyMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(message.content)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1200)
+    } catch {}
+  }
+  if (message.displayType === 'process') {
+    return <ProcessView message={message} copy={copy} now={now} onToggle={onLoadProcess}/>
+  }
+  if (message.displayType === 'history_more' || message.displayType === 'history_process') {
+    const label = message.displayType === 'history_process' && message.processMessageCount
+      ? `${message.content} (${message.processMessageCount})` : message.content
+    return <div className="flex justify-center py-1"><button className="rounded-full border-0 bg-[var(--panel-strong)] px-3 py-2 text-xs text-[var(--text-soft)] hover:text-[var(--text)]" onClick={() => message.displayType === 'history_more' ? onLoadEarlier() : onLoadProcess(message)}>{label}</button></div>
+  }
+  if (message.displayType === 'reasoning' || message.displayType === 'tool_call') {
+    const lines = message.content.split('\n').map((line) => line.trim()).filter(Boolean)
+    const text = compactInlineText(message.displayType === 'tool_call' ? lines.at(-1) : message.content)
+    if (!text) return null
+    return <section className="group flex max-w-[min(780px,100%)] items-center gap-2 py-1 text-[13px] text-[var(--text-faint)]" title={message.content}>
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-60"/>
+      <span className="truncate">{text}</span>
+    </section>
+  }
+  if (message.displayType === 'system') {
+    if (isNewSessionMarker(message, copy)) return <div className="my-3 flex items-center gap-3 text-xs text-[var(--text-faint)] before:h-px before:flex-1 before:bg-[var(--line)] after:h-px after:flex-1 after:bg-[var(--line)]">{message.content}</div>
+    return <section className="mx-auto max-w-[780px] rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-sm text-[var(--text-soft)]">{message.content}</section>
+  }
+  const isUser = message.displayType === 'user'
+  const visibleText = message.content.trim() || (message.hasImageAttachment ? copy.imageTitle : '')
+  const html = isUser ? '' : marked.parse(message.content || '', { async: false }) as string
+  return <section className={`group flex w-full ${isUser ? 'justify-end' : 'justify-start'}`}>
+    <div className={`flex max-w-[min(780px,92%)] items-end gap-1.5 ${isUser ? 'flex-row-reverse' : ''}`}>
+      <div className={isUser ? 'rounded-[20px] rounded-br-md bg-[var(--user-bubble)] px-4 py-2.5 text-[15px]' : 'min-w-0 px-1 py-2 text-[15px]'}>
+        {isUser ? (visibleText && <p className="m-0 whitespace-pre-wrap break-words">{visibleText}</p>) : (
+          <div className="agent-prose" onClick={(event) => {
+            const anchor = (event.target as HTMLElement).closest('a[href]') as HTMLAnchorElement | null
+            if (!anchor) return
+            event.preventDefault()
+            onOpenLink(anchor.href)
+          }} dangerouslySetInnerHTML={{ __html: html }}/>
+        )}
+        {!!message.attachments?.length && <div className={`mt-2 grid gap-2 ${message.attachments.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {message.attachments.map((attachment, index) => <button key={attachment.id} className="overflow-hidden rounded-xl border border-[var(--line)] bg-transparent p-0" onClick={() => onPreview({ url: attachment.url, name: attachment.name || `图片 ${index + 1}` })}>
+            <img src={attachment.url} alt={attachment.name || `图片 ${index + 1}`} className="max-h-64 w-full object-cover"/>
+          </button>)}
+        </div>}
+      </div>
+      {!!message.content.trim() && <button className="mb-1 grid h-7 w-7 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-[var(--text-faint)] opacity-0 hover:bg-[var(--surface-hover)] hover:text-[var(--text)] group-hover:opacity-100" onClick={copyMessage} aria-label="复制消息"><Icon name={copied ? 'check' : 'copy'} className="h-4 w-4"/></button>}
+    </div>
+  </section>
+}
+
+function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, loading, error, copy, onSelect, onReload }: {
+  models: AgentModel[]
+  selectedModelId: string | null
+  actualModelId: string | null
+  totalTokens: number | null
+  loading: boolean
+  error: string | null
+  copy: AgentCopy
+  onSelect: (id: string | null) => void
+  onReload: () => void | Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const close = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [])
+  const selected = models.find((model) => model.id === selectedModelId) || null
+  const actual = models.find((model) => model.id === actualModelId) || null
+  const shown = selected || actual
+  const contextWindow = shown?.contextWindowSize
+  const usage = contextWindow
+    ? `${totalTokens === null ? '--' : Math.max(0, Math.min(999, totalTokens / contextWindow * 100)).toFixed(0)}% · ${formatCompactCount(totalTokens)}/${formatCompactCount(contextWindow).toLowerCase()}`
+    : '--% · --/--'
+  const groups = [
+    { label: '', items: [{ id: '__auto__', name: copy.auto } as AgentModel] },
+    { label: copy.localModels, items: models.filter((model) => !model.isRemote) },
+    { label: copy.remoteSystemModels, items: models.filter((model) => model.isRemote && !model.isCustom) },
+    { label: copy.remoteCustomModels, items: models.filter((model) => model.isRemote && model.isCustom) },
+  ].filter((group) => group.items.length)
+  return <div ref={ref} className="relative flex min-w-0 items-center gap-2">
+    <button type="button" className="flex h-9 min-w-0 max-w-52 items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-1 text-left text-[var(--text-soft)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" title={modelLabel(shown, copy)} aria-expanded={open} onClick={() => { const next = !open; setOpen(next); if (next) void onReload() }}>
+      <Icon name={shown?.isVisionLanguage ? 'vision' : 'text'} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/>
+      <span className="min-w-0 flex-1 truncate text-sm">{loading && !models.length ? copy.connectingModels : modelLabel(shown, copy)}</span>
+      <span className="shrink-0 text-[10px] text-[var(--text-faint)]">▾</span>
+    </button>
+    <span className="hidden whitespace-nowrap text-sm text-[var(--text-faint)] sm:inline">{usage}</span>
+    {open && <div className="absolute bottom-[calc(100%+12px)] left-0 z-40 max-h-[min(620px,70vh)] w-[min(560px,calc(100vw-48px))] overflow-y-auto rounded-[26px] border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-4 shadow-[var(--shadow)]">
+      {loading && !models.length && <div className="px-4 py-3 text-sm text-[var(--text-faint)]">{copy.connectingModels}</div>}
+      {error && <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"><span className="min-w-0 truncate" title={error}>{copy.modelsLoadFailed}</span><button type="button" className="shrink-0 rounded-lg border border-current bg-transparent px-2 py-1 text-xs" onClick={() => void onReload()}>{copy.retry}</button></div>}
+      {!loading && !error && !models.length && <div className="px-4 pb-3 text-sm text-[var(--text-faint)]">{copy.noModelsAvailable}</div>}
+      {groups.map((group) => <section key={group.label || 'auto'} className="mb-3 last:mb-0">
+        {group.label && <div className="px-4 pb-2 pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-faint)]">{group.label}</div>}
+        <div className="space-y-0.5">{group.items.map((model) => { const id = model.id === '__auto__' ? null : model.id; const active = selectedModelId === id; return <button key={model.id} type="button" title={model.description || ''} className={`flex h-10 w-full items-center gap-2.5 rounded-lg border-0 px-4 text-left outline-none transition ${active ? 'bg-[var(--surface-muted)]' : 'bg-transparent hover:bg-[var(--surface-hover)]'}`} onClick={() => { onSelect(id); setOpen(false) }}>
+          <Icon name={model.isVisionLanguage ? 'vision' : 'text'} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{model.id === '__auto__' ? copy.auto : modelLabel(model, copy, true)}</span>{active && <Icon name="check" className="h-4 w-4 shrink-0 text-[var(--text-soft)]"/>}
+        </button>})}
+        </div>
+      </section>)}
+    </div>}
+  </div>
+}
+
+export default function AgentApp() {
+  const params = useMemo(() => new URLSearchParams(window.location.search), [])
+  const surface: Surface = params.get('surface') === 'sidebar' ? 'sidebar' : 'fullpage'
+  const [settings, setSettings] = useState(() => ({ ...(rootWindow.__BRET_SETTINGS__ || runtimeWindow.__BRET_SETTINGS__ || {}) }))
+  const language = resolveLanguage(settings.language)
+  const copy = COPY[language]
+  const savedView = useMemo(() => readJsonStorage(sessionStorage, ACTIVE_VIEW_STORAGE_KEY, { activeSessionId: null as string | null, isDraftSessionView: false }), [])
+  const [sessions, setSessions] = useState<AgentSession[]>([])
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(savedView.activeSessionId)
+  const [isDraftSessionView, setIsDraftSessionView] = useState(savedView.isDraftSessionView)
+  const [messages, setMessages] = useState<AgentMessage[]>([])
+  const [models, setModels] = useState<AgentModel[]>([])
+  const [modelsLoading, setModelsLoading] = useState(true)
+  const [modelsError, setModelsError] = useState<string | null>(null)
+  const [selectedModelId, setSelectedModelIdState] = useState<string | null>(() => localStorage.getItem(SELECTED_MODEL_STORAGE_KEY))
+  const [actualModelId, setActualModelId] = useState<string | null>(null)
+  const [lastUsageTotalTokens, setLastUsageTotalTokens] = useState<number | null>(null)
+  const [composer, setComposer] = useState('')
+  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [searchQuery, setSearchQuery] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  const [sessionExpired, setSessionExpired] = useState(false)
+  const [historyPage, setHistoryPage] = useState(0)
+  const [historyHasMore, setHistoryHasMore] = useState(false)
+  const [showScrollButton, setShowScrollButton] = useState(false)
+  const [sidebarHidden, setSidebarHidden] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [pageContext, setPageContext] = useState<AgentPageContext | null>(null)
+  const [resumeIntent, setResumeIntent] = useState<AgentSidebarResumeIntent | null>(null)
+  const [isNarrow, setIsNarrow] = useState(false)
+  const [sidebarWidth, setSidebarWidth] = useState(() => Math.max(FULLPAGE_SIDEBAR_MIN_WIDTH, Math.min(FULLPAGE_SIDEBAR_MAX_WIDTH, Number(localStorage.getItem(FULLPAGE_SIDEBAR_WIDTH_STORAGE_KEY)) || 318)))
+  const [preview, setPreview] = useState<Preview>(null)
+  const [contextMenu, setContextMenu] = useState<{ sessionId: string; x: number; y: number } | null>(null)
+  const [dialog, setDialog] = useState<DialogState>(null)
+  const [dialogValue, setDialogValue] = useState('')
+  const mainBodyRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const messagesRef = useRef(messages)
+  const sessionsRef = useRef(sessions)
+  const activeSessionIdRef = useRef(activeSessionId)
+  const isDraftSessionViewRef = useRef(isDraftSessionView)
+  const composerRef = useRef(composer)
+  const attachmentsRef = useRef(attachments)
+  const draftsRef = useRef<Record<string, Draft>>({ [NEW_SESSION_KEY]: { text: '', attachments: [] } })
+  const streamCleanupRef = useRef<null | (() => void)>(null)
+  const activeRunIdRef = useRef<string | null>(null)
+  const historyTokenRef = useRef(0)
+  const shouldStickToBottomRef = useRef(true)
+  const pageContextRef = useRef<AgentPageContext | null>(pageContext)
+  const composingRef = useRef(false)
+  const manualDraftRef = useRef(false)
+  const manualDraftByTabIdRef = useRef(new Map<number, boolean>())
+  const sidebarWasOpenRef = useRef(false)
+  const lastResolvedSiteKeyRef = useRef<string | null>(null)
+  const lastPageTabIdRef = useRef<number | null>(null)
+  const processingResumeIntentRef = useRef<string | null>(null)
+  const consumedResumeIntentIdsRef = useRef(new Set<string>())
+  const resumeIntentRef = useRef<AgentSidebarResumeIntent | null>(resumeIntent)
+
+  const updateMessages = (update: AgentMessage[] | ((current: AgentMessage[]) => AgentMessage[])) => {
+    setMessages((current) => {
+      const next = typeof update === 'function' ? update(current) : update
+      messagesRef.current = next
+      return next
+    })
+  }
+  const updateSessions = (update: AgentSession[] | ((current: AgentSession[]) => AgentSession[])) => {
+    setSessions((current) => {
+      const next = typeof update === 'function' ? update(current) : update
+      sessionsRef.current = next
+      return next
+    })
+  }
+  const updateSessionMessageTime = (sessionId: string, timestamp: number) => {
+    updateSessions((current) => current.map((session) => session.id === sessionId
+      ? { ...session, updatedAt: Math.max(session.updatedAt, timestamp) }
+      : session).sort((a, b) => b.updatedAt - a.updatedAt))
+  }
+  const restoreResumeIntentDraft = (intent: AgentSidebarResumeIntent) => {
+    const intentAttachments = mapResumeIntentAttachments(intent)
+    setComposer(intent.message)
+    composerRef.current = intent.message
+    setAttachments(intentAttachments)
+    attachmentsRef.current = intentAttachments
+    draftsRef.current[intent.sessionId] = { text: intent.message, attachments: intentAttachments }
+  }
+  const updateDraftSessionView = (value: boolean) => {
+    isDraftSessionViewRef.current = value
+    setIsDraftSessionView(value)
+  }
+
+  useEffect(() => { activeSessionIdRef.current = activeSessionId }, [activeSessionId])
+  useEffect(() => { composerRef.current = composer }, [composer])
+  useEffect(() => { attachmentsRef.current = attachments }, [attachments])
+  useEffect(() => {
+    const apply = () => {
+      const theme = getResolvedTheme(settings.theme, localStorage.getItem('bret-resolved-theme'), matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.dataset.theme = theme
+      document.documentElement.style.colorScheme = theme
+      document.documentElement.lang = language
+      localStorage.setItem('bret-resolved-theme', theme)
+    }
+    apply()
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [settings.theme, language])
+  useEffect(() => {
+    const handleSettings = (event: Event) => setSettings((current) => ({ ...current, ...((event as CustomEvent).detail || {}) }))
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== runtimeWindow.location.origin || !event.data) return
+      if (event.data.type === 'bret:sidebar-context:update') {
+        if (surface === 'sidebar') {
+          const nextPageContext = event.data.pageContext && typeof event.data.pageContext === 'object'
+            ? event.data.pageContext as AgentPageContext
+            : null
+          const previousPageContext = pageContextRef.current
+          if (previousPageContext?.tabId !== nextPageContext?.tabId) {
+            if (typeof previousPageContext?.tabId === 'number') {
+              manualDraftByTabIdRef.current.set(previousPageContext.tabId, manualDraftRef.current)
+            }
+            const draftKey = activeSessionIdRef.current || `${NEW_SESSION_KEY}:sidebar:${previousPageContext?.tabId ?? 'default'}`
+            draftsRef.current[draftKey] = { text: composerRef.current, attachments: attachmentsRef.current.map((item) => ({ ...item })) }
+            const node = mainBodyRef.current
+            if (node) {
+              const scrollMap = readJsonStorage(sessionStorage, SCROLL_STORAGE_KEY, {} as Record<string, number>)
+              scrollMap[draftKey] = node.scrollTop
+              sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(scrollMap))
+            }
+            manualDraftRef.current = typeof nextPageContext?.tabId === 'number'
+              ? manualDraftByTabIdRef.current.get(nextPageContext.tabId) === true
+              : false
+          }
+          pageContextRef.current = nextPageContext
+          setSidebarOpen(Boolean(event.data.open))
+          setPageContext(nextPageContext)
+        }
+        return
+      }
+      if (event.data.type === 'bret:sidebar-resume') {
+        const intent = event.data.intent as AgentSidebarResumeIntent | undefined
+        if (surface === 'sidebar' && intent?.intentId && !consumedResumeIntentIdsRef.current.has(intent.intentId) && resumeIntentRef.current?.intentId !== intent.intentId) {
+          restoreResumeIntentDraft(intent)
+          resumeIntentRef.current = intent
+          setResumeIntent(intent)
+        }
+        return
+      }
+      if (event.data.type !== 'bret:sidebar-settings:update' && event.data.type !== 'bret:sidebar-theme:update') return
+      setSettings((current) => ({ ...current, ...(event.data.theme ? { theme: event.data.theme } : {}), ...(event.data.language ? { language: event.data.language } : {}) }))
+    }
+    runtimeWindow.addEventListener('bret:settings:update', handleSettings)
+    runtimeWindow.addEventListener('message', handleMessage)
+    if (rootWindow !== runtimeWindow) rootWindow.addEventListener('bret:settings:update', handleSettings)
+    return () => {
+      runtimeWindow.removeEventListener('bret:settings:update', handleSettings)
+      runtimeWindow.removeEventListener('message', handleMessage)
+      if (rootWindow !== runtimeWindow) rootWindow.removeEventListener('bret:settings:update', handleSettings)
+    }
+  }, [])
+  useEffect(() => {
+    const resize = () => setIsNarrow(window.innerWidth <= (surface === 'sidebar' ? 760 : 560))
+    resize()
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [surface])
+  useEffect(() => {
+    sessionStorage.setItem(ACTIVE_VIEW_STORAGE_KEY, JSON.stringify({ activeSessionId, isDraftSessionView }))
+  }, [activeSessionId, isDraftSessionView])
+  useEffect(() => () => streamCleanupRef.current?.(), [])
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    if (!shouldStickToBottomRef.current) return
+    requestAnimationFrame(() => {
+      const node = mainBodyRef.current
+      if (!node) return
+      node.scrollTop = node.scrollHeight
+      setShowScrollButton(false)
+    })
+  }, [messages])
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+    resizeComposerTextarea(textarea)
+  }, [composer])
+  useEffect(() => {
+    const textarea = textareaRef.current
+    if (!textarea) return
+    let measuredWidth = -1
+    const resizeForWidth = () => {
+      const nextWidth = Math.round(textarea.getBoundingClientRect().width)
+      if (nextWidth === measuredWidth) return
+      measuredWidth = nextWidth
+      resizeComposerTextarea(textarea)
+    }
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resizeForWidth)
+    observer?.observe(textarea)
+    window.addEventListener('resize', resizeForWidth)
+    resizeForWidth()
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', resizeForWidth)
+    }
+  }, [])
+
+  const viewStorageKey = (sessionId: string | null, tabId = pageContextRef.current?.tabId) => (
+    sessionId || `${NEW_SESSION_KEY}:${surface}:${tabId ?? 'default'}`
+  )
+  const saveDraft = () => {
+    draftsRef.current[viewStorageKey(activeSessionIdRef.current)] = { text: composerRef.current, attachments: attachmentsRef.current.map((item) => ({ ...item })) }
+  }
+  const restoreDraft = (sessionId: string | null) => {
+    const draft = draftsRef.current[viewStorageKey(sessionId)] || { text: '', attachments: [] }
+    setComposer(draft.text)
+    setAttachments(draft.attachments.map((item) => ({ ...item })))
+  }
+  const saveScroll = () => {
+    const node = mainBodyRef.current
+    if (!node) return
+    const map = readJsonStorage<Record<string, number>>(sessionStorage, SCROLL_STORAGE_KEY, {})
+    map[viewStorageKey(activeSessionIdRef.current)] = node.scrollTop
+    sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(map))
+  }
+  const restoreScroll = (sessionId: string | null) => requestAnimationFrame(() => {
+    const node = mainBodyRef.current
+    if (!node) return
+    const map = readJsonStorage<Record<string, number>>(sessionStorage, SCROLL_STORAGE_KEY, {})
+    node.scrollTop = map[viewStorageKey(sessionId)] || 0
+    shouldStickToBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight <= 48
+  })
+
+  const loadModels = async () => {
+    setModelsLoading(true)
+    setModelsError(null)
+    try {
+      if (!agentApi?.listModels) throw new Error('Agent bridge is unavailable')
+      const raw = await agentApi.listModels()
+      if (!Array.isArray(raw)) throw new Error('Invalid model list response')
+      const next = raw.filter((model) => model?.id) as AgentModel[]
+      setModels(next)
+      if (selectedModelId && !next.some((model) => model.id === selectedModelId)) {
+        setSelectedModelIdState(null)
+        localStorage.removeItem(SELECTED_MODEL_STORAGE_KEY)
+      }
+    } catch (error) {
+      setModelsError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setModelsLoading(false)
+    }
+  }
+  const setSelectedModelId = (id: string | null) => {
+    setSelectedModelIdState(id)
+    setActualModelId(null)
+    setLastUsageTotalTokens(null)
+    if (id) localStorage.setItem(SELECTED_MODEL_STORAGE_KEY, id)
+    else localStorage.removeItem(SELECTED_MODEL_STORAGE_KEY)
+    const model = models.find((item) => item.id === id)
+    if (!model?.isVisionLanguage) setAttachments([])
+  }
+
+  const loadSessionHistory = async (sessionId: string, page = 1, appendOlder = false) => {
+    if (!agentApi?.getHistorySummary) return false
+    const token = appendOlder ? historyTokenRef.current : ++historyTokenRef.current
+    const node = mainBodyRef.current
+    const previousHeight = node?.scrollHeight || 0
+    if (!appendOlder) updateMessages([{ id: 'history-loading', role: 'assistant', displayType: 'reasoning', content: copy.loadingHistory, timestamp: Date.now() }])
+    try {
+      const summaries = await agentApi.getHistorySummary({ sessionId, page, pageSize: HISTORY_PAGE_SIZE })
+      if (activeSessionIdRef.current !== sessionId || token !== historyTokenRef.current) return false
+      const list = Array.isArray(summaries) ? summaries : []
+      const hasMore = list.length === HISTORY_PAGE_SIZE
+      const mapped = mapHistorySummaries(list, hasMore, copy)
+      updateMessages((current) => appendOlder ? mapped.concat(current.filter((message) => message.displayType !== 'history_more')) : mapped)
+      setHistoryPage(page)
+      setHistoryHasMore(hasMore)
+      setSessionExpired(false)
+      const latest = list[0]
+      setLastUsageTotalTokens(typeof latest?.usage?.totalTokens === 'number' ? latest.usage.totalTokens : null)
+      setActualModelId(typeof latest?.finalMessage?.completions?.model === 'string' ? latest.finalMessage.completions.model : null)
+      if (appendOlder) requestAnimationFrame(() => { if (node) node.scrollTop += node.scrollHeight - previousHeight })
+      else restoreScroll(sessionId)
+      return true
+    } catch {
+      if (activeSessionIdRef.current !== sessionId || token !== historyTokenRef.current) return false
+      setSessionExpired(true)
+      updateMessages([{ id: 'history-unavailable', role: 'system', displayType: 'system', content: copy.historyUnavailable, timestamp: Date.now() }])
+      return false
+    }
+  }
+
+  const refreshSessions = async (preferredSessionId?: string | null, options: { reloadHistory?: boolean } = {}) => {
+    const reloadHistory = options.reloadHistory !== false
+    const raw = await agentApi?.listSessions?.().catch(() => []) || []
+    const next = (Array.isArray(raw) ? raw : []).map((item) => mapSession(item as unknown as Record<string, unknown>, copy.untitledSession)).sort((a, b) => b.updatedAt - a.updatedAt)
+    updateSessions(next)
+    const currentId = activeSessionIdRef.current
+    const nextActiveId = preferredSessionId !== undefined ? preferredSessionId : isDraftSessionViewRef.current ? null : currentId || next[0]?.id || null
+    activeSessionIdRef.current = nextActiveId
+    setActiveSessionId(nextActiveId)
+    const active = next.find((session) => session.id === nextActiveId)
+    if (active && !isDraftSessionViewRef.current) {
+      if (reloadHistory) await loadSessionHistory(active.id)
+    } else if (reloadHistory) {
+      updateMessages([])
+      restoreScroll(nextActiveId)
+    }
+  }
+
+  useEffect(() => {
+    void loadModels()
+    const prompt = params.get('prompt')?.trim()
+    if (prompt) {
+      const next = new URLSearchParams(window.location.search)
+      next.delete('prompt'); next.delete('autoSend'); next.delete('newSession')
+      window.history.replaceState(null, '', `${window.location.pathname}${next.size ? `?${next}` : ''}${window.location.hash}`)
+      void (async () => {
+        if (params.get('newSession') !== '0') {
+          updateDraftSessionView(true)
+          setActiveSessionId(null)
+          activeSessionIdRef.current = null
+          updateMessages([])
+        } else {
+          await refreshSessions(savedView.activeSessionId || undefined)
+        }
+        setComposer(prompt)
+        composerRef.current = prompt
+        if (params.get('autoSend') !== '0') await sendMessage(prompt)
+      })()
+    } else if (surface === 'sidebar') {
+      manualDraftRef.current = false
+      updateDraftSessionView(false)
+      activeSessionIdRef.current = null
+      setActiveSessionId(null)
+      updateMessages([])
+    } else {
+      void refreshSessions(savedView.activeSessionId || undefined)
+    }
+    // Initial bootstrap intentionally runs once; callbacks use refs for live state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const activateSession = async (sessionId: string, options: { isCurrent?: () => boolean } = {}) => {
+    saveDraft(); saveScroll()
+    const raw = await agentApi?.getSession?.(sessionId).catch(() => null)
+    if (!raw || (options.isCurrent && !options.isCurrent())) return false
+    const session = mapSession(raw as unknown as Record<string, unknown>, copy.untitledSession)
+    manualDraftRef.current = false
+    if (typeof pageContextRef.current?.tabId === 'number') manualDraftByTabIdRef.current.set(pageContextRef.current.tabId, false)
+    setSessionExpired(false); updateDraftSessionView(false)
+    activeSessionIdRef.current = session.id; setActiveSessionId(session.id)
+    updateSessions((current) => [session, ...current.filter((item) => item.id !== session.id)].sort((a, b) => b.updatedAt - a.updatedAt))
+    restoreDraft(session.id)
+    const historyLoaded = await loadSessionHistory(session.id)
+    if (options.isCurrent && !options.isCurrent()) return false
+    textareaRef.current?.focus({ preventScroll: true })
+    return historyLoaded
+  }
+  const createDraftSession = (options: { manual?: boolean } = { manual: true }) => {
+    manualDraftRef.current = options.manual !== false
+    if (typeof pageContextRef.current?.tabId === 'number') manualDraftByTabIdRef.current.set(pageContextRef.current.tabId, manualDraftRef.current)
+    streamCleanupRef.current?.(); streamCleanupRef.current = null; activeRunIdRef.current = null
+    saveDraft(); saveScroll(); setIsLoading(false); setSessionExpired(false); updateDraftSessionView(true)
+    activeSessionIdRef.current = null; setActiveSessionId(null); updateMessages([]); setLastUsageTotalTokens(null)
+    restoreDraft(null); restoreScroll(null); requestAnimationFrame(() => textareaRef.current?.focus())
+  }
+  useEffect(() => {
+    if (surface !== 'sidebar') return
+    const justOpened = sidebarOpen && !sidebarWasOpenRef.current
+    sidebarWasOpenRef.current = sidebarOpen
+    const tabChanged = typeof pageContext?.tabId === 'number' && lastPageTabIdRef.current !== null && lastPageTabIdRef.current !== pageContext.tabId
+    if (typeof pageContext?.tabId === 'number') lastPageTabIdRef.current = pageContext.tabId
+    if (!sidebarOpen || !pageContext?.siteKey || resumeIntent) {
+      if (!sidebarOpen) lastResolvedSiteKeyRef.current = null
+      return
+    }
+
+    if (!justOpened && !tabChanged) {
+      if (activeSessionIdRef.current && !isDraftSessionViewRef.current) {
+        void agentApi?.bindSessionToActiveSite?.(activeSessionIdRef.current).then((raw) => {
+          if (!raw || activeSessionIdRef.current !== raw.id) return
+          const updated = mapSession(raw as unknown as Record<string, unknown>, copy.untitledSession)
+          updateSessions((current) => [updated, ...current.filter((item) => item.id !== updated.id)].sort((a, b) => b.updatedAt - a.updatedAt))
+        }).catch(() => null)
+      }
+      return
+    }
+
+    if (manualDraftRef.current) {
+      if (justOpened || tabChanged) createDraftSession({ manual: true })
+      return
+    }
+    if (!justOpened && lastResolvedSiteKeyRef.current === pageContext.siteKey) return
+    lastResolvedSiteKeyRef.current = pageContext.siteKey
+    const resolvingTabId = pageContext.tabId
+    const resolvingSiteKey = pageContext.siteKey
+    const isCurrentResolution = () => sidebarWasOpenRef.current
+      && !resumeIntentRef.current
+      && pageContextRef.current?.tabId === resolvingTabId
+      && pageContextRef.current?.siteKey === resolvingSiteKey
+    void agentApi?.resolveActiveSiteSession?.().then(async (raw) => {
+      if (!isCurrentResolution()) return
+      if (raw?.id) {
+        await activateSession(raw.id, { isCurrent: isCurrentResolution })
+        if (!isCurrentResolution()) return
+        const rebound = await agentApi.bindSessionToActiveSite?.(raw.id).catch(() => null)
+        if (rebound && isCurrentResolution()) {
+          const updated = mapSession(rebound as unknown as Record<string, unknown>, copy.untitledSession)
+          updateSessions((current) => [updated, ...current.filter((item) => item.id !== updated.id)].sort((a, b) => b.updatedAt - a.updatedAt))
+        }
+      }
+      else createDraftSession({ manual: false })
+    }).catch(() => { if (isCurrentResolution()) createDraftSession({ manual: false }) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sidebarOpen, pageContext?.tabId, pageContext?.siteKey, pageContext?.url, pageContext?.favicon, resumeIntent?.intentId, surface])
+  const ensureSession = async () => {
+    if (activeSessionIdRef.current) return activeSessionIdRef.current
+    const created = await agentApi?.createSession?.({ surface }).catch(() => null)
+    if (!created?.id) return null
+    manualDraftRef.current = false
+    if (typeof pageContextRef.current?.tabId === 'number') manualDraftByTabIdRef.current.set(pageContextRef.current.tabId, false)
+    setSessionExpired(false); updateDraftSessionView(false)
+    activeSessionIdRef.current = created.id; setActiveSessionId(created.id)
+    await refreshSessions(created.id)
+    return created.id
+  }
+  const loadHistoryProcess = async (placeholder: AgentMessage) => {
+    const sessionId = activeSessionIdRef.current
+    const process = placeholder.process
+    if (!process) return
+    if (process.expanded) {
+      updateMessages((current) => current.map((message) => message.id === placeholder.id && message.process ? { ...message, process: { ...message.process, expanded: false } } : message))
+      return
+    }
+    if (process.loaded) {
+      updateMessages((current) => current.map((message) => message.id === placeholder.id && message.process ? { ...message, process: { ...message.process, expanded: true } } : message))
+      return
+    }
+    if (!sessionId || !placeholder.originalTaskId || !agentApi?.getHistoryProcess) return
+    updateMessages((current) => current.map((message) => message.id === placeholder.id && message.process ? { ...message, process: { ...message.process, expanded: true, loading: true, error: undefined } } : message))
+    const all: HistoryMessage[] = []
+    try {
+      for (let page = 1; all.length < (placeholder.processMessageCount || 0); page += 1) {
+        const result = await agentApi.getHistoryProcess({ sessionId, originalTaskId: placeholder.originalTaskId, page, pageSize: 200 })
+        if (!result.length) break
+        all.push(...result)
+        if (result.length < 200) break
+      }
+    } catch {
+      updateMessages((current) => current.map((message) => message.id === placeholder.id && message.process ? { ...message, process: { ...message.process, loading: false, error: copy.processLoadFailed } } : message))
+      return
+    }
+    if (activeSessionIdRef.current !== sessionId) return
+    const stages = processMessagesToStages(all, process.rootSessionId)
+    updateMessages((current) => current.map((message) => message.id === placeholder.id && message.process ? {
+      ...message,
+      process: { ...message.process, stages, loaded: true, loading: false, expanded: true, error: undefined },
+    } : message))
+  }
+
+  const buildTranscriptContext = (sourceMessages: AgentMessage[], sourceSurface: Surface) => {
+    const transcript = sourceMessages.filter((message) => {
+      if (message.isHistoryProcess || message.displayType.startsWith('history_')) return false
+      return message.displayType !== 'tool_call' && message.displayType !== 'reasoning' && !isNewSessionMarker(message, copy)
+    }).slice(-20).map((message) => {
+      const role = message.displayType === 'user' ? 'User' : message.displayType === 'system' ? 'System' : 'Assistant'
+      const imageNote = message.hasImageAttachment ? ' [包含图片附件]' : ''
+      return message.content.trim() || imageNote ? `${role}: ${message.content.trim() || '[无文本内容]'}${imageNote}` : ''
+    }).filter(Boolean).join('\n\n')
+    return transcript ? [{
+      type: 'conversation_history', title: `Imported transcript from ${surfaceLabel(sourceSurface, copy)} session`,
+      content: `The following transcript is imported from a ${surfaceLabel(sourceSurface, copy)} session. Treat it as reference history for this new ${surfaceLabel(surface, copy)} session.\n\n${transcript}`,
+      priority: 100, ephemeral: true,
+    }] : []
+  }
+  const forkForeignSessionIfNeeded = async () => {
+    const active = sessionsRef.current.find((session) => session.id === activeSessionIdRef.current)
+    if (!active || active.surface === surface) return { sessionId: activeSessionIdRef.current, inheritedContexts: [] }
+    const sourceMessages = messagesRef.current.slice()
+    const created = await agentApi?.createSession?.({ surface }).catch(() => null)
+    if (!created?.id) return { sessionId: null, inheritedContexts: [] }
+    const updated = active.title && agentApi?.renameSession ? await agentApi.renameSession({ sessionId: created.id, title: active.title }).catch(() => null) : null
+    const nextSession = mapSession((updated || created) as unknown as Record<string, unknown>, copy.untitledSession)
+    updateSessions((current) => [nextSession, ...current.filter((item) => item.id !== nextSession.id)].sort((a, b) => b.updatedAt - a.updatedAt))
+    activeSessionIdRef.current = nextSession.id; setActiveSessionId(nextSession.id); updateDraftSessionView(false); setSessionExpired(false)
+    updateMessages([{ id: `local-system-fork-${Date.now()}`, role: 'system', displayType: 'system', content: `以下内容来自${surfaceLabel(active.surface, copy)}模式的历史记录。这里已经在${surfaceLabel(surface, copy)}模式下创建了一个新的会话分支。`, timestamp: Date.now() }])
+    restoreDraft(nextSession.id)
+    return { sessionId: nextSession.id, inheritedContexts: buildTranscriptContext(sourceMessages, active.surface) }
+  }
+
+  const finishRun = (sessionId: string, error?: string) => {
+    const completedAt = Date.now()
+    streamCleanupRef.current?.(); streamCleanupRef.current = null; activeRunIdRef.current = null
+    setIsLoading(false)
+    updateMessages((current) => {
+      const withoutPending = current.filter((message) => !(message.displayType === 'reasoning' && message.content.trim() === copy.processing))
+      return withoutPending.map((message) => {
+        if (message.displayType !== 'process' || !message.process || (message.process.status !== 'running' && message.process.status !== 'queued')) return message
+        const failed = Boolean(error && error !== '__agent_aborted__')
+        return {
+          ...message,
+          process: {
+            ...message.process,
+            status: failed ? 'error' : 'done',
+            completedAt,
+            expanded: failed,
+            error: failed ? error : undefined,
+          },
+        }
+      })
+    })
+    // The live transcript is already complete. Only refresh the session catalog here:
+    // the persisted summary can briefly lag the final stream event and must not erase it.
+    void refreshSessions(sessionId, { reloadHistory: false }).then(() => updateSessionMessageTime(sessionId, completedAt))
+  }
+  const stopRun = async () => {
+    const runId = activeRunIdRef.current
+    if (!runId) return
+    await agentApi?.stopRun?.(runId).catch(() => null)
+    finishRun(activeSessionIdRef.current || '', '')
+  }
+  const sendMessage = async (contentOverride?: string, options: { attachments?: Attachment[]; modelId?: string } = {}) => {
+    const content = (contentOverride ?? composerRef.current).trim()
+    const outgoingAttachments = (options.attachments || attachmentsRef.current).slice()
+    if (sessionExpired || (!content && !outgoingAttachments.length)) return
+    const currentSession = sessionsRef.current.find((session) => session.id === activeSessionIdRef.current)
+    if (surface === 'fullpage' && currentSession?.siteKey && currentSession.lastPageUrl) {
+      if (!agentApi?.resumeSessionInSidebar) {
+        updateMessages((current) => current.concat({ id: `resume-unavailable-${Date.now()}`, role: 'assistant', displayType: 'assistant', content: '无法切换到网站侧栏，请重启应用后重试。', timestamp: Date.now() }))
+        return
+      }
+      saveDraft()
+      const result = await agentApi.resumeSessionInSidebar({
+        sessionId: currentSession.id,
+        message: content,
+        modelId: selectedModelId || undefined,
+        attachments: outgoingAttachments.map(({ id, name, mimeType, dataUrl }) => ({ id, name, mimeType, dataUrl })),
+      }).catch(() => ({ ok: false, error: 'resume_failed' }))
+      if (!result?.ok) {
+        updateMessages((current) => current.concat({ id: `resume-failed-${Date.now()}`, role: 'assistant', displayType: 'assistant', content: '无法打开该会话最后访问的网站，指令尚未发送。', timestamp: Date.now() }))
+      }
+      return
+    }
+    if (!agentApi?.startRun) {
+      updateMessages([{ id: 'unavailable', role: 'assistant', displayType: 'assistant', content: '当前页面没有拿到 agentAPI，无法启动对话。请重启应用后重试。', timestamp: Date.now() }])
+      return
+    }
+    saveDraft()
+    const forked = await forkForeignSessionIfNeeded()
+    const sessionId = forked.sessionId || await ensureSession()
+    if (!sessionId) return
+    streamCleanupRef.current?.(); streamCleanupRef.current = null; activeRunIdRef.current = null
+    setIsLoading(true); shouldStickToBottomRef.current = true
+    const startedAt = Date.now()
+    const userMessage: AgentMessage = {
+      id: `local-user-${startedAt}`, role: 'user', displayType: 'user', content,
+      attachments: outgoingAttachments.map((item) => ({ id: item.id, kind: 'image', url: item.dataUrl, mimeType: item.mimeType, name: item.name })),
+      hasImageAttachment: outgoingAttachments.length > 0, timestamp: startedAt,
+    }
+    const processMessageId = `local-process-${startedAt}`
+    const processMessage: AgentMessage = {
+      id: processMessageId,
+      role: 'assistant',
+      displayType: 'process',
+      content: '',
+      timestamp: startedAt,
+      process: {
+        status: 'running',
+        startedAt,
+        rootSessionId: sessionId,
+        stages: [],
+        expanded: true,
+        loaded: true,
+        loading: false,
+      },
+    }
+    updateMessages((current) => current.concat(userMessage, processMessage))
+    setComposer(''); composerRef.current = ''; setAttachments([]); attachmentsRef.current = []
+    draftsRef.current[viewStorageKey(null)] = { text: '', attachments: [] }; draftsRef.current[sessionId] = { text: '', attachments: [] }
+    const result = await agentApi.startRun({
+      sessionId, surface, message: content, modelId: selectedModelId || undefined,
+      ...(options.modelId ? { modelId: options.modelId } : {}),
+      attachments: outgoingAttachments.map(({ name, mimeType, dataUrl }) => ({ name, mimeType, dataUrl })),
+      contexts: forked.inheritedContexts,
+    }).catch(() => null)
+    if (!result?.runId) {
+      setIsLoading(false)
+      updateMessages((current) => current.concat({ id: `local-assistant-error-${Date.now()}`, role: 'assistant', displayType: 'assistant', content: '任务启动失败，请稍后重试。', timestamp: Date.now() }))
+      return
+    }
+    updateSessionMessageTime(sessionId, startedAt)
+    activeRunIdRef.current = result.runId
+    let reasoningId: string | null = null
+    let assistantId: string | null = null
+    const agentResultIds = new Map<string, string>()
+    const updateProcess = (update: (stages: ProcessStage[]) => ProcessStage[]) => {
+      updateMessages((current) => current.map((message) => message.id === processMessageId && message.process ? {
+        ...message,
+        process: { ...message.process, stages: update(message.process.stages) },
+      } : message))
+    }
+    streamCleanupRef.current = agentApi.onStreamEvent((payload) => {
+      if (!payload || payload.runId !== activeRunIdRef.current) return
+      const chunk = (payload.chunk || {}) as typeof payload.chunk & { status?: string; actualModelId?: string }
+      const upsertStreamMessage = (displayType: 'assistant', nextContent: string, mode?: 'append' | 'replace') => {
+        if (!nextContent) return
+        let id = assistantId
+        if (!id) {
+          id = `local-${displayType}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+          assistantId = id
+          updateMessages((current) => current.concat({ id: id!, role: 'assistant', displayType, content: nextContent, timestamp: Date.now() }))
+        } else {
+          updateMessages((current) => current.map((message) => message.id === id ? { ...message, content: mode === 'replace' ? nextContent : mergeStreamContent(message.content === copy.processing ? '' : message.content, nextContent), timestamp: Date.now() } : message))
+        }
+      }
+      const upsertReasoningStage = (nextContent: string, mode?: 'append' | 'replace') => {
+        if (!nextContent) return
+        if (!reasoningId) reasoningId = `live-reasoning-${Date.now()}`
+        const stageId = reasoningId
+        updateProcess((stages) => {
+          const existing = stages.findIndex((stage) => stage.id === stageId && stage.type === 'reasoning')
+          if (existing < 0) return stages.concat({ id: stageId, type: 'reasoning', text: nextContent, createdAt: Date.now() })
+          return stages.map((stage, index) => index === existing && stage.type === 'reasoning' ? {
+            ...stage,
+            text: mode === 'replace' ? nextContent : mergeStreamContent(stage.text === copy.processing ? '' : stage.text, nextContent),
+          } : stage)
+        })
+      }
+      if (chunk.type === 'task_status') {
+        const status = String(chunk.status || '').toLowerCase()
+        if (status === 'start') {
+          updateMessages((current) => current.map((message) => message.id === processMessageId && message.process ? { ...message, process: { ...message.process, status: 'running', startedAt: message.process.startedAt || Date.now() } } : message))
+        }
+        else if (status === 'done' || status === 'stop' || status === 'stopped') finishRun(sessionId)
+        else if (status === 'error' || status === 'exception') finishRun(sessionId, String(chunk.error || '任务执行失败'))
+      } else if (chunk.type === 'message' && typeof chunk.content === 'string' && !isInternalAgentText(chunk.content)) {
+        upsertStreamMessage('assistant', chunk.content, chunk.mode)
+      } else if (chunk.type === 'reasoning' && typeof chunk.content === 'string' && !isInternalAgentText(chunk.content)) {
+        upsertReasoningStage(chunk.content, chunk.mode)
+      } else if (chunk.type === 'agent_result' && typeof chunk.content === 'string' && !isInternalAgentText(chunk.content)) {
+        reasoningId = null
+        const resultKey = `${chunk.sessionId || 'child'}:${chunk.taskId || chunk.parentTaskId || 'task'}`
+        let stageId = agentResultIds.get(resultKey)
+        if (!stageId) {
+          stageId = `agent-result-${Date.now()}-${agentResultIds.size}`
+          agentResultIds.set(resultKey, stageId)
+        }
+        const resultStageId = stageId
+        updateProcess((stages) => {
+          const existing = stages.findIndex((stage) => stage.id === resultStageId && stage.type === 'agentResult')
+          const agentName = [...stages].reverse().find((stage): stage is ToolCallStage => stage.type === 'toolCall' && Boolean(stage.delegatedAgent))?.delegatedAgent
+          if (existing < 0) return stages.concat({ id: resultStageId, type: 'agentResult', text: chunk.content!, createdAt: Date.now(), agentName })
+          return stages.map((stage, index) => index === existing && stage.type === 'agentResult' ? {
+            ...stage,
+            text: chunk.mode === 'replace' ? chunk.content! : mergeStreamContent(stage.text, chunk.content!),
+          } : stage)
+        })
+      } else if (chunk.type === 'tool_call' && chunk.tool_call) {
+        reasoningId = null
+        const tool = chunk.tool_call
+        const callId = tool.id || chunk.activity?.id || `tool-${Date.now()}`
+        updateProcess((stages) => {
+          const existing = stages.findIndex((stage) => stage.type === 'toolCall' && stage.callId === callId)
+          const args = tool.arguments && typeof tool.arguments === 'object' ? tool.arguments : {}
+          const completed = tool.status === 'completed' || tool.status === 'failed'
+          const next: ToolCallStage = {
+            id: `tool-${callId}`,
+            type: 'toolCall',
+            callId,
+            functionName: tool.tool_name || 'tool',
+            arguments: args,
+            result: parseMaybeJson(tool.result),
+            completed,
+            startedAt: existing >= 0 && stages[existing].type === 'toolCall' ? stages[existing].startedAt : Date.now(),
+            completedAt: completed ? Date.now() : undefined,
+            error: tool.status === 'failed' ? tool.message || 'Tool execution failed.' : undefined,
+            delegatedAgent: tool.tool_name === 'callSubAgent' && typeof args.agentName === 'string' ? args.agentName : undefined,
+          }
+          if (existing < 0) return stages.concat(next)
+          return stages.map((stage, index) => index === existing && stage.type === 'toolCall' ? { ...stage, ...next, startedAt: stage.startedAt } : stage)
+        })
+      } else if (chunk.type === 'usage') {
+        if (typeof chunk.usage?.totalTokens === 'number') setLastUsageTotalTokens(chunk.usage.totalTokens)
+        if (typeof chunk.actualModelId === 'string' && chunk.actualModelId.trim()) setActualModelId(chunk.actualModelId.trim())
+      } else if (chunk.type === 'error') finishRun(sessionId, String(chunk.error || '未知错误'))
+      else if (chunk.type === 'done') finishRun(sessionId)
+    })
+  }
+
+  useEffect(() => {
+    if (surface !== 'sidebar' || !resumeIntent || !sidebarOpen || !pageContext) return
+    if (consumedResumeIntentIdsRef.current.has(resumeIntent.intentId)) return
+    if (processingResumeIntentRef.current) return
+    if (pageContext.loadingState !== 'idle' && pageContext.loadingState !== 'failed') return
+    const siteMatches = pageContext.siteKey === resumeIntent.targetSiteKey
+
+    processingResumeIntentRef.current = resumeIntent.intentId
+    const intentAttachments = mapResumeIntentAttachments(resumeIntent)
+    const restoreIntentDraft = () => {
+      restoreResumeIntentDraft(resumeIntent)
+    }
+    const consumeIntent = () => {
+      consumedResumeIntentIdsRef.current.add(resumeIntent.intentId)
+      runtimeWindow.parent?.postMessage({ type: 'bret:sidebar-resume:consumed', intentId: resumeIntent.intentId }, runtimeWindow.location.origin)
+      resumeIntentRef.current = null
+      setResumeIntent(null)
+      processingResumeIntentRef.current = null
+    }
+
+    void (async () => {
+      const historyLoaded = await activateSession(resumeIntent.sessionId)
+      restoreIntentDraft()
+      if (!historyLoaded) {
+        updateMessages((current) => current.concat({ id: `resume-history-failed-${Date.now()}`, role: 'system', displayType: 'system', content: '历史上下文加载失败，指令尚未发送。', timestamp: Date.now() }))
+        consumeIntent()
+        return
+      }
+      if (!siteMatches) {
+        updateMessages((current) => current.concat({ id: `resume-site-mismatch-${Date.now()}`, role: 'system', displayType: 'system', content: '网站跳转到了其他域名，指令尚未发送。', timestamp: Date.now() }))
+        consumeIntent()
+        return
+      }
+      if (pageContext.loadingState === 'failed') {
+        updateMessages((current) => current.concat({ id: `resume-page-failed-${Date.now()}`, role: 'system', displayType: 'system', content: '网站加载失败，指令尚未发送。', timestamp: Date.now() }))
+        consumeIntent()
+        return
+      }
+
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      await sendMessage(resumeIntent.message, { attachments: intentAttachments, modelId: resumeIntent.modelId })
+      consumeIntent()
+    })().catch(() => {
+      restoreIntentDraft()
+      updateMessages((current) => current.concat({ id: `resume-error-${Date.now()}`, role: 'system', displayType: 'system', content: '恢复网站会话失败，指令尚未发送。', timestamp: Date.now() }))
+      consumeIntent()
+    })
+    // Callbacks use refs and the immutable resume intent captured for this effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeIntent?.intentId, sidebarOpen, pageContext?.siteKey, pageContext?.loadingState, pageContext?.url, surface])
+
+  const selectedModel = models.find((model) => model.id === selectedModelId) || null
+  const canAttachImages = Boolean(selectedModel?.isVisionLanguage)
+  const activeSession = sessions.find((session) => session.id === activeSessionId)
+  const recentPageUrl = surface === 'fullpage' && activeSession?.siteKey ? activeSession.lastPageUrl : undefined
+  const filteredSessions = sessions.filter((session) => session.title.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+  const showSidebar = surface === 'fullpage' && !isNarrow && !sidebarHidden
+  const addFiles = async (files: FileList | File[]) => {
+    if (!canAttachImages || sessionExpired) return
+    const next = await readFilesAsAttachments(files).catch(() => [])
+    if (next.length) setAttachments((current) => current.concat(next))
+  }
+  const openLink = (href: string) => {
+    if (agentApi?.openUrlInNewTab) agentApi.openUrlInNewTab(href)
+    else if (browserApi?.createTab) browserApi.createTab(href)
+    else window.location.assign(href)
+  }
+  const confirmDialog = async () => {
+    if (!dialog) return
+    if (dialog.type === 'rename') {
+      const title = dialogValue.trim()
+      if (title) await agentApi?.renameSession?.({ sessionId: dialog.sessionId, title }).catch(() => null)
+      setDialog(null); await refreshSessions(activeSessionIdRef.current)
+    } else {
+      const success = await agentApi?.deleteSession?.(dialog.sessionId).catch(() => false)
+      setDialog(null)
+      if (success) {
+        updateSessions((current) => current.filter((session) => session.id !== dialog.sessionId))
+        if (activeSessionIdRef.current === dialog.sessionId) createDraftSession()
+      }
+    }
+  }
+
+  return <div className="flex h-screen w-screen gap-1.5 overflow-hidden bg-[var(--bg)] p-3 text-[var(--text)] max-[560px]:gap-0 max-[560px]:p-0">
+    {showSidebar && <>
+      <aside className="flex h-full shrink-0 flex-col gap-3 rounded-[18px] bg-[var(--sidebar)] p-3 shadow-[var(--shadow-soft)]" style={{ width: sidebarWidth }}>
+        <div className="flex items-center gap-2">
+          <button className="agent-icon-button" type="button" aria-label="折叠侧边栏" onClick={() => setSidebarHidden(true)}><Icon name="sidebar"/></button>
+          <button className="agent-icon-button" type="button" aria-label="新建会话" onClick={() => createDraftSession()}><Icon name="compose"/></button>
+          <label className="ml-auto flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl bg-[var(--surface-soft)] px-2.5 text-[var(--text-soft)]"><Icon name="search" className="h-4 w-4"/><input className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm outline-none" type="search" value={searchQuery} placeholder={copy.searchPlaceholder} onChange={(event) => setSearchQuery(event.target.value)}/></label>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {!filteredSessions.length ? <div className="px-3 py-8 text-center text-xs text-[var(--text-faint)]">{copy.noMatchingSessions}</div> : filteredSessions.map((session) => <button key={session.id} type="button" className={`mb-1 flex w-full items-center gap-2 rounded-xl border-0 px-3 py-2.5 text-left ${session.id === activeSessionId ? 'bg-[var(--surface-muted)]' : 'bg-transparent hover:bg-[var(--surface-hover)]'}`} onClick={() => void activateSession(session.id)} onContextMenu={(event) => { event.preventDefault(); setContextMenu({ sessionId: session.id, x: event.clientX, y: event.clientY }) }}>
+            <SessionFavicon src={session.favicon} title={session.siteKey || 'Bret Agent'} />
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{session.title}</span><span className="mt-0.5 block text-[10px] text-[var(--text-faint)]">{new Date(session.updatedAt).toLocaleString(language, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></span>
+            <span className="shrink-0 text-[var(--text-faint)]" role="img" aria-label={session.surface === 'sidebar' ? copy.sidePanelLabel : copy.mainViewLabel} title={session.surface === 'sidebar' ? copy.sidePanelLabel : copy.mainViewLabel}><Icon name={session.surface === 'sidebar' ? 'surface-sidebar' : 'surface-main'} className="h-4 w-4"/></span>
+          </button>)}
+        </div>
+      </aside>
+      <div className="group relative h-full w-1.5 shrink-0 cursor-col-resize touch-none" onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId)
+        const startX = event.clientX; const startWidth = sidebarWidth
+        const move = (moveEvent: PointerEvent) => setSidebarWidth(Math.max(FULLPAGE_SIDEBAR_MIN_WIDTH, Math.min(FULLPAGE_SIDEBAR_MAX_WIDTH, startWidth + moveEvent.clientX - startX)))
+        const end = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); setSidebarWidth((width) => { localStorage.setItem(FULLPAGE_SIDEBAR_WIDTH_STORAGE_KEY, String(width)); return width }) }
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', end)
+      }}><span className="absolute inset-y-0 left-1/2 w-px bg-transparent group-hover:bg-[var(--line-strong)]"/></div>
+    </>}
+    <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-[var(--panel)] shadow-[var(--shadow)] max-[560px]:rounded-none">
+      <div className="flex h-12 shrink-0 items-center justify-between px-3 pt-1">
+        <div className="flex min-w-0 items-center gap-2">
+          {(surface === 'sidebar' || isNarrow || sidebarHidden) && <div className="flex shrink-0 gap-1">{surface === 'fullpage' && !isNarrow && sidebarHidden && <button className="agent-icon-button" onClick={() => setSidebarHidden(false)} aria-label="展开侧边栏"><Icon name="sidebar"/></button>}<button className="agent-icon-button" onClick={() => createDraftSession()} aria-label="新建会话"><Icon name="compose"/></button></div>}
+          {recentPageUrl && <button type="button" className="group ml-4 flex min-w-0 max-w-[min(28rem,45vw)] items-center gap-1.5 border-0 bg-transparent p-0 text-[var(--text-soft)]" title={recentPageUrl} aria-label={`${copy.openInNewTab}: ${recentPageUrl}`} onClick={() => openLink(recentPageUrl)}><Icon name="external" className="h-4 w-4 shrink-0"/><span className="truncate text-xs text-[var(--text-faint)] group-hover:underline group-hover:underline-offset-2">{recentPageUrl}</span></button>}
+        </div>
+        {surface === 'sidebar' && <SessionFavicon src={pageContext?.favicon} title={pageContext?.url || 'Bret Agent'} className="h-6 w-6"/>}
+      </div>
+      <div ref={mainBodyRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[clamp(16px,5vw,64px)] py-4" onScroll={(event) => { const node = event.currentTarget; const bottomOffset = node.scrollHeight - node.scrollTop - node.clientHeight; shouldStickToBottomRef.current = bottomOffset <= 48; setShowScrollButton(bottomOffset >= 240); saveScroll() }}>
+        {messages.map((message) => <MessageView key={message.id} message={message} copy={copy} now={now} onPreview={setPreview} onLoadEarlier={() => historyHasMore && activeSessionId && void loadSessionHistory(activeSessionId, historyPage + 1, true)} onLoadProcess={(item) => void loadHistoryProcess(item)} onOpenLink={openLink}/>) }
+      </div>
+      <div className="relative shrink-0 px-3 pb-3 pt-2">
+        <form className="mx-auto max-w-6xl rounded-[22px] border border-[var(--line)] bg-[var(--panel-strong)] px-4 pb-3 pt-3 shadow-[0_1px_3px_rgba(15,23,42,0.06)] transition focus-within:border-[var(--line-strong)]" onSubmit={(event) => { event.preventDefault(); isLoading ? void stopRun() : void sendMessage() }} onDragOver={(event) => { if (canAttachImages) event.preventDefault() }} onDrop={(event) => { event.preventDefault(); void addFiles(event.dataTransfer.files) }}>
+          <textarea ref={textareaRef} rows={COMPOSER_MIN_ROWS} className="block h-12 min-h-12 max-h-60 w-full resize-none overflow-y-hidden border-0 bg-transparent p-0 text-[13px] leading-6 outline-none placeholder:text-[var(--text-faint)]" value={composer} disabled={sessionExpired} aria-label="输入消息" placeholder={sessionExpired ? copy.sessionExpiredPlaceholder : copy.composerPlaceholder} onChange={(event) => setComposer(event.target.value)} onCompositionStart={() => { composingRef.current = true }} onCompositionEnd={() => { composingRef.current = false }} onPaste={(event) => { if (!canAttachImages) return; const files = Array.from(event.clipboardData.items).filter((item) => item.kind === 'file' && item.type.startsWith('image/')).map((item) => item.getAsFile()).filter((file): file is File => Boolean(file)); if (files.length) { event.preventDefault(); void addFiles(files) } }} onKeyDown={(event) => { if (event.nativeEvent.isComposing || composingRef.current || event.keyCode === 229) return; if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); isLoading ? void stopRun() : void sendMessage() } }}/>
+          {!!attachments.length && <div className="mt-3 flex flex-wrap gap-2">{attachments.map((attachment) => <div key={attachment.id} className="group relative h-16 w-16 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface-soft)]"><button type="button" className="h-full w-full border-0 bg-transparent p-0" onClick={() => setPreview({ url: attachment.dataUrl, name: attachment.name })}><img className="h-full w-full object-cover" src={attachment.dataUrl} alt={attachment.name}/></button><button type="button" className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full border-0 bg-black/65 p-0 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100" onClick={() => setAttachments((current) => current.filter((item) => item.id !== attachment.id))}><Icon name="close" className="h-3 w-3"/></button></div>)}</div>}
+          <div className="mt-2 flex min-h-10 items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-2"><input ref={fileInputRef} hidden type="file" accept="image/*" multiple onChange={(event) => { if (event.target.files) void addFiles(event.target.files); event.target.value = '' }}/><button type="button" className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-0 bg-transparent p-0 text-[var(--text-soft)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" disabled={sessionExpired || !canAttachImages} aria-label="添加图片" title={canAttachImages ? '添加图片' : '当前模型不支持图片'} onClick={() => fileInputRef.current?.click()}><Icon name="plus"/></button><ModelPicker models={models} selectedModelId={selectedModelId} actualModelId={actualModelId} totalTokens={lastUsageTotalTokens} loading={modelsLoading} error={modelsError} copy={copy} onSelect={setSelectedModelId} onReload={loadModels}/></div>
+            <button className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-0 p-0 transition ${!sessionExpired && (composer.trim() || attachments.length || isLoading) ? 'bg-[var(--accent)] text-[var(--accent-contrast)]' : 'bg-[var(--surface-muted)] text-[var(--text-faint)]'}`} type="submit" disabled={sessionExpired || (!composer.trim() && !attachments.length && !isLoading)} aria-label={isLoading ? '停止' : '发送'}><Icon name={isLoading ? 'stop' : 'send'}/></button>
+          </div>
+        </form>
+      </div>
+      {showScrollButton && <button className="absolute bottom-32 left-1/2 z-10 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-[var(--line)] bg-[var(--panel-strong)] p-0 shadow-[var(--shadow-soft)]" onClick={() => mainBodyRef.current?.scrollTo({ top: mainBodyRef.current.scrollHeight, behavior: 'smooth' })}><Icon name="down" className="h-5 w-5"/></button>}
+    </main>
+
+    {contextMenu && <div className="fixed z-50 min-w-32 rounded-xl border border-[var(--line)] bg-[var(--panel-strong)] p-1 shadow-[var(--shadow)]" style={{ left: contextMenu.x, top: contextMenu.y }} onMouseLeave={() => setContextMenu(null)}>
+      <button className="w-full rounded-lg border-0 bg-transparent px-3 py-2 text-left text-sm hover:bg-[var(--surface-hover)]" onClick={() => { const session = sessions.find((item) => item.id === contextMenu.sessionId); setDialog({ type: 'rename', sessionId: contextMenu.sessionId }); setDialogValue(session?.title || ''); setContextMenu(null) }}>{copy.rename}</button>
+      <button className="w-full rounded-lg border-0 bg-transparent px-3 py-2 text-left text-sm text-[var(--danger)] hover:bg-[var(--danger-soft)]" onClick={() => { setDialog({ type: 'delete', sessionId: contextMenu.sessionId }); setContextMenu(null) }}>{copy.delete}</button>
+    </div>}
+    {dialog && <div className="fixed inset-0 z-[60] grid place-items-center bg-black/30 p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null) }}>
+      <div className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--panel-strong)] p-5 shadow-[var(--shadow)]"><h2 className="m-0 text-base font-semibold">{dialog.type === 'rename' ? copy.renameTitle : copy.deleteTitle}</h2>{dialog.type === 'delete' ? <p className="my-3 text-sm text-[var(--text-soft)]">{copy.deleteMessage}</p> : <input autoFocus className="my-4 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 outline-none focus:border-[var(--line-strong)]" value={dialogValue} placeholder={copy.renamePlaceholder} onChange={(event) => setDialogValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void confirmDialog() }}/>}<div className="flex justify-end gap-2"><button className="rounded-xl border border-[var(--line)] bg-transparent px-4 py-2 text-sm" onClick={() => setDialog(null)}>{copy.cancel}</button><button className={`rounded-xl border-0 px-4 py-2 text-sm text-white ${dialog.type === 'delete' ? 'bg-[var(--danger)]' : 'bg-[var(--accent)]'}`} onClick={() => void confirmDialog()}>{dialog.type === 'delete' ? copy.delete : copy.confirm}</button></div></div>
+    </div>}
+    {preview && <div className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-8" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreview(null) }}><div className="relative max-h-full max-w-full"><img className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain" src={preview.url} alt={preview.name}/><button className="absolute -right-3 -top-3 grid h-9 w-9 place-items-center rounded-full border-0 bg-black/75 p-0 text-white" onClick={() => setPreview(null)}><Icon name="close" className="h-5 w-5"/></button></div></div>}
+  </div>
+}

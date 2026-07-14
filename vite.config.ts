@@ -224,6 +224,19 @@ export default defineConfig(({ command }) => {
         renderer: {},
       }),
     ],
+    build: {
+      rollupOptions: {
+        input: {
+          app: path.resolve(__dirname, 'index.html'),
+          'bret-agent': path.resolve(__dirname, 'bret-agent.html'),
+        },
+        output: {
+          entryFileNames: (chunkInfo) => chunkInfo.name === 'bret-agent'
+            ? 'assets/bret-agent.js'
+            : 'assets/[name]-[hash].js',
+        },
+      },
+    },
     server: process.env.VSCODE_DEBUG && (() => {
       const url = new URL(pkg.debug.env.VITE_DEV_SERVER_URL)
       return {
