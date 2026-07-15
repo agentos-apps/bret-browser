@@ -84,6 +84,11 @@ describe('bret-agent server-backed history', () => {
     expect(app).toContain("textarea.style.height = '0px'")
     expect(app).toContain('new ResizeObserver(resizeForWidth)')
   })
+
+  it('keeps token usage visible in the narrow sidebar surface', () => {
+    expect(app).toContain("alwaysShowUsage={surface === 'sidebar'}")
+    expect(app).toContain("alwaysShowUsage ? 'inline' : 'hidden sm:inline'")
+  })
 })
 
 describe('bret-agent structured process stages', () => {
