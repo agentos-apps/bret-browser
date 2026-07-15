@@ -34,7 +34,7 @@
     "test:ci": "pnpm test:electron"
   },
   "dependencies": {
-    "agentos-sdk-ts": "file:../agentos-sdk-ts",
+    "agentos-sdk-ts": "1.2.2",
     "better-sqlite3": "^12.8.0",
     "electron-updater": "^6.3.9",
     "liteagent-sdk": "^2.0.0",

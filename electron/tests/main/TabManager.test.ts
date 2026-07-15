@@ -35,10 +35,21 @@ const mocks = vi.hoisted(() => {
   const sessionOnMock = vi.fn()
   const webRequestOnCompletedMock = vi.fn()
   const webRequestOnErrorOccurredMock = vi.fn()
+  const nativeThemeHandlers = new Set<() => void>()
+  const nativeThemeOnMock = vi.fn((event: string, handler: () => void) => {
+    if (event === 'updated') nativeThemeHandlers.add(handler)
+  })
+  const nativeThemeOffMock = vi.fn((event: string, handler: () => void) => {
+    if (event === 'updated') nativeThemeHandlers.delete(handler)
+  })
+  const emitNativeThemeUpdated = () => {
+    for (const handler of nativeThemeHandlers) handler()
+  }
 
   class MockWebContentsView {
     webContents: any
     setBounds = vi.fn()
+    setBackgroundColor = vi.fn()
 
     constructor() {
       const handlers = new Map<string, Function[]>()
@@ -106,6 +117,10 @@ const mocks = vi.hoisted(() => {
     sessionOnMock,
     webRequestOnCompletedMock,
     webRequestOnErrorOccurredMock,
+    nativeThemeHandlers,
+    nativeThemeOnMock,
+    nativeThemeOffMock,
+    emitNativeThemeUpdated,
     MockWebContentsView,
   }
 })
@@ -132,6 +147,9 @@ vi.mock('electron', async () => {
     },
     nativeTheme: {
       themeSource: 'system',
+      shouldUseDarkColors: false,
+      on: mocks.nativeThemeOnMock,
+      off: mocks.nativeThemeOffMock,
     },
     WebContentsView: mocks.MockWebContentsView,
   }
@@ -212,12 +230,15 @@ vi.mock('../../main/managers/DownloadDatabase', () => ({
   },
 }))
 
+import { nativeTheme } from 'electron'
 import { TabManager } from '../../main/managers/TabManager'
 
 describe('TabManager', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.viewInstances.length = 0
+    mocks.nativeThemeHandlers.clear()
+    ;(nativeTheme as typeof nativeTheme & { shouldUseDarkColors: boolean }).shouldUseDarkColors = false
     vi.useRealTimers()
   })
 
@@ -360,6 +381,26 @@ describe('TabManager', () => {
         process.env.VITE_DEV_SERVER_URL = previousDevServerUrl
       }
     }
+  })
+
+  it('系统主题变化时向 Bret Agent 重发当前解析主题', () => {
+    const { manager, window } = createManager()
+    const tab = manager.createTab('bret://agent')
+    tab.view.webContents.emit('did-finish-load')
+    vi.clearAllMocks()
+
+    ;(nativeTheme as typeof nativeTheme & { shouldUseDarkColors: boolean }).shouldUseDarkColors = true
+    mocks.emitNativeThemeUpdated()
+
+    expect(window.setBackgroundColor).toHaveBeenCalledWith('#1a1a1a')
+    expect(tab.view.setBackgroundColor).toHaveBeenCalledWith('#1a1a1a')
+    expect(tab.view.webContents.executeJavaScript).toHaveBeenCalledWith(
+      expect.stringContaining('"resolvedTheme":"dark"'),
+      true,
+    )
+
+    manager.closeAllTabs()
+    expect(mocks.nativeThemeOffMock).toHaveBeenCalledWith('updated', expect.any(Function))
   })
 
   it('重复打开 Bret Agent 时复用并激活已有标签页', () => {

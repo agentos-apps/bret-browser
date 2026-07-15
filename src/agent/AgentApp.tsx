@@ -58,8 +58,14 @@ export function resizeComposerTextarea(textarea: HTMLTextAreaElement) {
   textarea.style.overflowY = contentHeight > maxScrollHeight ? 'auto' : 'hidden'
 }
 
+type AgentSettings = {
+  theme?: 'light' | 'dark' | 'system'
+  resolvedTheme?: 'light' | 'dark'
+  language?: 'en' | 'zh-CN' | 'system'
+}
+
 type AgentWindow = Window & typeof globalThis & {
-  __BRET_SETTINGS__?: { theme?: 'light' | 'dark' | 'system'; language?: 'en' | 'zh-CN' | 'system' }
+  __BRET_SETTINGS__?: AgentSettings
 }
 
 type Draft = { text: string; attachments: Attachment[] }
@@ -357,7 +363,10 @@ function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwa
 export default function AgentApp() {
   const params = useMemo(() => new URLSearchParams(window.location.search), [])
   const surface: Surface = params.get('surface') === 'sidebar' ? 'sidebar' : 'fullpage'
-  const [settings, setSettings] = useState(() => ({ ...(rootWindow.__BRET_SETTINGS__ || runtimeWindow.__BRET_SETTINGS__ || {}) }))
+  const [settings, setSettings] = useState<AgentSettings>(() => ({ ...(rootWindow.__BRET_SETTINGS__ || runtimeWindow.__BRET_SETTINGS__ || {}) }))
+  const [systemDark, setSystemDark] = useState(() => settings.resolvedTheme
+    ? settings.resolvedTheme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches)
   const language = resolveLanguage(settings.language)
   const copy = COPY[language]
   const savedView = useMemo(() => readJsonStorage(sessionStorage, ACTIVE_VIEW_STORAGE_KEY, { activeSessionId: null as string | null, isDraftSessionView: false }), [])
@@ -451,20 +460,24 @@ export default function AgentApp() {
   useEffect(() => { composerRef.current = composer }, [composer])
   useEffect(() => { attachmentsRef.current = attachments }, [attachments])
   useEffect(() => {
-    const apply = () => {
-      const theme = getResolvedTheme(settings.theme, localStorage.getItem('bret-resolved-theme'), matchMedia('(prefers-color-scheme: dark)').matches)
-      document.documentElement.dataset.theme = theme
-      document.documentElement.style.colorScheme = theme
-      document.documentElement.lang = language
-      localStorage.setItem('bret-resolved-theme', theme)
-    }
-    apply()
     const media = matchMedia('(prefers-color-scheme: dark)')
-    media.addEventListener('change', apply)
-    return () => media.removeEventListener('change', apply)
-  }, [settings.theme, language])
+    const handleChange = (event: MediaQueryListEvent) => setSystemDark(event.matches)
+    media.addEventListener('change', handleChange)
+    return () => media.removeEventListener('change', handleChange)
+  }, [])
   useEffect(() => {
-    const handleSettings = (event: Event) => setSettings((current) => ({ ...current, ...((event as CustomEvent).detail || {}) }))
+    const theme = getResolvedTheme(settings.theme, localStorage.getItem('bret-resolved-theme'), systemDark)
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+    document.documentElement.lang = language
+    localStorage.setItem('bret-resolved-theme', theme)
+  }, [settings.theme, systemDark, language])
+  useEffect(() => {
+    const handleSettings = (event: Event) => {
+      const nextSettings = ((event as CustomEvent).detail || {}) as AgentSettings
+      setSettings((current) => ({ ...current, ...nextSettings }))
+      if (nextSettings.resolvedTheme) setSystemDark(nextSettings.resolvedTheme === 'dark')
+    }
     const handleMessage = (event: MessageEvent) => {
       if (event.origin !== runtimeWindow.location.origin || !event.data) return
       if (event.data.type === 'bret:sidebar-context:update') {
@@ -918,6 +931,7 @@ export default function AgentApp() {
       hasImageAttachment: outgoingAttachments.length > 0, timestamp: startedAt,
     }
     const processMessageId = `local-process-${startedAt}`
+    const preparationStageId = `live-preparation-${startedAt}`
     const processMessage: AgentMessage = {
       id: processMessageId,
       role: 'assistant',
@@ -928,7 +942,7 @@ export default function AgentApp() {
         status: 'running',
         startedAt,
         rootSessionId: sessionId,
-        stages: [],
+        stages: [{ id: preparationStageId, type: 'reasoning', text: copy.preparingContext, createdAt: startedAt }],
         expanded: true,
         loaded: true,
         loading: false,
@@ -959,11 +973,19 @@ export default function AgentApp() {
         process: { ...message.process, stages: update(message.process.stages) },
       } : message))
     }
+    const removePreparationStage = () => updateProcess((stages) => stages.filter((stage) => stage.id !== preparationStageId))
+    const collapseProcess = () => {
+      updateMessages((current) => current.map((message) => message.id === processMessageId && message.process
+        ? { ...message, process: { ...message.process, expanded: false } }
+        : message))
+    }
     streamCleanupRef.current = agentApi.onStreamEvent((payload) => {
       if (!payload || payload.runId !== activeRunIdRef.current) return
       const chunk = (payload.chunk || {}) as typeof payload.chunk & { status?: string; actualModelId?: string }
       const upsertStreamMessage = (displayType: 'assistant', nextContent: string, mode?: 'append' | 'replace') => {
         if (!nextContent) return
+        removePreparationStage()
+        if (nextContent.trim()) collapseProcess()
         let id = assistantId
         if (!id) {
           id = `local-${displayType}-${Date.now()}-${Math.random().toString(16).slice(2)}`
@@ -975,6 +997,7 @@ export default function AgentApp() {
       }
       const upsertReasoningStage = (nextContent: string, mode?: 'append' | 'replace') => {
         if (!nextContent) return
+        removePreparationStage()
         if (!reasoningId) reasoningId = `live-reasoning-${Date.now()}`
         const stageId = reasoningId
         updateProcess((stages) => {
@@ -998,6 +1021,7 @@ export default function AgentApp() {
       } else if (chunk.type === 'reasoning' && typeof chunk.content === 'string' && !isInternalAgentText(chunk.content)) {
         upsertReasoningStage(chunk.content, chunk.mode)
       } else if (chunk.type === 'agent_result' && typeof chunk.content === 'string' && !isInternalAgentText(chunk.content)) {
+        removePreparationStage()
         reasoningId = null
         const resultKey = `${chunk.sessionId || 'child'}:${chunk.taskId || chunk.parentTaskId || 'task'}`
         let stageId = agentResultIds.get(resultKey)
@@ -1016,6 +1040,7 @@ export default function AgentApp() {
           } : stage)
         })
       } else if (chunk.type === 'tool_call' && chunk.tool_call) {
+        removePreparationStage()
         reasoningId = null
         const tool = chunk.tool_call
         const callId = tool.id || chunk.activity?.id || `tool-${Date.now()}`

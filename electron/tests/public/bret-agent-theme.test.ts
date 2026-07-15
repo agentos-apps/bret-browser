@@ -5,6 +5,8 @@ import { getResolvedTheme } from '../../../src/agent/theme'
 import { COPY, formatElapsedDuration, getProcessElapsedSeconds, mapHistorySummaries, processMessagesToStages, type HistoryMessage, type HistorySummary } from '../../../src/agent/data'
 
 describe('bret-agent theme resolution', () => {
+  const app = fs.readFileSync(path.resolve(process.cwd(), 'src/agent/AgentApp.tsx'), 'utf8')
+
   it('uses the current system theme instead of a stale resolved-theme cache', () => {
     expect(getResolvedTheme('system', 'light', true)).toBe('dark')
     expect(getResolvedTheme('system', 'dark', false)).toBe('light')
@@ -17,6 +19,11 @@ describe('bret-agent theme resolution', () => {
   it('honors an explicitly selected theme', () => {
     expect(getResolvedTheme('light', 'dark', true)).toBe('light')
     expect(getResolvedTheme('dark', 'light', false)).toBe('dark')
+  })
+
+  it('accepts resolved system-theme updates from the main process', () => {
+    expect(app).toContain("if (nextSettings.resolvedTheme) setSystemDark(nextSettings.resolvedTheme === 'dark')")
+    expect(app).toContain("const handleChange = (event: MediaQueryListEvent) => setSystemDark(event.matches)")
   })
 })
 
@@ -43,6 +50,16 @@ describe('bret-agent server-backed history', () => {
   it('keeps the live transcript when a completed run refreshes the session catalog', () => {
     expect(app).toContain('isDraftSessionViewRef.current')
     expect(app).toContain('refreshSessions(sessionId, { reloadHistory: false })')
+  })
+
+  it('shows context preparation immediately while an evicted session restores before SSE starts', () => {
+    expect(app).toContain("text: copy.preparingContext")
+    expect(app).toContain('removePreparationStage()')
+  })
+
+  it('collapses the live process as soon as the first visible assistant chunk arrives', () => {
+    expect(app).toContain('if (nextContent.trim()) collapseProcess()')
+    expect(app.indexOf('if (nextContent.trim()) collapseProcess()')).toBeLessThan(app.indexOf("else if (chunk.type === 'done') finishRun(sessionId)"))
   })
 
   it('restores website sessions by site context while preserving manual new chats', () => {

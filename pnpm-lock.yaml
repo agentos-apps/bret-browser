@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       agentos-sdk-ts:
-        specifier: file:../agentos-sdk-ts
-        version: file:../agentos-sdk-ts
+        specifier: 1.2.2
+        version: 1.2.2
       better-sqlite3:
         specifier: ^12.8.0
         version: 12.8.0
@@ -682,8 +682,8 @@ packages:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
 
-  agentos-sdk-ts@file:../agentos-sdk-ts:
-    resolution: {directory: ../agentos-sdk-ts, type: directory}
+  agentos-sdk-ts@1.2.2:
+    resolution: {integrity: sha512-n1VLdkbV//TpBv+SAY5Q5V9TNA5putzBu7zIaHY1928wuSa3lFEa1CjacrnfjnxUnEIKLa2FHa3qZhdEJ89Y3A==}
 
   ajv-keywords@3.5.2:
     resolution: {integrity: sha512-5p6WTN0DdTGVQk6VjcEju19IgaHudalcfabD7yhDGeA6bcQnmL+CpveLJq/3hvfwd1aof6L386Ougkx6RfyMIQ==}
@@ -3152,7 +3152,7 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  agentos-sdk-ts@file:../agentos-sdk-ts:
+  agentos-sdk-ts@1.2.2:
     dependencies:
       opentool-ts: 2.0.2
     transitivePeerDependencies:

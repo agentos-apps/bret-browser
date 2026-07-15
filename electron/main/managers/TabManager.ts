@@ -105,6 +105,10 @@ export class TabManager {
   private findInPageVisible = false
   private htmlFullscreenTabId: number | null = null
   private pendingChromeRestoreTimer: ReturnType<typeof setTimeout> | null = null
+  private readonly handleNativeThemeUpdated = () => {
+    if (this.browserSettings.theme !== 'system') return
+    this.broadcastSettingsUpdate()
+  }
   private readonly setChromeTransitionCover?: (cover: { visible: boolean; height: number; color: string } | null) => void
 
   private isViewDestroyed(view: WebContentsView) {
@@ -149,6 +153,7 @@ export class TabManager {
     this.nextDownloadRecordId = this.deriveNextId(this.downloadRecords, 'download')
     this.applyNativeThemeSource()
     this.applyWindowBackgroundColor()
+    nativeTheme.on('updated', this.handleNativeThemeUpdated)
     
     this.ensureDownloadTracking()
     this.sendToUI('browser:downloads:state-update', this.getDownloadUiState())
@@ -1241,6 +1246,7 @@ export class TabManager {
    */
   closeAllTabs() {
     this.clearPendingChromeRestoreTimer()
+    nativeTheme.off('updated', this.handleNativeThemeUpdated)
     // 复制标签页 IDs 以避免在迭代中修改 Map
     const tabIds = Array.from(this.tabs.keys())
     
@@ -2595,7 +2601,10 @@ export class TabManager {
       !this.isErrorPageUrl(tab.url)
     ) return
 
-    const payload = JSON.stringify(this.browserSettings).replace(/</g, '\\u003c')
+    const payload = JSON.stringify({
+      ...this.browserSettings,
+      resolvedTheme: this.getResolvedBrowserTheme(),
+    }).replace(/</g, '\\u003c')
     const script = `
       window.__BRET_SETTINGS__ = ${payload};
       window.dispatchEvent(new CustomEvent('bret:settings:update', { detail: window.__BRET_SETTINGS__ }));

@@ -26,7 +26,7 @@ import {
 } from '../agent-runtime/documentConverterTool'
 import type { AgentExecutor } from './AgentExecutor'
 import { LocalAgentDatabase, type LocalAgentSession } from './LocalAgentDatabase'
-import { logMainError, logMainInfo } from '../utils/logger'
+import { logMainError, logMainInfo, logMainWarn } from '../utils/logger'
 import type { AgentPageContext } from '../../../shared/agentPageContext'
 import type { BrowserSettings } from '../../../shared/contracts/browserSettings'
 
@@ -320,6 +320,8 @@ export class LocalAgentService {
       contexts?: MessageContext[]
     }
   ): Promise<void> {
+    const startedAt = Date.now()
+    let receivedFirstEvent = false
     try {
       const modelId = await this.getModelId(input.modelId)
       const userTask = this.buildUserTask(
@@ -334,6 +336,16 @@ export class LocalAgentService {
 
       for await (const event of stream) {
         this.throwIfAborted(activeRun)
+        if (!receivedFirstEvent) {
+          receivedFirstEvent = true
+          const waitMs = Date.now() - startedAt
+          const log = waitMs >= 5000 ? logMainWarn : logMainInfo
+          log('LocalAgentService', '收到首个会话流事件', {
+            runId: activeRun.runId,
+            sessionId: activeRun.rootSessionId,
+            waitMs,
+          })
+        }
         this.logRawAgentEvent(activeRun, event)
 
         if (event.agentEventType === AgentEventType.chunk) {
@@ -353,6 +365,14 @@ export class LocalAgentService {
 
       this.sendChunk(activeRun, { type: 'done' })
     } catch (error) {
+      if (!receivedFirstEvent) {
+        logMainWarn('LocalAgentService', '首个会话流事件前运行失败', {
+          runId: activeRun.runId,
+          sessionId: activeRun.rootSessionId,
+          waitMs: Date.now() - startedAt,
+          error: ensureError(error).message,
+        })
+      }
       if (activeRun.aborted) {
         this.sendChunk(activeRun, { type: 'error', error: '__agent_aborted__' })
         this.sendChunk(activeRun, { type: 'done' })
