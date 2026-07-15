@@ -15,6 +15,12 @@ type ReadPageOptions = {
   timeoutMs?: number
 }
 
+export type SerializedPageHtml = {
+  html: string
+  url: string
+  title: string
+}
+
 type FrameContent = {
   url: string
   title: string
@@ -64,6 +70,39 @@ const CLICKABLE_ROLES = new Set([
 ])
 
 const INPUT_ROLES = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton', 'slider', 'listbox'])
+
+export async function serializePageHtmlFromTab(
+  tab: Tab,
+  timeoutMs = 15000,
+): Promise<SerializedPageHtml | null> {
+  const webContents = tab.view.webContents
+  if (webContents.isDestroyed() || webContents.isCrashed()) return null
+
+  if (webContents.isLoading()) {
+    await waitForDomReady(webContents, 8000)
+  }
+
+  const result = await withTimeout(
+    webContents.mainFrame.executeJavaScript(buildSerializePageHtmlScript()),
+    timeoutMs,
+    'serializePageHtml timed out',
+  )
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return null
+
+  const serialized = result as Record<string, unknown>
+  const html = typeof serialized.html === 'string' ? serialized.html : ''
+  if (!html.trim()) return null
+
+  return {
+    html,
+    url: typeof serialized.url === 'string' && serialized.url.trim()
+      ? serialized.url
+      : tab.url,
+    title: typeof serialized.title === 'string'
+      ? serialized.title
+      : tab.title,
+  }
+}
 
 export async function readPageFromTab(
   tab: Tab,
@@ -325,6 +364,64 @@ function buildFrameScript(options: { includeContent: boolean }): string {
         scroll,
         frameRect,
         activeModal
+      };
+    })();
+  `
+}
+
+function buildSerializePageHtmlScript(): string {
+  return String.raw`
+    (function() {
+      const clone = document.documentElement.cloneNode(true);
+
+      clone.querySelectorAll([
+        'script',
+        'style',
+        'link[rel="stylesheet"]',
+        'link[rel="preload"]',
+        'link[rel="prefetch"]',
+        'link[rel="modulepreload"]',
+        'meta[http-equiv]',
+        'iframe',
+        'object',
+        'embed',
+        'input[type="hidden"]',
+        'input[type="password"]'
+      ].join(',')).forEach(function(element) {
+        element.remove();
+      });
+
+      clone.querySelectorAll('input, textarea').forEach(function(element) {
+        element.removeAttribute('value');
+        element.removeAttribute('checked');
+        if (element.tagName === 'TEXTAREA') element.textContent = '';
+      });
+      clone.querySelectorAll('option').forEach(function(element) {
+        element.removeAttribute('selected');
+      });
+
+      clone.querySelectorAll('*').forEach(function(element) {
+        Array.from(element.attributes).forEach(function(attribute) {
+          const name = attribute.name.toLowerCase();
+          if (name.startsWith('on') || name === 'nonce' || name === 'integrity' || name === 'srcdoc') {
+            element.removeAttribute(attribute.name);
+          }
+        });
+      });
+
+      const head = clone.querySelector('head') || clone.insertBefore(document.createElement('head'), clone.firstChild);
+      head.querySelectorAll('base').forEach(function(element) { element.remove(); });
+      const base = document.createElement('base');
+      base.setAttribute('href', location.href);
+      head.insertBefore(base, head.firstChild);
+
+      const doctype = document.doctype
+        ? '<!DOCTYPE ' + document.doctype.name + '>'
+        : '<!DOCTYPE html>';
+      return {
+        html: doctype + '\n' + clone.outerHTML,
+        url: location.href,
+        title: document.title || ''
       };
     })();
   `

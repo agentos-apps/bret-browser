@@ -222,6 +222,19 @@ export function formatElapsedDuration(totalSeconds: number, copy: Pick<AgentCopy
   ].filter(Boolean).join(' ')
 }
 
+export function getProcessElapsedSeconds(
+  process: Pick<ProcessState, 'status' | 'startedAt' | 'completedAt' | 'durationMs'>,
+  now: number,
+): number {
+  if (typeof process.durationMs === 'number' && Number.isFinite(process.durationMs)) {
+    return Math.max(0, Math.floor(process.durationMs / 1000))
+  }
+  if (!process.startedAt) return 0
+  const running = process.status === 'queued' || process.status === 'running'
+  const endedAt = running ? now : process.completedAt
+  return endedAt ? Math.max(0, Math.floor((endedAt - process.startedAt) / 1000)) : 0
+}
+
 export type HistoryMessage = {
   sessionId: string
   originalTaskId: string
@@ -337,12 +350,16 @@ export function mapHistorySummaries(summaries: HistorySummary[], hasMore: boolea
     const user = mapHistoryRootMessage(summary.userMessage, 'user')
     if (user) messages.push(user)
     const startedAt = summary.createdAt ? parseTimestamp(summary.createdAt) : undefined
-    const completedAt = summary.completedAt ? parseTimestamp(summary.completedAt) : undefined
     const status = summary.status === 'running'
       ? 'running'
       : summary.status === 'error'
         ? 'error'
         : 'done'
+    const completedAt = summary.completedAt
+      ? parseTimestamp(summary.completedAt)
+      : status !== 'running' && summary.finalMessage?.createTime
+        ? parseTimestamp(summary.finalMessage.createTime)
+        : undefined
     messages.push({
       id: `history-process-${summary.originalTaskId}`,
       role: 'assistant',

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { getResolvedTheme } from '../../../src/agent/theme'
-import { COPY, formatElapsedDuration, processMessagesToStages, type HistoryMessage } from '../../../src/agent/data'
+import { COPY, formatElapsedDuration, getProcessElapsedSeconds, mapHistorySummaries, processMessagesToStages, type HistoryMessage, type HistorySummary } from '../../../src/agent/data'
 
 describe('bret-agent theme resolution', () => {
   it('uses the current system theme instead of a stale resolved-theme cache', () => {
@@ -169,6 +169,33 @@ describe('bret-agent process duration', () => {
     expect(formatElapsedDuration(64, COPY['zh-CN'])).toBe('1分 4秒')
     expect(formatElapsedDuration(3604, COPY['zh-CN'])).toBe('1时 0分 4秒')
     expect(formatElapsedDuration(3604, COPY.en)).toBe('1h 0m 4s')
+  })
+
+  it('does not keep increasing a completed process without persisted timing metadata', () => {
+    const process = {
+      status: 'done' as const,
+      startedAt: Date.parse('2026-07-14T00:00:00.000Z'),
+    }
+
+    expect(getProcessElapsedSeconds(process, Date.parse('2026-07-14T01:00:00.000Z'))).toBe(0)
+    expect(getProcessElapsedSeconds(process, Date.parse('2026-07-15T01:00:00.000Z'))).toBe(0)
+  })
+
+  it('uses the final response time when an older completed summary has no completion fields', () => {
+    const finalMessage: HistoryMessage = {
+      sessionId: 'root-session', originalTaskId: 'task-1', taskId: 'task-1',
+      role: 'agent', to: 'user', type: 'text', content: 'done',
+      createTime: '2026-07-14T00:00:05.000Z',
+    }
+    const summary: HistorySummary = {
+      originalTaskId: 'task-1', sessionId: 'root-session', userMessage: null, finalMessage,
+      status: 'done', error: null, createdAt: '2026-07-14T00:00:00.000Z',
+      completedAt: null, durationMs: null, usage: null, processMessageCount: 0,
+    }
+
+    const process = mapHistorySummaries([summary], false, COPY.en)[0].process!
+    expect(process.completedAt).toBe(Date.parse(finalMessage.createTime))
+    expect(getProcessElapsedSeconds(process, Date.parse('2026-07-15T00:00:00.000Z'))).toBe(5)
   })
 })
 

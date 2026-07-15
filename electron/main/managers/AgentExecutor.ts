@@ -9,7 +9,11 @@ import {
   type ActionResult,
   type ReadPageResult,
 } from '../agent-runtime'
-import { readPageFromTab } from '../agent-runtime/readPage'
+import {
+  readPageFromTab,
+  serializePageHtmlFromTab,
+  type SerializedPageHtml,
+} from '../agent-runtime/readPage'
 import { RefStore } from '../agent-runtime/refStore'
 import type {
   BrowserDragToolArgs,
@@ -57,6 +61,12 @@ export class AgentExecutor {
     const tab = this.tabManager.getActiveTab()
     if (!tab) return null
     return readPageFromTab(tab, {}, this.refStore)
+  }
+
+  async serializeCurrentPageHtml(): Promise<SerializedPageHtml | null> {
+    const tab = this.tabManager.getActiveTab()
+    if (!tab) return null
+    return serializePageHtmlFromTab(tab)
   }
 
   async executeTool(toolCall: ToolCall): Promise<ActionResult> {

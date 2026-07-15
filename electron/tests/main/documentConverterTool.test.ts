@@ -1,7 +1,11 @@
+import { access, readFile } from 'node:fs/promises'
 import { describe, expect, it, vi } from 'vitest'
+import { Protocol } from 'agentos-sdk-ts'
 import {
+  getDocumentConverterFunctions,
   listDocumentConverterTools,
   loadDocumentConverterOpenSpec,
+  withTemporaryHtmlDocument,
 } from '../../main/agent-runtime/documentConverterTool'
 
 function createSdk() {
@@ -57,7 +61,7 @@ describe('documentConverterTool', () => {
 
     await expect(loadDocumentConverterOpenSpec(sdk as never, 'markitdown-1')).resolves.toEqual({
       openSpec: JSON.stringify({ opentool: '0.1.0', info: { title: 'MarkItDown' }, functions: [] }),
-      protocol: 'opentool',
+      protocol: Protocol.opentool,
       openToolId: 'markitdown-1',
       serverUrl: 'http://127.0.0.1:9010',
     })
@@ -94,7 +98,7 @@ describe('documentConverterTool', () => {
       },
     }])
     await expect(loadDocumentConverterOpenSpec(sdk as never, 'markitdown-without-server')).resolves.toMatchObject({
-      protocol: 'opentool',
+      protocol: Protocol.opentool,
       openToolId: 'markitdown-without-server',
       serverUrl: 'http://127.0.0.1:9010',
     })
@@ -105,5 +109,48 @@ describe('documentConverterTool', () => {
 
     await expect(loadDocumentConverterOpenSpec(sdk as never, 'other-1')).resolves.toBeNull()
     expect(sdk.loadTool).not.toHaveBeenCalled()
+  })
+
+  it('extracts converter functions for Bret callback registration', () => {
+    expect(getDocumentConverterFunctions({
+      openSpec: JSON.stringify({
+        functions: [
+          { name: 'convert', description: 'Convert a document.' },
+          { description: 'missing name' },
+        ],
+      }),
+      protocol: Protocol.opentool,
+    })).toEqual([{
+      name: 'convert',
+      description: 'Convert the fully loaded active browser page to Markdown without fetching its URL again.',
+      parameters: [{
+        name: 'maxChars',
+        schema: { type: 'integer' },
+        description: 'Optional maximum number of Markdown characters to return.',
+        required: false,
+      }],
+    }])
+  })
+
+  it('writes loaded HTML to a private temporary file and always removes it', async () => {
+    let temporaryPath = ''
+    const result = await withTemporaryHtmlDocument('<html><body>loaded</body></html>', async (filePath) => {
+      temporaryPath = filePath
+      await expect(readFile(filePath, 'utf8')).resolves.toContain('loaded')
+      return 'converted'
+    })
+
+    expect(result).toBe('converted')
+    await expect(access(temporaryPath)).rejects.toThrow()
+  })
+
+  it('removes the temporary HTML when conversion fails', async () => {
+    let temporaryPath = ''
+    await expect(withTemporaryHtmlDocument('<html></html>', async (filePath) => {
+      temporaryPath = filePath
+      throw new Error('conversion failed')
+    })).rejects.toThrow('conversion failed')
+
+    await expect(access(temporaryPath)).rejects.toThrow()
   })
 })

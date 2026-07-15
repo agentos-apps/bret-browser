@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
 describe('LocalAgentService tool result sanitization', () => {
+  it('lets sidebar agents choose one efficient page-reading path when MarkItDown is available', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    const prompt = __testables.buildPageReadingStrategyPrompt(true, true)
+
+    expect(prompt).toContain('choose exactly one primary reading method')
+    expect(prompt).toContain('MarkItDown convert function')
+    expect(prompt).toContain('HTML already loaded in the active tab')
+    expect(prompt).toContain('without fetching its URL again')
+    expect(prompt).toContain('Use snapshot instead for DOM-specific details')
+    expect(prompt).toContain('Do not call both reading methods')
+    expect(prompt).toContain('immediately fall back to snapshot')
+  })
+
   it('builds a request-scoped page system prompt from the latest page context', async () => {
     const { __testables } = await import('../../main/managers/LocalAgentService')
 
@@ -148,5 +162,35 @@ describe('LocalAgentService tool result sanitization', () => {
 
     expect(result.extracted_content).toContain('[truncated')
     expect(result.extracted_content?.length).toBeLessThan(longText.length)
+  })
+
+  it('treats OpenTool error results as failures so the agent can fall back', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.readExternalToolFailure({
+      code: 400,
+      message: 'URL conversion is disabled.',
+    })).toBe('URL conversion is disabled.')
+    expect(__testables.readExternalToolFailure({ markdown: '# Done' })).toBeUndefined()
+  })
+
+  it('replaces the private temporary source with the authoritative loaded-page URL', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.exposeLoadedPageSource({
+      markdown: '# Loaded',
+      source: '/private/tmp/bret-markitdown/current-page.html',
+      sourceType: 'local',
+      metadata: { chars: 8 },
+    }, 'https://example.com/article', 'Article')).toEqual({
+      markdown: '# Loaded',
+      source: 'https://example.com/article',
+      sourceType: 'loaded-page',
+      metadata: {
+        chars: 8,
+        title: 'Article',
+        capturedFromLoadedPage: true,
+      },
+    })
   })
 })

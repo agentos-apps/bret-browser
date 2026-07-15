@@ -133,12 +133,36 @@ export class AgentOSAppService {
     return result ? { toJson: () => result } : null
   }
 
-  private async requestToolkit<T>(pathname: string): Promise<T> {
+  async callTool(
+    toolId: string,
+    functionCall: { id: string; name: string; arguments: Record<string, unknown> },
+  ): Promise<unknown> {
+    const normalizedToolId = toolId.trim()
+    if (!normalizedToolId) {
+      throw new TypeError('toolId must not be empty.')
+    }
+    const response = await this.requestToolkit<Record<string, unknown>>(
+      `/toolkit/${encodeURIComponent(normalizedToolId)}/call`,
+      {
+        method: 'POST',
+        body: functionCall,
+      },
+    )
+    return Object.prototype.hasOwnProperty.call(response, 'result') ? response.result : response
+  }
+
+  private async requestToolkit<T>(
+    pathname: string,
+    options: { method?: 'GET' | 'POST'; body?: unknown } = {},
+  ): Promise<T> {
     return this.sdk.withAppAuthRetry(async (bearerToken) => {
       const response = await fetch(new URL(pathname, `${this.baseUrl.replace(/\/+$/, '')}/`), {
+        method: options.method || 'GET',
         headers: {
           authorization: `Bearer ${bearerToken}`,
+          ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
         },
+        ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       })
       const text = await response.text()
       let body: unknown = null

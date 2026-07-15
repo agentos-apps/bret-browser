@@ -114,6 +114,36 @@ describe('AgentOSAppService', () => {
     expect(String(fetchMock.mock.calls[0][0])).toBe('http://127.0.0.1:8888/toolkit/markitdown%2F1/load')
   })
 
+  it('calls a ToolKit function through the authenticated AgentOS proxy', async () => {
+    const fetchMock = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify({
+      id: 'call-1',
+      result: { code: 400, message: 'URL conversion is disabled.' },
+    }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const service = new AgentOSAppService()
+
+    await expect(service.callTool('markitdown/1', {
+      id: 'call-1',
+      name: 'convert',
+      arguments: { source: 'https://example.com', sourceType: 'url' },
+    })).resolves.toEqual({ code: 400, message: 'URL conversion is disabled.' })
+
+    const [requestUrl, requestInit] = fetchMock.mock.calls[0]
+    expect(String(requestUrl)).toBe('http://127.0.0.1:8888/toolkit/markitdown%2F1/call')
+    expect(requestInit).toMatchObject({
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer toolkit-token',
+        'content-type': 'application/json',
+      },
+    })
+    expect(JSON.parse(String(requestInit?.body))).toEqual({
+      id: 'call-1',
+      name: 'convert',
+      arguments: { source: 'https://example.com', sourceType: 'url' },
+    })
+  })
+
   it('收到 welcome 时即使缺少 connection event 也会切到 connected', async () => {
     const service = new AgentOSAppService()
     const snapshots: Array<{ status: string; attempt: number; error?: string }> = []

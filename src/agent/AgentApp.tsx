@@ -4,6 +4,7 @@ import {
   COPY,
   compactInlineText,
   formatElapsedDuration,
+  getProcessElapsedSeconds,
   isInternalAgentText,
   mapHistorySummaries,
   mapSession,
@@ -211,11 +212,7 @@ function ProcessView({ message, copy, now, onToggle }: { message: AgentMessage; 
   const process = message.process
   if (!process) return null
   const running = process.status === 'queued' || process.status === 'running'
-  const elapsedSeconds = process.durationMs != null
-    ? Math.max(0, Math.floor(process.durationMs / 1000))
-    : process.startedAt
-      ? Math.max(0, Math.floor(((process.completedAt || now) - process.startedAt) / 1000))
-      : 0
+  const elapsedSeconds = getProcessElapsedSeconds(process, now)
   const toolCount = process.stages.filter((stage) => stage.type === 'toolCall').length
   const subAgentResultCount = process.stages.filter((stage) => stage.type === 'agentResult').length
   const summary = [

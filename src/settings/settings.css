@@ -18,7 +18,8 @@ body {
 .settings-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1px;
+  row-gap: 0;
+  column-gap: 0;
 }
 
 @media (min-width: 800px) {
@@ -28,7 +29,6 @@ body {
 
   .settings-grid:has(> article:last-child:nth-child(odd))::after {
     content: '';
-    margin-left: -1px;
     background: var(--surface);
   }
 }

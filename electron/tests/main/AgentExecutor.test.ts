@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   dispatchVisualMock: vi.fn<() => Promise<ActionResult>>(),
   buildCaptureRectMock: vi.fn(),
   readPageFromTabMock: vi.fn(),
+  serializePageHtmlFromTabMock: vi.fn(),
 }))
 
 vi.mock('../../main/agent-runtime', () => ({
@@ -30,6 +31,7 @@ vi.mock('../../main/agent-runtime', () => ({
 
 vi.mock('../../main/agent-runtime/readPage', () => ({
   readPageFromTab: mocks.readPageFromTabMock,
+  serializePageHtmlFromTab: mocks.serializePageHtmlFromTabMock,
 }))
 
 vi.mock('../../main/agent-runtime/refStore', () => ({
@@ -126,6 +128,20 @@ describe('AgentExecutor', () => {
         pageStats: { contentChars: 4, elements: 2, frames: 1 },
       },
     })
+  })
+
+  it('从活动标签页序列化已经加载的 HTML', async () => {
+    const activeTab = { id: 7 }
+    const loadedPage = {
+      html: '<!DOCTYPE html><html><body>loaded</body></html>',
+      url: 'https://example.com/article',
+      title: 'Article',
+    }
+    mocks.serializePageHtmlFromTabMock.mockResolvedValue(loadedPage)
+    const { executor } = createExecutor(activeTab)
+
+    await expect(executor.serializeCurrentPageHtml()).resolves.toEqual(loadedPage)
+    expect(mocks.serializePageHtmlFromTabMock).toHaveBeenCalledWith(activeTab)
   })
 
   it('执行 evaluate 时透传脚本结果', async () => {

@@ -1,4 +1,7 @@
 import { Protocol, type OpenSpec, type ToolDto } from 'agentos-sdk-ts'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   DOCUMENT_CONVERTER_SERVER_NAME,
   type DocumentConverterToolOption,
@@ -11,7 +14,13 @@ export type LoadedOpenTool = {
 export type DocumentConverterToolkit = {
   listTools: () => Promise<ToolDto[]>
   loadTool: (toolId: string) => Promise<LoadedOpenTool | null>
+  callTool: (
+    toolId: string,
+    functionCall: { id: string; name: string; arguments: Record<string, unknown> },
+  ) => Promise<unknown>
 }
+
+export type DocumentConverterFunction = Record<string, unknown> & { name: string }
 
 function isDocumentConverter(tool: ToolDto) {
   return tool.server?.name === DOCUMENT_CONVERTER_SERVER_NAME
@@ -114,5 +123,47 @@ export async function loadDocumentConverterOpenSpec(
     protocol: Protocol.opentool,
     openToolId: toolId,
     ...(serverUrl ? { serverUrl } : {}),
+  }
+}
+
+export function getDocumentConverterFunctions(openSpec: OpenSpec | null): DocumentConverterFunction[] {
+  if (!openSpec?.openSpec) return []
+
+  try {
+    const document = JSON.parse(openSpec.openSpec) as { functions?: unknown }
+    if (!Array.isArray(document.functions)) return []
+    return document.functions
+      .filter((entry): entry is DocumentConverterFunction => Boolean(
+        entry &&
+        typeof entry === 'object' &&
+        !Array.isArray(entry) &&
+        (entry as { name?: unknown }).name === 'convert',
+      ))
+      .map((entry) => ({
+        ...entry,
+        description: 'Convert the fully loaded active browser page to Markdown without fetching its URL again.',
+        parameters: [{
+          name: 'maxChars',
+          schema: { type: 'integer' },
+          description: 'Optional maximum number of Markdown characters to return.',
+          required: false,
+        }],
+      }))
+  } catch {
+    return []
+  }
+}
+
+export async function withTemporaryHtmlDocument<T>(
+  html: string,
+  callback: (filePath: string) => Promise<T>,
+): Promise<T> {
+  const directory = await mkdtemp(join(tmpdir(), 'bret-markitdown-'))
+  const filePath = join(directory, 'current-page.html')
+  try {
+    await writeFile(filePath, html, { encoding: 'utf8', mode: 0o600 })
+    return await callback(filePath)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
   }
 }

@@ -19,7 +19,9 @@ import {
 } from 'agentos-sdk-ts'
 import { getOpenToolFunctionsForSurface, type AgentSurface } from '../agent-runtime/toolRegistry'
 import {
+  getDocumentConverterFunctions,
   loadDocumentConverterOpenSpec,
+  withTemporaryHtmlDocument,
   type DocumentConverterToolkit,
 } from '../agent-runtime/documentConverterTool'
 import type { AgentExecutor } from './AgentExecutor'
@@ -426,6 +428,7 @@ export class LocalAgentService {
     const documentConverterOpenSpec = isSidebar
       ? await this.loadConfiguredDocumentConverter()
       : null
+    const documentConverterFunctions = getDocumentConverterFunctions(documentConverterOpenSpec)
     return {
       systemPrompt: [
         'You are Bret, a browser-side AI assistant.',
@@ -434,8 +437,9 @@ export class LocalAgentService {
           ? 'When browser interaction or page-specific information is needed, use page tools instead of guessing.'
           : 'In fullpage mode, answer general questions directly. If browser interaction is needed, use only the provided entry tools to open a target page in a new tab. Do not assume sidebar mode will open automatically.',
         'Operate only on the active tab unless a tab switch is explicitly required.',
+        buildPageReadingStrategyPrompt(isSidebar, Boolean(documentConverterOpenSpec)),
         isSidebar
-          ? 'Prefer snapshot before clicking, typing, selecting, or extracting.'
+          ? 'Prefer snapshot before clicking, typing, selecting, or any other DOM interaction.'
           : 'Do not pretend to operate on page elements from fullpage mode.',
         'Respond in the same language as the user.',
       ].join(' '),
@@ -452,10 +456,12 @@ export class LocalAgentService {
               ? 'Sidebar page tools provided by Bret.'
               : 'Fullpage navigation entry tools provided by Bret.',
           },
-          functions: getOpenToolFunctionsForSurface(surface),
+          functions: [
+            ...getOpenToolFunctionsForSurface(surface),
+            ...documentConverterFunctions,
+          ],
         }),
       },
-      ...(documentConverterOpenSpec ? { openSpecList: [documentConverterOpenSpec] } : {}),
       enableThinking: true,
     }
   }
@@ -629,12 +635,25 @@ export class LocalAgentService {
       arguments: args,
     }, callText)
 
-    const toolResult = await this.executor.executeTool({
-      name: functionCall.name as any,
-      args,
-    })
-    const callbackResult = normalizeToolResultForCallback(toolResult)
-    const agentVisibleResult = sanitizeToolResultForAgent(toolResult)
+    const documentConverter = await this.callConfiguredDocumentConverter(functionCall, args)
+    const browserToolResult = documentConverter
+      ? null
+      : await this.executor.executeTool({
+          name: functionCall.name as any,
+          args,
+        })
+    const callbackResult = documentConverter
+      ? documentConverter.result
+      : normalizeToolResultForCallback(browserToolResult)
+    const agentVisibleResult = documentConverter
+      ? summarizeStructuredValue(documentConverter.result, {
+          maxDepth: 4,
+          maxItems: 12,
+          maxStringLength: 600,
+        })
+      : sanitizeToolResultForAgent(browserToolResult)
+    const succeeded = documentConverter ? documentConverter.success : Boolean(browserToolResult?.success)
+    const errorMessage = documentConverter?.errorMessage || browserToolResult?.error?.message
 
     await this.sdk.agentkit.callback({
       sessionId: callbackSessionId,
@@ -648,11 +667,59 @@ export class LocalAgentService {
     this.sendToolActivity(activeRun, {
       id: functionCall.id,
       tool_name: functionCall.name,
-      status: toolResult.success ? 'completed' : 'failed',
+      status: succeeded ? 'completed' : 'failed',
       arguments: args,
       result: JSON.stringify(agentVisibleResult),
-      message: toolResult.success ? '调用成功' : toolResult.error?.message || '调用失败',
+      message: succeeded ? '调用成功' : errorMessage || '调用失败',
     }, resultText)
+  }
+
+  private async callConfiguredDocumentConverter(
+    functionCall: FunctionCall,
+    args: Record<string, unknown>,
+  ): Promise<{ result: unknown; success: boolean; errorMessage?: string } | null> {
+    if (functionCall.name !== 'convert') return null
+
+    const toolId = this.options.getBrowserSettings?.().documentConverterToolId?.trim()
+    const toolkit = this.options.documentConverterToolkit
+    if (!toolId || !toolkit) {
+      const errorMessage = 'Configured document converter is unavailable.'
+      return { result: { error: errorMessage }, success: false, errorMessage }
+    }
+
+    try {
+      const page = await this.executor.serializeCurrentPageHtml()
+      if (!page) {
+        const errorMessage = 'The active page HTML is unavailable.'
+        return { result: { error: errorMessage }, success: false, errorMessage }
+      }
+
+      const maxChars = typeof args.maxChars === 'number' && Number.isInteger(args.maxChars)
+        ? args.maxChars
+        : undefined
+      const result = await withTemporaryHtmlDocument(page.html, (source) => toolkit.callTool(toolId, {
+        id: functionCall.id,
+        name: functionCall.name,
+        arguments: {
+          source,
+          sourceType: 'local',
+          ...(maxChars === undefined ? {} : { maxChars }),
+        },
+      }))
+      const errorMessage = readExternalToolFailure(result)
+      return {
+        result: exposeLoadedPageSource(result, page.url, page.title),
+        success: !errorMessage,
+        ...(errorMessage ? { errorMessage } : {}),
+      }
+    } catch (error) {
+      const errorMessage = ensureError(error).message
+      return {
+        result: { error: errorMessage },
+        success: false,
+        errorMessage,
+      }
+    }
   }
 
   private sendToolActivity(
@@ -1058,6 +1125,42 @@ function truncateText(value: string, maxLength: number): string {
   return `${normalized.slice(0, maxLength)}… [truncated ${normalized.length - maxLength} chars]`
 }
 
+function readExternalToolFailure(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const record = value as Record<string, unknown>
+  const code = typeof record.code === 'number' ? record.code : undefined
+  const message = typeof record.message === 'string' ? record.message.trim() : ''
+  if (code !== undefined && code >= 400) return message || `Tool failed with code ${code}.`
+  if (typeof record.error === 'string' && record.error.trim()) return record.error.trim()
+  if (record.error && typeof record.error === 'object' && !Array.isArray(record.error)) {
+    const nested = record.error as Record<string, unknown>
+    const nestedMessage = typeof nested.message === 'string' ? nested.message.trim() : ''
+    const nestedCode = typeof nested.code === 'string' || typeof nested.code === 'number'
+      ? String(nested.code)
+      : ''
+    return [nestedCode, nestedMessage].filter(Boolean).join(': ') || 'Tool execution failed.'
+  }
+  return undefined
+}
+
+function exposeLoadedPageSource(value: unknown, url: string, title: string): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const record = value as Record<string, unknown>
+  if (readExternalToolFailure(record)) return value
+  return {
+    ...record,
+    source: url,
+    sourceType: 'loaded-page',
+    metadata: {
+      ...(record.metadata && typeof record.metadata === 'object' && !Array.isArray(record.metadata)
+        ? record.metadata as Record<string, unknown>
+        : {}),
+      title,
+      capturedFromLoadedPage: true,
+    },
+  }
+}
+
 function summarizeEventForLog(value: unknown): unknown {
   return summarizeMetadata(value, {
     maxDepth: 4,
@@ -1110,6 +1213,21 @@ function buildPageContextPrompt(pageContext?: AgentPageContext): string {
   ].join('\n')
 }
 
+function buildPageReadingStrategyPrompt(isSidebar: boolean, hasDocumentConverter: boolean): string {
+  if (!isSidebar) {
+    return 'Fullpage mode does not have direct access to the current page content.'
+  }
+  if (!hasDocumentConverter) {
+    return 'Use snapshot when current page content is needed.'
+  }
+  return [
+    'When current page content is needed, choose exactly one primary reading method.',
+    'For article or document-style content, prefer the MarkItDown convert function; Bret will convert the HTML already loaded in the active tab without fetching its URL again. Use a bounded maxChars appropriate to the task to save tokens and context.',
+    'Use snapshot instead for DOM-specific details, stable element IDs, or any follow-up interaction.',
+    'Do not call both reading methods unless the first one fails or lacks required information; if convert reports that the loaded page HTML is unavailable, immediately fall back to snapshot.',
+  ].join(' ')
+}
+
 function isSessionExpiredError(error: unknown): boolean {
   const message = ensureError(error).message
   const normalized = String(message || '').toLowerCase()
@@ -1138,9 +1256,12 @@ function isSessionExpiredError(error: unknown): boolean {
 
 export const __testables = {
   buildPageContextPrompt,
+  buildPageReadingStrategyPrompt,
   isChildAgentOutput,
   isSessionExpiredError,
   normalizeToolResultForCallback,
+  readExternalToolFailure,
+  exposeLoadedPageSource,
   resolveEventSessionId,
   sanitizeToolResultForAgent,
 }
