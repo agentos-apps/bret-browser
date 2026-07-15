@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
   const loadSettingsFromDiskMock = vi.fn(() => ({
     searchEngine: 'google',
     homePage: 'https://example.com',
+    documentConverterToolId: null,
     askBeforeDownload: false,
     sendDoNotTrack: false,
     blockThirdPartyCookies: false,
@@ -148,6 +149,7 @@ vi.mock('../../main/managers/tab-manager/browserSettings', () => ({
   DEFAULT_BROWSER_SETTINGS: {
     searchEngine: 'google',
     homePage: 'https://example.com',
+    documentConverterToolId: null,
     askBeforeDownload: false,
     sendDoNotTrack: false,
     blockThirdPartyCookies: false,

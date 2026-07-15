@@ -10,6 +10,7 @@ export const INTERNAL_PAGE_FILE_MAP: Record<InternalPageName, string> = {
 export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   searchEngine: 'google',
   homePage: 'bret://newtab',
+  documentConverterToolId: null,
   askBeforeDownload: false,
   sendDoNotTrack: true,
   blockThirdPartyCookies: false,

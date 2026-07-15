@@ -18,10 +18,15 @@ import {
   type UserTask,
 } from 'agentos-sdk-ts'
 import { getOpenToolFunctionsForSurface, type AgentSurface } from '../agent-runtime/toolRegistry'
+import {
+  loadDocumentConverterOpenSpec,
+  type DocumentConverterToolkit,
+} from '../agent-runtime/documentConverterTool'
 import type { AgentExecutor } from './AgentExecutor'
 import { LocalAgentDatabase, type LocalAgentSession } from './LocalAgentDatabase'
-import { logMainInfo } from '../utils/logger'
+import { logMainError, logMainInfo } from '../utils/logger'
 import type { AgentPageContext } from '../../../shared/agentPageContext'
+import type { BrowserSettings } from '../../../shared/contracts/browserSettings'
 
 type MessageContext = {
   type?: string
@@ -100,6 +105,11 @@ const DEFAULT_AGENTOS_BASE_URL = process.env.BRET_AGENTOS_BASE_URL || process.en
 const DEFAULT_AGENTOS_BUNDLE_ID = process.env.BRET_AGENTOS_BUNDLE_ID || 'com.litevar.bretBrowser'
 const DEFAULT_AGENTOS_APP_GROUP_ID = process.env.BRET_AGENTOS_APP_GROUP_ID || 'com.litevar.bretBrowser.shared'
 
+type LocalAgentServiceOptions = {
+  getBrowserSettings?: () => BrowserSettings
+  documentConverterToolkit?: DocumentConverterToolkit
+}
+
 export class LocalAgentService {
   private readonly db = new LocalAgentDatabase()
   private readonly activeRuns = new Map<string, ActiveRun>()
@@ -108,6 +118,7 @@ export class LocalAgentService {
   constructor(
     private readonly executor: AgentExecutor,
     private readonly sdk: AgentOSSDK = new AgentOSSDK({ baseUrl: DEFAULT_AGENTOS_BASE_URL, receiveTimeout: 0 }),
+    private readonly options: LocalAgentServiceOptions = {},
   ) {}
 
   async createSession(
@@ -412,6 +423,9 @@ export class LocalAgentService {
   private async buildCapability(surface: AgentSurface): Promise<Capability> {
     const modelId = await this.getModelId()
     const isSidebar = surface === 'sidebar'
+    const documentConverterOpenSpec = isSidebar
+      ? await this.loadConfiguredDocumentConverter()
+      : null
     return {
       systemPrompt: [
         'You are Bret, a browser-side AI assistant.',
@@ -441,7 +455,23 @@ export class LocalAgentService {
           functions: getOpenToolFunctionsForSurface(surface),
         }),
       },
+      ...(documentConverterOpenSpec ? { openSpecList: [documentConverterOpenSpec] } : {}),
       enableThinking: true,
+    }
+  }
+
+  private async loadConfiguredDocumentConverter() {
+    const selectedToolId = this.options.getBrowserSettings?.().documentConverterToolId
+    const toolkit = this.options.documentConverterToolkit
+    if (!selectedToolId || !toolkit) return null
+
+    try {
+      return await loadDocumentConverterOpenSpec(toolkit, selectedToolId)
+    } catch (error) {
+      logMainError('LocalAgentService', '加载文档转换工具失败，继续创建无该工具的会话', error, {
+        selectedToolId,
+      })
+      return null
     }
   }
 

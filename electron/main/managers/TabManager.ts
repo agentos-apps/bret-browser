@@ -1494,6 +1494,11 @@ export class TabManager {
       const trimmed = patch.homePage.trim()
       next.homePage = trimmed || DEFAULT_BROWSER_SETTINGS.homePage
     }
+    if (patch.documentConverterToolId === null) {
+      next.documentConverterToolId = null
+    } else if (typeof patch.documentConverterToolId === 'string') {
+      next.documentConverterToolId = patch.documentConverterToolId.trim() || null
+    }
     if (typeof patch.askBeforeDownload === 'boolean') {
       next.askBeforeDownload = patch.askBeforeDownload
     }
@@ -2288,7 +2293,7 @@ export class TabManager {
     const search = normalizedSearch ? `?${normalizedSearch}` : ''
     const displayUrl = `bret://${page}${search}${parsed.hash || ''}`
     const devServerUrl = process.env.VITE_DEV_SERVER_URL?.trim()
-    const loadUrl = page === 'agent' && devServerUrl
+    const loadUrl = (page === 'agent' || page === 'settings') && devServerUrl
       ? new URL(`${fileName}${search}${parsed.hash || ''}`, devServerUrl.endsWith('/') ? devServerUrl : `${devServerUrl}/`).toString()
       : `${this.resolvePublicFileUrl(fileName)}${search}${parsed.hash || ''}`
     return { loadUrl, displayUrl }
@@ -2353,6 +2358,11 @@ export class TabManager {
         next.homePage = homePage
       }
 
+      if (params.has('documentConverterToolId')) {
+        const documentConverterToolId = params.get('documentConverterToolId')
+        next.documentConverterToolId = documentConverterToolId?.trim() || null
+      }
+
       next.askBeforeDownload = parseBooleanParam(params.get('askBeforeDownload'), this.browserSettings.askBeforeDownload)
       next.sendDoNotTrack = parseBooleanParam(params.get('sendDoNotTrack'), this.browserSettings.sendDoNotTrack)
       next.blockThirdPartyCookies = parseBooleanParam(
@@ -2378,6 +2388,7 @@ export class TabManager {
     params.delete('action')
     params.delete('searchEngine')
     params.delete('homePage')
+    params.delete('documentConverterToolId')
     params.delete('askBeforeDownload')
     params.delete('sendDoNotTrack')
     params.delete('blockThirdPartyCookies')

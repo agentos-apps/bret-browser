@@ -1,6 +1,7 @@
 import { ipcRenderer, contextBridge } from 'electron'
 import { isAgentPage, isDownloadsPage, isHistoryPage, isSettingsPage, isShellViewPage, resolveDevServerOrigin } from './pageGuards'
 import type { BrowserSettings } from '../../shared/contracts/browserSettings'
+import type { DocumentConverterToolOption } from '../../shared/contracts/documentConverterTool'
 import type { AgentSidebarResumeIntent } from '../../shared/agentPageContext'
 import type { ToolCall } from '../main/agent-runtime/toolTypes'
 
@@ -226,6 +227,7 @@ const browserBridge = {
   updateBookmarkDrag: (id: string, point: { x: number; y: number }) => ipcRenderer.send('shell:bookmarks:drag:update', { id, ...point }),
   endBookmarkDrag: (id?: string, point?: { x: number; y: number }) => ipcRenderer.send('shell:bookmarks:drag:end', { id, ...point }),
   updateSettings: (patch: Partial<BrowserSettings>) => ipcRenderer.invoke('browser:settings:update', patch),
+  listDocumentConverterTools: (): Promise<DocumentConverterToolOption[]> => ipcRenderer.invoke('browser:tools:document-converters:list'),
 }
 
 const shellEventBridge = {
@@ -317,13 +319,14 @@ const platformBridge = {
 const currentUrl = parseCurrentUrl()
 const isShellPage = currentUrl ? isShellViewPage(currentUrl, DEV_SERVER_ORIGIN) : false
 const isAgentViewPage = currentUrl ? isAgentPage(currentUrl, DEV_SERVER_ORIGIN) : false
+const isSettingsViewPage = currentUrl ? isSettingsPage(currentUrl, DEV_SERVER_ORIGIN) : false
 
 if (currentUrl && isShellPage) {
   contextBridge.exposeInMainWorld('shellEventAPI', shellEventBridge)
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('agentAPI', agentBridge)
   contextBridge.exposeInMainWorld('platformAPI', platformBridge)
-} else if (currentUrl && (currentUrl.protocol === 'file:' || isAgentViewPage)) {
+} else if (currentUrl && (currentUrl.protocol === 'file:' || isAgentViewPage || isSettingsViewPage)) {
   contextBridge.exposeInMainWorld('browserAPI', browserBridge)
   contextBridge.exposeInMainWorld('platformAPI', platformBridge)
   if (isHistoryPage(currentUrl)) {

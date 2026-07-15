@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import type { ManagerContext } from '../types'
 import { isAssistantSidebarAvailable } from '../utils/assistantSidebar'
+import { listDocumentConverterTools } from '../agent-runtime/documentConverterTool'
 
 /**
  * 注册布局相关的 IPC 处理器
@@ -44,6 +45,12 @@ export function registerLayoutHandlers(context: ManagerContext) {
   ipcMain.handle('browser:settings:update', async (_event, patch) => {
     if (!context.tabManager || !patch || typeof patch !== 'object') return null
     return context.tabManager.updateBrowserSettings(patch)
+  })
+
+  ipcMain.handle('browser:tools:document-converters:list', async () => {
+    const toolkit = context.agentOSAppService
+    if (!toolkit) return []
+    return listDocumentConverterTools(toolkit)
   })
 
   // 同步浏览器历史

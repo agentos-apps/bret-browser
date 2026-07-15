@@ -42,9 +42,13 @@ export function isShellViewPage(url: URL, devServerOrigin: string | null) {
   return false
 }
 
-export function isSettingsPage(url: URL) {
-  if (url.protocol !== 'file:') return false
-  return getFileNameFromUrl(url) === 'bret-settings.html'
+export function isSettingsPage(url: URL, devServerOrigin: string | null = null) {
+  if (url.protocol === 'file:') {
+    return getFileNameFromUrl(url) === 'bret-settings.html'
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  if (!devServerOrigin || url.origin.toLowerCase() !== devServerOrigin) return false
+  return normalizePathname(url.pathname || '/') === '/bret-settings.html'
 }
 
 export function isHistoryPage(url: URL) {

@@ -97,7 +97,11 @@ export class BrowserModeRuntime {
       },
     })
 
-    const localAgentService = new LocalAgentService(agentExecutor, this.getAgentOSAppService().sdk)
+    const agentOSAppService = this.getAgentOSAppService()
+    const localAgentService = new LocalAgentService(agentExecutor, agentOSAppService.sdk, {
+      getBrowserSettings: () => tabManager.getBrowserSettings(),
+      documentConverterToolkit: agentOSAppService,
+    })
 
     this.patchState({
       viewLayoutManager,

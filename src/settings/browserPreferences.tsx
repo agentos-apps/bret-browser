@@ -4,6 +4,7 @@ import type { BrowserLanguage, BrowserSettings, BrowserTheme } from '../../share
 const DEFAULT_SETTINGS: BrowserSettings = {
   searchEngine: 'google',
   homePage: 'bret://newtab',
+  documentConverterToolId: null,
   askBeforeDownload: false,
   sendDoNotTrack: true,
   blockThirdPartyCookies: false,

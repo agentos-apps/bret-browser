@@ -229,6 +229,7 @@ export default defineConfig(({ command }) => {
         input: {
           app: path.resolve(__dirname, 'index.html'),
           'bret-agent': path.resolve(__dirname, 'bret-agent.html'),
+          'bret-settings': path.resolve(__dirname, 'bret-settings.html'),
         },
         output: {
           entryFileNames: (chunkInfo) => chunkInfo.name === 'bret-agent'

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
   let currentHandler: any = null
@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
   }))
   const cancelAgentOsSubscriptionMock = vi.fn(async () => undefined)
   const disposeMock = vi.fn(async () => undefined)
+  const withAppAuthRetryMock = vi.fn(async (action: (token: string) => Promise<unknown>) => action('toolkit-token'))
 
   class MockAgentOSSDK {
     shouldMaintainAgentOsSubscription = true
@@ -39,6 +40,7 @@ const mocks = vi.hoisted(() => {
 
     dispose = disposeMock
     cancelAgentOsSubscription = cancelAgentOsSubscriptionMock
+    withAppAuthRetry = withAppAuthRetryMock
   }
 
   return {
@@ -47,6 +49,7 @@ const mocks = vi.hoisted(() => {
     registerBundleMock,
     cancelAgentOsSubscriptionMock,
     disposeMock,
+    withAppAuthRetryMock,
     emitConnectionEvent: (event: { status: string; attempt: number; error?: Error }) => connectionListener?.(event),
     emitWelcome: async (welcome: Record<string, unknown>) => currentHandler?.onWelcome(welcome),
     reset: () => {
@@ -73,6 +76,42 @@ describe('AgentOSAppService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.reset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('uses the registered app bearer token for ToolKit discovery', async () => {
+    const fetchMock = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify([{
+      id: 'markitdown-1',
+      server: { repo: 'native', name: 'opentool-server-markitdown', tag: '0.1.0' },
+    }]), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const service = new AgentOSAppService()
+
+    await expect(service.listTools()).resolves.toMatchObject([{ id: 'markitdown-1' }])
+
+    expect(mocks.withAppAuthRetryMock).toHaveBeenCalledOnce()
+    const [requestUrl, requestInit] = fetchMock.mock.calls[0]
+    expect(String(requestUrl)).toBe('http://127.0.0.1:8888/toolkit/list')
+    expect(requestInit?.headers).toEqual({ authorization: 'Bearer toolkit-token' })
+  })
+
+  it('loads a ToolKit OpenTool document through the authenticated endpoint', async () => {
+    const openToolDocument = {
+      opentool: '0.1.0',
+      info: { title: 'MarkItDown' },
+      functions: [],
+    }
+    const fetchMock = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify(openToolDocument), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const service = new AgentOSAppService()
+
+    const loaded = await service.loadTool('markitdown/1')
+
+    expect(loaded?.toJson()).toEqual(openToolDocument)
+    expect(String(fetchMock.mock.calls[0][0])).toBe('http://127.0.0.1:8888/toolkit/markitdown%2F1/load')
   })
 
   it('收到 welcome 时即使缺少 connection event 也会切到 connected', async () => {

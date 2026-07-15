@@ -28,4 +28,12 @@ describe('pageGuards', () => {
     expect(isAgentPage(new URL('http://evil.example/bret-agent.html'), origin)).toBe(false)
     expect(isAgentPage(new URL('http://127.0.0.1:7777/nested/bret-agent.html'), origin)).toBe(false)
   })
+
+  it('accepts the settings page only from the configured Vite development origin', () => {
+    const origin = resolveDevServerOrigin('http://127.0.0.1:7777/')
+
+    expect(isSettingsPage(new URL('http://127.0.0.1:7777/bret-settings.html'), origin)).toBe(true)
+    expect(isSettingsPage(new URL('http://evil.example/bret-settings.html'), origin)).toBe(false)
+    expect(isSettingsPage(new URL('http://127.0.0.1:7777/nested/bret-settings.html'), origin)).toBe(false)
+  })
 })

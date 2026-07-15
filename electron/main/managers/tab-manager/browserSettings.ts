@@ -63,6 +63,9 @@ export function loadSettingsFromDisk(storagePath: string): BrowserSettings {
       homePage: typeof parsed.homePage === 'string' && parsed.homePage.trim()
         ? parsed.homePage.trim()
         : DEFAULT_BROWSER_SETTINGS.homePage,
+      documentConverterToolId: typeof parsed.documentConverterToolId === 'string' && parsed.documentConverterToolId.trim()
+        ? parsed.documentConverterToolId.trim()
+        : null,
       askBeforeDownload: typeof parsed.askBeforeDownload === 'boolean'
         ? parsed.askBeforeDownload
         : DEFAULT_BROWSER_SETTINGS.askBeforeDownload,

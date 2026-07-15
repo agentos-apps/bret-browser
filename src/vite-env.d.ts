@@ -4,6 +4,7 @@ import type { ToolCallInput } from './type/ai-chat';
 import type { BookmarkItem, Tab } from './components/Browser/types';
 import type { AppMenuPayload, BookmarkOverlayPayload, DownloadsOverlayPayload, FindInPageOverlayPayload, OmniboxEditMenuPayload, SiteInfoOverlayPayload } from './components/Browser/omniboxTypes';
 import type { BrowserSettings } from '../shared/contracts/browserSettings';
+import type { DocumentConverterToolOption } from '../shared/contracts/documentConverterTool';
 import type { AgentSidebarResumeIntent } from '../shared/agentPageContext';
 import type { Message } from './type/ai-chat';
 
@@ -180,7 +181,9 @@ interface Window {
     updateBookmarkDrag: (id: string, point: { x: number; y: number }) => void
     endBookmarkDrag: (id?: string, point?: { x: number; y: number }) => void
     updateSettings: (patch: Partial<BrowserSettings>) => Promise<BrowserSettings | null>
+    listDocumentConverterTools: () => Promise<DocumentConverterToolOption[]>
   }
+  __BRET_SETTINGS__?: BrowserSettings
   agentAPI: {
     readPage: () => Promise<{
       url: string;

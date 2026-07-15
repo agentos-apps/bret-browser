@@ -16,6 +16,7 @@ export type NewTabShortcut = {
 export type BrowserSettings = {
   searchEngine: SearchEngineKey
   homePage: string
+  documentConverterToolId: string | null
   askBeforeDownload: boolean
   sendDoNotTrack: boolean
   blockThirdPartyCookies: boolean

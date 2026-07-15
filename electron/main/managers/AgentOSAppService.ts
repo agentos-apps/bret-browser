@@ -3,8 +3,10 @@ import {
   AgentOSSDK,
   type Call,
   AgentOSSubscribeConnectionStatus,
+  type ToolDto,
   type Welcome,
 } from 'agentos-sdk-ts'
+import type { LoadedOpenTool } from '../agent-runtime/documentConverterTool'
 
 const DEFAULT_AGENTOS_BASE_URL = process.env.BRET_AGENTOS_BASE_URL || process.env.AGENTOS_BASE_URL || 'http://127.0.0.1:8888'
 const DEFAULT_AGENTOS_BUNDLE_ID = process.env.BRET_AGENTOS_BUNDLE_ID || 'com.litevar.bretBrowser'
@@ -115,6 +117,43 @@ export class AgentOSAppService {
     return () => {
       this.listeners.delete(listener)
     }
+  }
+
+  async listTools(): Promise<ToolDto[]> {
+    const result = await this.requestToolkit<unknown[]>('/toolkit/list')
+    return Array.isArray(result) ? result as ToolDto[] : []
+  }
+
+  async loadTool(toolId: string): Promise<LoadedOpenTool | null> {
+    const normalizedToolId = toolId.trim()
+    if (!normalizedToolId) return null
+    const result = await this.requestToolkit<Record<string, unknown> | null>(
+      `/toolkit/${encodeURIComponent(normalizedToolId)}/load`,
+    )
+    return result ? { toJson: () => result } : null
+  }
+
+  private async requestToolkit<T>(pathname: string): Promise<T> {
+    return this.sdk.withAppAuthRetry(async (bearerToken) => {
+      const response = await fetch(new URL(pathname, `${this.baseUrl.replace(/\/+$/, '')}/`), {
+        headers: {
+          authorization: `Bearer ${bearerToken}`,
+        },
+      })
+      const text = await response.text()
+      let body: unknown = null
+      if (text) {
+        try {
+          body = JSON.parse(text)
+        } catch {
+          body = text
+        }
+      }
+      if (!response.ok) {
+        throw new Error(`AgentOS ToolKit authorization request failed with status ${response.status}: ${String(text)}`)
+      }
+      return body as T
+    })
   }
 
   private async startInternal(): Promise<void> {
