@@ -1,16 +1,17 @@
 import {
   AgentOSEventHandler,
   AgentOSSDK,
-  type Call,
   AgentOSSubscribeConnectionStatus,
+  isOpenToolProvisionFailedEvent,
+  isOpenToolProvisionSucceededEvent,
+  type AppEvent,
   type ToolDto,
   type Welcome,
 } from 'agentos-sdk-ts'
 import type { LoadedOpenTool } from '../agent-runtime/documentConverterTool'
+import { BRET_AGENTOS_APP_BUNDLE } from '../agent-runtime/appBundle'
 
 const DEFAULT_AGENTOS_BASE_URL = process.env.BRET_AGENTOS_BASE_URL || process.env.AGENTOS_BASE_URL || 'http://127.0.0.1:8888'
-const DEFAULT_AGENTOS_BUNDLE_ID = process.env.BRET_AGENTOS_BUNDLE_ID || 'com.litevar.bretBrowser'
-const DEFAULT_AGENTOS_APP_GROUP_ID = process.env.BRET_AGENTOS_APP_GROUP_ID || 'com.litevar.bretBrowser.shared'
 
 export type AgentOSConnectionSnapshot = {
   status: 'connected' | 'reconnecting' | 'disconnected'
@@ -28,8 +29,35 @@ class BretAgentOSEventHandler extends AgentOSEventHandler {
     this.callbacks.onWelcome?.()
   }
 
-  async onCallApp(call: Call): Promise<void> {
-    console.info('[AgentOS appkit]', JSON.stringify({ event: 'callApp', call }))
+  async onAppEvent(event: AppEvent): Promise<void> {
+    if (isOpenToolProvisionSucceededEvent(event)) {
+      console.info('[AgentOS appkit]', JSON.stringify({
+        event: event.type,
+        ref: event.data.ref,
+        name: event.data.name,
+        status: event.data.status,
+        toolId: event.data.id,
+        server: event.data.server,
+      }))
+      return
+    }
+    if (isOpenToolProvisionFailedEvent(event)) {
+      console.error('[AgentOS appkit]', JSON.stringify({
+        event: event.type,
+        ref: event.data.ref,
+        name: event.data.name,
+        status: event.data.status,
+        server: event.data.server,
+        error: event.data.error,
+      }))
+      return
+    }
+    console.info('[AgentOS appkit]', JSON.stringify({
+      event: event.type,
+      id: event.id,
+      source: event.source,
+      subject: event.subject,
+    }))
   }
 
   async onDone(): Promise<void> {
@@ -187,17 +215,15 @@ export class AgentOSAppService {
     })
     this.ensureConnectionLogging()
 
-    const auth = await this.sdk.agentos.registerBundle({
-      bundleId: DEFAULT_AGENTOS_BUNDLE_ID,
-      appGroupId: DEFAULT_AGENTOS_APP_GROUP_ID,
-    })
+    const auth = await this.sdk.agentos.registerBundle(BRET_AGENTOS_APP_BUNDLE)
 
     console.info('[AgentOS appkit]', JSON.stringify({
       event: 'register',
       baseUrl: this.baseUrl,
-      bundleId: auth.bundleId || DEFAULT_AGENTOS_BUNDLE_ID,
-      appGroupId: auth.appGroupId || DEFAULT_AGENTOS_APP_GROUP_ID,
+      bundleId: auth.bundleId || BRET_AGENTOS_APP_BUNDLE.bundleId,
+      appGroupId: auth.appGroupId || BRET_AGENTOS_APP_BUNDLE.appGroupId,
       hasToken: Boolean(auth.token),
+      opentoolServers: auth.opentoolServers || [],
     }))
 
     await this.sdk.agentos.subscribe(new BretAgentOSEventHandler({

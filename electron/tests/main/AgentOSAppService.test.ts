@@ -11,6 +11,11 @@ const mocks = vi.hoisted(() => {
     token: 'token',
     bundleId: 'com.litevar.bretBrowser',
     appGroupId: 'com.litevar.bretBrowser.shared',
+    opentoolServers: [{
+      ref: 'markitdown',
+      status: 'starting',
+      server: { repo: 'native', name: 'opentool-server-markitdown', tag: '0.1.1' },
+    }],
   }))
   const cancelAgentOsSubscriptionMock = vi.fn(async () => undefined)
   const disposeMock = vi.fn(async () => undefined)
@@ -62,6 +67,8 @@ const mocks = vi.hoisted(() => {
 vi.mock('agentos-sdk-ts', () => ({
   AgentOSSDK: mocks.MockAgentOSSDK,
   AgentOSEventHandler: class {},
+  isOpenToolProvisionSucceededEvent: (event: { type?: string }) => event.type === 'toolkit.provision.succeeded',
+  isOpenToolProvisionFailedEvent: (event: { type?: string }) => event.type === 'toolkit.provision.failed',
   AgentOSSubscribeConnectionStatus: {
     connected: 'connected',
     reconnecting: 'reconnecting',
@@ -80,6 +87,21 @@ describe('AgentOSAppService', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('registers the MarkItDown OpenTool server requirement on startup', async () => {
+    const service = new AgentOSAppService()
+
+    await service.start()
+
+    expect(mocks.registerBundleMock).toHaveBeenCalledWith({
+      bundleId: 'com.litevar.bretBrowser',
+      appGroupId: 'com.litevar.bretBrowser.shared',
+      opentoolServers: [{
+        ref: 'markitdown',
+        name: 'opentool-server-markitdown',
+      }],
+    })
   })
 
   it('uses the registered app bearer token for ToolKit discovery', async () => {

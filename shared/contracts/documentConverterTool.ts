@@ -1,4 +1,5 @@
 export const DOCUMENT_CONVERTER_SERVER_NAME = 'opentool-server-markitdown'
+export const DOCUMENT_CONVERTER_SERVER_REF = 'markitdown'
 
 export type DocumentConverterToolOption = {
   id: string

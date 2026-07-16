@@ -24,6 +24,7 @@ import {
   withTemporaryHtmlDocument,
   type DocumentConverterToolkit,
 } from '../agent-runtime/documentConverterTool'
+import { BRET_AGENTOS_APP_BUNDLE } from '../agent-runtime/appBundle'
 import type { AgentExecutor } from './AgentExecutor'
 import { LocalAgentDatabase, type LocalAgentSession } from './LocalAgentDatabase'
 import { logMainError, logMainInfo, logMainWarn } from '../utils/logger'
@@ -104,8 +105,6 @@ type AgentTaskStatusStreamChunk = {
 }
 
 const DEFAULT_AGENTOS_BASE_URL = process.env.BRET_AGENTOS_BASE_URL || process.env.AGENTOS_BASE_URL || 'http://127.0.0.1:8888'
-const DEFAULT_AGENTOS_BUNDLE_ID = process.env.BRET_AGENTOS_BUNDLE_ID || 'com.litevar.bretBrowser'
-const DEFAULT_AGENTOS_APP_GROUP_ID = process.env.BRET_AGENTOS_APP_GROUP_ID || 'com.litevar.bretBrowser.shared'
 
 type LocalAgentServiceOptions = {
   getBrowserSettings?: () => BrowserSettings
@@ -290,10 +289,7 @@ export class LocalAgentService {
 
   private async ensureSdkReady(): Promise<void> {
     if (!this.sdkReadyPromise) {
-      this.sdkReadyPromise = this.sdk.agentos.registerBundle({
-        bundleId: DEFAULT_AGENTOS_BUNDLE_ID,
-        appGroupId: DEFAULT_AGENTOS_APP_GROUP_ID,
-      }).then(() => undefined).catch((error) => {
+      this.sdkReadyPromise = this.sdk.agentos.registerBundle(BRET_AGENTOS_APP_BUNDLE).then(() => undefined).catch((error) => {
         this.sdkReadyPromise = null
         throw error
       })
