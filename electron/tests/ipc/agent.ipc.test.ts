@@ -60,4 +60,26 @@ describe('registerAgentHandlers website session resume', () => {
     const sidebarOpenCallOrder = sendToSide.mock.invocationCallOrder.find((_, index) => sendToSide.mock.calls[index][0] === 'sidebar:set')
     expect(sidebarOpenCallOrder as number).toBeLessThan(resumeCallOrder as number)
   })
+
+  it('exposes a run snapshot so a backgrounded chat can recover missed events', async () => {
+    const getRunSnapshot = vi.fn(() => ({
+      runId: 'run-1',
+      sessionId: 'session-1',
+      status: 'done',
+      assistantText: '完整回答',
+      reasoningText: '',
+      finishedAt: 123,
+    }))
+    registerAgentHandlers({
+      localAgentService: { getRunSnapshot },
+    } as never)
+
+    const handler = ipcMainHandleMock.mock.calls.find((call) => call[0] === 'agent:run:snapshot')?.[1]
+    expect(handler).toBeTypeOf('function')
+    await expect(handler({}, 'run-1')).resolves.toMatchObject({
+      status: 'done',
+      assistantText: '完整回答',
+    })
+    expect(getRunSnapshot).toHaveBeenCalledWith('run-1')
+  })
 })

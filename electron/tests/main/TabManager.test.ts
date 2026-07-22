@@ -48,10 +48,12 @@ const mocks = vi.hoisted(() => {
 
   class MockWebContentsView {
     webContents: any
+    options: any
     setBounds = vi.fn()
     setBackgroundColor = vi.fn()
 
-    constructor() {
+    constructor(options?: any) {
+      this.options = options
       const handlers = new Map<string, Function[]>()
       this.webContents = {
         id: nextWebContentsId++,
@@ -401,6 +403,16 @@ describe('TabManager', () => {
 
     manager.closeAllTabs()
     expect(mocks.nativeThemeOffMock).toHaveBeenCalledWith('updated', expect.any(Function))
+  })
+
+  it('Bret Agent 标签切到后台后仍继续处理流事件', () => {
+    const { manager } = createManager()
+
+    manager.createTab('bret://agent')
+    manager.createTab('https://example.com')
+
+    expect(mocks.viewInstances[0].options.webPreferences.backgroundThrottling).toBe(false)
+    expect(mocks.viewInstances[1].options.webPreferences.backgroundThrottling).toBe(true)
   })
 
   it('重复打开 Bret Agent 时复用并激活已有标签页', () => {

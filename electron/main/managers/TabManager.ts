@@ -733,6 +733,10 @@ export class TabManager {
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
+        // Agent responses arrive over IPC while browser tools activate other
+        // tabs. Keep this singleton renderer alive so stream events and the
+        // terminal state are not suspended while its view is detached.
+        backgroundThrottling: !this.isAgentPageUrl(resolvedTarget.displayUrl),
       }
     })
     bindStandardEditShortcuts(view.webContents)

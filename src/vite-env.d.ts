@@ -359,6 +359,15 @@ interface Window {
       }>
     }) => Promise<{ runId: string; sessionId: string }>
     stopRun: (runId?: string) => Promise<{ ok: boolean; stopped: boolean; runId: string | null }>
+    getRunSnapshot: (runId: string) => Promise<{
+      runId: string
+      sessionId: string
+      status: 'running' | 'done' | 'error' | 'aborted'
+      assistantText: string
+      reasoningText: string
+      error?: string
+      finishedAt?: number
+    } | null>
     onStreamEvent: (listener: (payload: {
       runId: string
       chunk: {

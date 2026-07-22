@@ -295,6 +295,7 @@ const agentBridge = {
   resumeSessionInSidebar: (payload: unknown) => ipcRenderer.invoke('agent:session:resume-sidebar', payload),
   startRun: (payload: unknown) => ipcRenderer.invoke('agent:run:start', payload),
   stopRun: (runId?: string) => ipcRenderer.invoke('agent:run:stop', runId),
+  getRunSnapshot: (runId: string) => ipcRenderer.invoke('agent:run:snapshot', runId),
   onStreamEvent: (listener: (payload: unknown) => void) => onIpcEvent('agent:stream-event', listener),
 }
 

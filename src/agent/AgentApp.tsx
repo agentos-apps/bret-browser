@@ -979,42 +979,43 @@ export default function AgentApp() {
         ? { ...message, process: { ...message.process, expanded: false } }
         : message))
     }
+    const upsertStreamMessage = (displayType: 'assistant', nextContent: string, mode?: 'append' | 'replace') => {
+      if (!nextContent) return
+      removePreparationStage()
+      if (nextContent.trim()) collapseProcess()
+      let id = assistantId
+      if (!id) {
+        id = `local-${displayType}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+        assistantId = id
+        updateMessages((current) => current.concat({ id: id!, role: 'assistant', displayType, content: nextContent, timestamp: Date.now() }))
+      } else {
+        updateMessages((current) => current.map((message) => message.id === id ? { ...message, content: mode === 'replace' ? nextContent : mergeStreamContent(message.content === copy.processing ? '' : message.content, nextContent), timestamp: Date.now() } : message))
+      }
+    }
+    const upsertReasoningStage = (nextContent: string, mode?: 'append' | 'replace') => {
+      if (!nextContent) return
+      removePreparationStage()
+      if (!reasoningId) reasoningId = `live-reasoning-${Date.now()}`
+      const stageId = reasoningId
+      updateProcess((stages) => {
+        const existing = stages.findIndex((stage) => stage.id === stageId && stage.type === 'reasoning')
+        if (existing < 0) return stages.concat({ id: stageId, type: 'reasoning', text: nextContent, createdAt: Date.now() })
+        return stages.map((stage, index) => index === existing && stage.type === 'reasoning' ? {
+          ...stage,
+          text: mode === 'replace' ? nextContent : mergeStreamContent(stage.text === copy.processing ? '' : stage.text, nextContent),
+        } : stage)
+      })
+    }
     streamCleanupRef.current = agentApi.onStreamEvent((payload) => {
       if (!payload || payload.runId !== activeRunIdRef.current) return
       const chunk = (payload.chunk || {}) as typeof payload.chunk & { status?: string; actualModelId?: string }
-      const upsertStreamMessage = (displayType: 'assistant', nextContent: string, mode?: 'append' | 'replace') => {
-        if (!nextContent) return
-        removePreparationStage()
-        if (nextContent.trim()) collapseProcess()
-        let id = assistantId
-        if (!id) {
-          id = `local-${displayType}-${Date.now()}-${Math.random().toString(16).slice(2)}`
-          assistantId = id
-          updateMessages((current) => current.concat({ id: id!, role: 'assistant', displayType, content: nextContent, timestamp: Date.now() }))
-        } else {
-          updateMessages((current) => current.map((message) => message.id === id ? { ...message, content: mode === 'replace' ? nextContent : mergeStreamContent(message.content === copy.processing ? '' : message.content, nextContent), timestamp: Date.now() } : message))
-        }
-      }
-      const upsertReasoningStage = (nextContent: string, mode?: 'append' | 'replace') => {
-        if (!nextContent) return
-        removePreparationStage()
-        if (!reasoningId) reasoningId = `live-reasoning-${Date.now()}`
-        const stageId = reasoningId
-        updateProcess((stages) => {
-          const existing = stages.findIndex((stage) => stage.id === stageId && stage.type === 'reasoning')
-          if (existing < 0) return stages.concat({ id: stageId, type: 'reasoning', text: nextContent, createdAt: Date.now() })
-          return stages.map((stage, index) => index === existing && stage.type === 'reasoning' ? {
-            ...stage,
-            text: mode === 'replace' ? nextContent : mergeStreamContent(stage.text === copy.processing ? '' : stage.text, nextContent),
-          } : stage)
-        })
-      }
       if (chunk.type === 'task_status') {
         const status = String(chunk.status || '').toLowerCase()
         if (status === 'start') {
           updateMessages((current) => current.map((message) => message.id === processMessageId && message.process ? { ...message, process: { ...message.process, status: 'running', startedAt: message.process.startedAt || Date.now() } } : message))
         }
-        else if (status === 'done' || status === 'stop' || status === 'stopped') finishRun(sessionId)
+        // A task can finish before the root agent emits its final answer. Only
+        // the transport-level `done` chunk is authoritative for the whole run.
         else if (status === 'error' || status === 'exception') finishRun(sessionId, String(chunk.error || '任务执行失败'))
       } else if (chunk.type === 'message' && typeof chunk.content === 'string' && !isInternalAgentText(chunk.content)) {
         upsertStreamMessage('assistant', chunk.content, chunk.mode)
@@ -1070,6 +1071,37 @@ export default function AgentApp() {
       } else if (chunk.type === 'error') finishRun(sessionId, String(chunk.error || '未知错误'))
       else if (chunk.type === 'done') finishRun(sessionId)
     })
+
+    const removeStreamListener = streamCleanupRef.current
+    const watchedRunId = result.runId
+    let snapshotRequestPending = false
+    const reconcileRunSnapshot = async () => {
+      if (snapshotRequestPending || activeRunIdRef.current !== watchedRunId) return
+      snapshotRequestPending = true
+      try {
+        const snapshot = await agentApi.getRunSnapshot?.(watchedRunId).catch(() => null)
+        if (!snapshot || activeRunIdRef.current !== watchedRunId) return
+        if (snapshot.reasoningText) upsertReasoningStage(snapshot.reasoningText, 'replace')
+        if (snapshot.assistantText) upsertStreamMessage('assistant', snapshot.assistantText, 'replace')
+        if (snapshot.status === 'done' || snapshot.status === 'aborted') finishRun(sessionId)
+        else if (snapshot.status === 'error') finishRun(sessionId, snapshot.error || '任务执行失败')
+      } finally {
+        snapshotRequestPending = false
+      }
+    }
+    const reconcileWhenVisible = () => {
+      if (document.visibilityState === 'visible') void reconcileRunSnapshot()
+    }
+    const recoveryTimer = window.setInterval(() => void reconcileRunSnapshot(), 1500)
+    document.addEventListener('visibilitychange', reconcileWhenVisible)
+    window.addEventListener('focus', reconcileWhenVisible)
+    streamCleanupRef.current = () => {
+      removeStreamListener?.()
+      window.clearInterval(recoveryTimer)
+      document.removeEventListener('visibilitychange', reconcileWhenVisible)
+      window.removeEventListener('focus', reconcileWhenVisible)
+    }
+    void reconcileRunSnapshot()
   }
 
   useEffect(() => {

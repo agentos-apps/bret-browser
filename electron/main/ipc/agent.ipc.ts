@@ -151,4 +151,9 @@ export function registerAgentHandlers(context: ManagerContext) {
   ipcMain.handle('agent:run:stop', async (_, runId?: string) => {
     return context.localAgentService?.stopRun(runId) || { ok: true, stopped: false, runId: null }
   })
+
+  ipcMain.handle('agent:run:snapshot', async (_, runId?: string) => {
+    if (!runId) return null
+    return context.localAgentService?.getRunSnapshot(runId) || null
+  })
 }

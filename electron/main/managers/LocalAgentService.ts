@@ -70,6 +70,16 @@ type ActiveRun = {
   streamedReasoningText: string
 }
 
+type AgentRunSnapshot = {
+  runId: string
+  sessionId: string
+  status: 'running' | 'done' | 'error' | 'aborted'
+  assistantText: string
+  reasoningText: string
+  error?: string
+  finishedAt?: number
+}
+
 type AgentToolCallStreamChunk = {
   type: 'tool_call'
   tool_call: {
@@ -114,6 +124,7 @@ type LocalAgentServiceOptions = {
 export class LocalAgentService {
   private readonly db = new LocalAgentDatabase()
   private readonly activeRuns = new Map<string, ActiveRun>()
+  private readonly completedRuns = new Map<string, AgentRunSnapshot>()
   private sdkReadyPromise: Promise<void> | null = null
 
   constructor(
@@ -287,6 +298,16 @@ export class LocalAgentService {
     return { ok: true, stopped: true, runId: first.runId }
   }
 
+  getRunSnapshot(runId: string): AgentRunSnapshot | null {
+    const activeRun = this.activeRuns.get(runId)
+    if (activeRun) {
+      return this.buildRunSnapshot(activeRun, 'running')
+    }
+
+    this.pruneCompletedRuns()
+    return this.completedRuns.get(runId) || null
+  }
+
   private async ensureSdkReady(): Promise<void> {
     if (!this.sdkReadyPromise) {
       this.sdkReadyPromise = this.sdk.agentos.registerBundle(BRET_AGENTOS_APP_BUNDLE).then(() => undefined).catch((error) => {
@@ -359,6 +380,7 @@ export class LocalAgentService {
         }
       }
 
+      this.saveCompletedRun(activeRun, 'done')
       this.sendChunk(activeRun, { type: 'done' })
     } catch (error) {
       if (!receivedFirstEvent) {
@@ -370,16 +392,51 @@ export class LocalAgentService {
         })
       }
       if (activeRun.aborted) {
+        this.saveCompletedRun(activeRun, 'aborted')
         this.sendChunk(activeRun, { type: 'error', error: '__agent_aborted__' })
         this.sendChunk(activeRun, { type: 'done' })
         return
       }
 
+      const errorMessage = ensureError(error).message
+      this.saveCompletedRun(activeRun, 'error', errorMessage)
       this.sendChunk(activeRun, {
         type: 'error',
-        error: ensureError(error).message,
+        error: errorMessage,
       })
       this.sendChunk(activeRun, { type: 'done' })
+    }
+  }
+
+  private buildRunSnapshot(
+    activeRun: ActiveRun,
+    status: AgentRunSnapshot['status'],
+    error?: string,
+  ): AgentRunSnapshot {
+    return {
+      runId: activeRun.runId,
+      sessionId: activeRun.rootSessionId,
+      status,
+      assistantText: activeRun.streamedAssistantText,
+      reasoningText: activeRun.streamedReasoningText,
+      ...(error ? { error } : {}),
+      ...(status === 'running' ? {} : { finishedAt: Date.now() }),
+    }
+  }
+
+  private saveCompletedRun(
+    activeRun: ActiveRun,
+    status: Exclude<AgentRunSnapshot['status'], 'running'>,
+    error?: string,
+  ): void {
+    this.completedRuns.set(activeRun.runId, this.buildRunSnapshot(activeRun, status, error))
+    this.pruneCompletedRuns()
+  }
+
+  private pruneCompletedRuns(): void {
+    const cutoff = Date.now() - 5 * 60 * 1000
+    for (const [runId, snapshot] of this.completedRuns) {
+      if ((snapshot.finishedAt || 0) < cutoff) this.completedRuns.delete(runId)
     }
   }
 
