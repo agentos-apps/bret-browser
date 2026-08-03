@@ -462,6 +462,106 @@ describe('TabManager', () => {
     expect(manager.listTabs()[0]?.loadingState).toBe('failed')
   })
 
+  it('证书错误页直接提供一次性继续访问入口，并仅放行匹配的站点和证书', () => {
+    const { manager } = createManager()
+    const tab = manager.createTab('https://expired.example/path')
+    const certificate = {
+      fingerprint: 'AA:BB:CC',
+      data: 'test-certificate',
+    }
+    const firstCertificateEvent = { preventDefault: vi.fn() }
+    const rejectCertificate = vi.fn()
+
+    tab.view.webContents.emit(
+      'certificate-error',
+      firstCertificateEvent,
+      'https://expired.example/path',
+      'net::ERR_CERT_DATE_INVALID',
+      certificate,
+      rejectCertificate,
+      true,
+    )
+
+    expect(firstCertificateEvent.preventDefault).not.toHaveBeenCalled()
+    expect(rejectCertificate).toHaveBeenCalledWith(false)
+
+    tab.view.webContents.emit(
+      'did-fail-load',
+      {},
+      -201,
+      'ERR_CERT_DATE_INVALID',
+      'https://expired.example/path',
+      true,
+    )
+
+    const errorPayload = mocks.renderNavigationErrorMock.mock.calls.at(-1)?.[1]
+    expect(errorPayload).toEqual(expect.objectContaining({
+      errorCode: -201,
+      certificateProceedUrl: expect.stringMatching(/^bret:\/\/certificate-error\/proceed\?token=/),
+    }))
+
+    const actionEvent = { preventDefault: vi.fn() }
+    tab.view.webContents.emit('will-navigate', actionEvent, errorPayload.certificateProceedUrl)
+
+    expect(actionEvent.preventDefault).toHaveBeenCalled()
+    expect(tab.view.webContents.loadURL).toHaveBeenLastCalledWith('https://expired.example/path')
+
+    const allowedCertificateEvent = { preventDefault: vi.fn() }
+    const allowCertificate = vi.fn()
+    tab.view.webContents.emit(
+      'certificate-error',
+      allowedCertificateEvent,
+      'https://expired.example/path',
+      'net::ERR_CERT_DATE_INVALID',
+      certificate,
+      allowCertificate,
+      true,
+    )
+
+    expect(allowedCertificateEvent.preventDefault).toHaveBeenCalled()
+    expect(allowCertificate).toHaveBeenCalledWith(true)
+    expect(manager.listTabs()[0]).toEqual(expect.objectContaining({ securityLevel: 'insecure' }))
+  })
+
+  it('证书例外不会放行不同证书', () => {
+    const { manager } = createManager()
+    const tab = manager.createTab('https://expired.example')
+    const certificate = { fingerprint: 'AA:BB:CC', data: 'first-certificate' }
+
+    tab.view.webContents.emit(
+      'certificate-error',
+      { preventDefault: vi.fn() },
+      'https://expired.example/',
+      'net::ERR_CERT_AUTHORITY_INVALID',
+      certificate,
+      vi.fn(),
+      true,
+    )
+    tab.view.webContents.emit(
+      'did-fail-load',
+      {},
+      -202,
+      'ERR_CERT_AUTHORITY_INVALID',
+      'https://expired.example/',
+      true,
+    )
+    const actionUrl = mocks.renderNavigationErrorMock.mock.calls.at(-1)?.[1]?.certificateProceedUrl
+    tab.view.webContents.emit('will-navigate', { preventDefault: vi.fn() }, actionUrl)
+
+    const rejectChangedCertificate = vi.fn()
+    tab.view.webContents.emit(
+      'certificate-error',
+      { preventDefault: vi.fn() },
+      'https://expired.example/',
+      'net::ERR_CERT_AUTHORITY_INVALID',
+      { fingerprint: 'DD:EE:FF', data: 'changed-certificate' },
+      rejectChangedCertificate,
+      true,
+    )
+
+    expect(rejectChangedCertificate).toHaveBeenCalledWith(false)
+  })
+
   it('站点请求弹窗窗口时仍统一改为新标签页打开', () => {
     const { manager } = createManager()
 

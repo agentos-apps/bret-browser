@@ -128,11 +128,18 @@ export class NavigationErrorRenderer {
     const theme = preferences?.theme ?? 'light'
     const host = this.resolveHost(payload.url)
     const escapedRetryUrl = this.escapeHtml(payload.url)
+    const isCertificateError = payload.kind === 'network' && Boolean(payload.certificateProceedUrl)
 
-    const title = payload.kind === 'http'
+    const title = isCertificateError
+      ? (locale === 'en' ? 'Your connection is not private' : '此网站的连接不安全')
+      : payload.kind === 'http'
       ? (locale === 'en' ? 'This page is not working' : '该网页无法正常运作')
       : (locale === 'en' ? "This site can't be reached" : '无法访问此网站')
-    const subtitle = payload.kind === 'http'
+    const subtitle = isCertificateError
+      ? (locale === 'en'
+          ? `${host} presented an invalid certificate. Attackers might be trying to steal your information.`
+          : `${host} 提供的证书无效，继续访问可能导致你的信息被窃取。`)
+      : payload.kind === 'http'
       ? (locale === 'en'
           ? `${host} is currently unable to handle this request.`
           : `${host} 目前无法处理此请求。`)
@@ -170,6 +177,13 @@ export class NavigationErrorRenderer {
       template,
       '{{DETAILS_BLOCK}}',
       detailItems ? `<ul class="details">${detailItems}</ul>` : '',
+    )
+    template = this.replaceTemplateToken(
+      template,
+      '{{PROCEED_BUTTON}}',
+      payload.certificateProceedUrl
+        ? `<a id="proceedButton" class="btn danger" href="${this.escapeHtml(payload.certificateProceedUrl)}">${this.escapeHtml(locale === 'en' ? 'Continue (unsafe)' : '继续访问（不安全）')}</a>`
+        : '',
     )
     template = this.replaceTemplateToken(template, '{{RETRY_URL}}', escapedRetryUrl)
     template = this.replaceTemplateToken(template, '{{RETRY_LABEL}}', this.escapeHtml(locale === 'en' ? 'Try again' : '重试访问'))

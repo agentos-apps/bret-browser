@@ -1,5 +1,5 @@
 import { app, BrowserWindow, DownloadItem, WebContentsView, nativeTheme, shell, session } from 'electron'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import tls from 'node:tls'
@@ -64,6 +64,16 @@ type FindInPageState = {
   activeMatchOrdinal: number
 }
 
+type CertificateErrorState = {
+  origin: string
+  url: string
+  error: string
+  fingerprint: string
+  token: string
+}
+
+type CertificateException = Omit<CertificateErrorState, 'url' | 'token'>
+
 export class TabManager {
   private tabs: Map<number, Tab> = new Map()
   private activeTabId: number | null = null
@@ -104,6 +114,8 @@ export class TabManager {
   private findInPageStateByTabId: Map<number, FindInPageState> = new Map()
   private findInPageVisible = false
   private htmlFullscreenTabId: number | null = null
+  private pendingCertificateErrorsByTabId: Map<number, CertificateErrorState> = new Map()
+  private certificateExceptionsByTabId: Map<number, CertificateException> = new Map()
   private pendingChromeRestoreTimer: ReturnType<typeof setTimeout> | null = null
   private readonly handleNativeThemeUpdated = () => {
     if (this.browserSettings.theme !== 'system') return
@@ -272,12 +284,144 @@ export class TabManager {
   }
 
   private resetTabSecurityInfo(tab: Tab) {
-    const nextInfo = this.getDefaultSecurityInfo(tab.url)
+    const exception = this.getCertificateExceptionForUrl(tab.id, tab.url)
+    const nextInfo: SiteSecurityInfo = exception
+      ? {
+          state: 'insecure',
+          summary: 'You chose to continue to this site despite its invalid certificate.',
+          certificateNetworkError: exception.error,
+          mixedContent: 'unknown',
+          issues: [{
+            title: 'Certificate warning bypassed',
+            summary: exception.error,
+            severity: 'insecure',
+          }],
+        }
+      : this.getDefaultSecurityInfo(tab.url)
     const changed = JSON.stringify(tab.securityInfo || null) !== JSON.stringify(nextInfo)
     tab.securityInfo = nextInfo
-    if (changed) {
-      this.sendToUI('tab:updated', { id: tab.id, change: { securityInfo: nextInfo } })
+    if (exception) {
+      tab.securityLevel = 'insecure'
     }
+    if (changed) {
+      this.sendToUI('tab:updated', {
+        id: tab.id,
+        change: {
+          securityInfo: nextInfo,
+          ...(exception ? { securityLevel: 'insecure' as const } : {}),
+        },
+      })
+    }
+  }
+
+  private attachCertificateErrorHandling(tab: Tab) {
+    tab.view.webContents.on('certificate-error', (event, url, error, certificate, callback, isMainFrame) => {
+      const origin = this.resolveHttpOrigin(url)
+      const fingerprint = this.resolveCertificateFingerprint(certificate)
+      const exception = this.certificateExceptionsByTabId.get(tab.id)
+
+      if (origin && fingerprint && exception?.origin === origin && exception.fingerprint === fingerprint) {
+        event.preventDefault()
+        callback(true)
+        this.resetTabSecurityInfo(tab)
+        return
+      }
+
+      if (!isMainFrame || !origin || !fingerprint || !this.isOverridableCertificateError(error)) {
+        callback(false)
+        return
+      }
+
+      this.pendingCertificateErrorsByTabId.set(tab.id, {
+        origin,
+        url,
+        error,
+        fingerprint,
+        token: randomUUID(),
+      })
+      callback(false)
+    })
+  }
+
+  private resolveHttpOrigin(url: string) {
+    try {
+      const parsed = new URL(url)
+      return parsed.protocol === 'https:' ? parsed.origin : ''
+    } catch {
+      return ''
+    }
+  }
+
+  private resolveCertificateFingerprint(certificate: Electron.Certificate) {
+    const fingerprint = certificate?.fingerprint?.trim()
+    if (fingerprint) return fingerprint
+    const data = certificate?.data?.trim()
+    return data ? createHash('sha256').update(data).digest('hex') : ''
+  }
+
+  private isOverridableCertificateError(error: string) {
+    const normalized = error.replace(/^net::/i, '').toUpperCase()
+    return new Set([
+      'ERR_CERT_COMMON_NAME_INVALID',
+      'ERR_CERT_DATE_INVALID',
+      'ERR_CERT_AUTHORITY_INVALID',
+      'ERR_CERT_CONTAINS_ERRORS',
+      'ERR_CERT_NO_REVOCATION_MECHANISM',
+      'ERR_CERT_UNABLE_TO_CHECK_REVOCATION',
+      'ERR_CERT_INVALID',
+      'ERR_CERT_WEAK_SIGNATURE_ALGORITHM',
+      'ERR_CERT_NON_UNIQUE_NAME',
+      'ERR_CERT_WEAK_KEY',
+      'ERR_CERT_NAME_CONSTRAINT_VIOLATION',
+    ]).has(normalized)
+  }
+
+  private getCertificateExceptionForUrl(tabId: number, url: string) {
+    const exception = this.certificateExceptionsByTabId.get(tabId)
+    if (!exception || exception.origin !== this.resolveHttpOrigin(url)) return undefined
+    return exception
+  }
+
+  private getPendingCertificateErrorForUrl(tabId: number, url: string) {
+    const pending = this.pendingCertificateErrorsByTabId.get(tabId)
+    if (!pending || pending.origin !== this.resolveHttpOrigin(url)) return undefined
+    return pending
+  }
+
+  private buildCertificateProceedUrl(tabId: number, token: string) {
+    const params = new URLSearchParams({ token })
+    return `bret://certificate-error/proceed?${params.toString()}#tab-${tabId}`
+  }
+
+  private isCertificateProceedUrl(url: string) {
+    try {
+      const parsed = new URL(url)
+      return parsed.protocol === 'bret:' && parsed.hostname === 'certificate-error' && parsed.pathname === '/proceed'
+    } catch {
+      return false
+    }
+  }
+
+  private proceedThroughCertificateError(tab: Tab, actionUrl: string) {
+    const pending = this.pendingCertificateErrorsByTabId.get(tab.id)
+    if (!pending) return
+
+    let token = ''
+    try {
+      token = new URL(actionUrl).searchParams.get('token') || ''
+    } catch {
+      return
+    }
+    if (!token || token !== pending.token) return
+
+    this.certificateExceptionsByTabId.set(tab.id, {
+      origin: pending.origin,
+      error: pending.error,
+      fingerprint: pending.fingerprint,
+    })
+    this.pendingCertificateErrorsByTabId.delete(tab.id)
+    this.resetTabSecurityInfo(tab)
+    tab.view.webContents.loadURL(pending.url)
   }
 
   private attachSecurityStateTracking(tab: Tab) {
@@ -814,8 +958,15 @@ export class TabManager {
     })
     this.ensureNetworkLogging()
 
+    this.attachCertificateErrorHandling(tab)
+
     // 在页面内跳转 bret:// 时转到内部页面
     view.webContents.on('will-navigate', (event, navigationUrl) => {
+      if (this.isCertificateProceedUrl(navigationUrl)) {
+        event.preventDefault()
+        this.proceedThroughCertificateError(tab, navigationUrl)
+        return
+      }
       if (!this.isBretInternalUrl(navigationUrl)) return
       event.preventDefault()
       this.loadURL(id, navigationUrl)
@@ -898,6 +1049,7 @@ export class TabManager {
       if (!this.isHttpLikeUrl(validatedURL)) return
 
       const displayUrl = this.toDisplayUrl(validatedURL)
+      const pendingCertificateError = this.getPendingCertificateErrorForUrl(id, validatedURL)
       tab.url = displayUrl
       tab.title = this.getNavigationErrorTitle('network')
       tab.securityLevel = this.getSecurityLevelForUrl(displayUrl)
@@ -914,6 +1066,9 @@ export class TabManager {
         url: validatedURL,
         errorCode,
         errorDescription,
+        certificateProceedUrl: pendingCertificateError
+          ? this.buildCertificateProceedUrl(id, pendingCertificateError.token)
+          : undefined,
       }, {
         language: this.getResolvedBrowserLanguage(),
         theme: this.getResolvedBrowserTheme(),
@@ -1171,6 +1326,8 @@ export class TabManager {
     this.networkLogs.delete(id)
     this.webContentsIdToTabId.delete(tabToClose.view.webContents.id)
     this.findInPageStateByTabId.delete(id)
+    this.pendingCertificateErrorsByTabId.delete(id)
+    this.certificateExceptionsByTabId.delete(id)
     if (this.htmlFullscreenTabId === id) {
       this.htmlFullscreenTabId = null
       this.layoutManager.updateMetrics({ chromeHidden: false })
@@ -1222,6 +1379,8 @@ export class TabManager {
     this.networkLogs.delete(id)
     this.webContentsIdToTabId.delete(destroyedTab.view.webContents.id)
     this.findInPageStateByTabId.delete(id)
+    this.pendingCertificateErrorsByTabId.delete(id)
+    this.certificateExceptionsByTabId.delete(id)
     if (this.htmlFullscreenTabId === id) {
       this.htmlFullscreenTabId = null
       this.layoutManager.updateMetrics({ chromeHidden: false })
@@ -1272,6 +1431,8 @@ export class TabManager {
     this.networkLogs.clear()
     this.webContentsIdToTabId.clear()
     this.findInPageStateByTabId.clear()
+    this.pendingCertificateErrorsByTabId.clear()
+    this.certificateExceptionsByTabId.clear()
     this.activeTabId = null
     this.findInPageVisible = false
     this.htmlFullscreenTabId = null

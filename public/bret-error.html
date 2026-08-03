@@ -124,6 +124,14 @@
         background: #1765cc;
         border-color: #1765cc;
       }
+      .btn.danger {
+        border-color: var(--danger);
+        color: var(--danger);
+      }
+      .btn.danger:hover {
+        background: var(--danger-soft);
+        border-color: var(--danger);
+      }
 
       :root {
         --bg: #f3f5f8;
@@ -216,6 +224,7 @@
       {{DETAILS_BLOCK}}
       <div class="actions">
         <a id="retryButton" class="btn primary" href="{{RETRY_URL}}">{{RETRY_LABEL}}</a>
+        {{PROCEED_BUTTON}}
       </div>
     </main>
     <script>
@@ -228,9 +237,11 @@
       const COPY = {
         'zh-CN': {
           retry: '重试访问',
+          proceed: '继续访问（不安全）',
         },
         en: {
           retry: 'Try again',
+          proceed: 'Continue (unsafe)',
         },
       }
 
@@ -255,9 +266,13 @@
       const updateCopy = () => {
         const locale = getResolvedLanguage()
         const retryButton = document.getElementById('retryButton')
+        const proceedButton = document.getElementById('proceedButton')
         document.documentElement.lang = locale
         if (retryButton) {
           retryButton.textContent = COPY[locale].retry
+        }
+        if (proceedButton) {
+          proceedButton.textContent = COPY[locale].proceed
         }
       }
 

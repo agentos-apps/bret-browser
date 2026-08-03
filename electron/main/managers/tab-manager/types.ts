@@ -154,4 +154,5 @@ export type NavigationErrorPayload = {
   errorCode?: number
   errorDescription?: string
   serverMessage?: string
+  certificateProceedUrl?: string
 }
