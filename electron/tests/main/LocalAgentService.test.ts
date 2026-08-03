@@ -1,6 +1,30 @@
 import { describe, expect, it } from 'vitest'
 
-describe('LocalAgentService tool result sanitization', () => {
+describe('LocalAgentService', () => {
+  it('uses longer execution limits for interactive sidebar tasks', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.getAgentExecutionLimits('sidebar')).toEqual({
+      maxLlmRequests: 64,
+      maxToolRounds: 32,
+      maxToolCalls: 96,
+      maxConsecutiveIdenticalToolRounds: 3,
+      maxTaskDurationSeconds: 600,
+    })
+  })
+
+  it('keeps fullpage entry tasks tightly bounded', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.getAgentExecutionLimits('fullpage')).toEqual({
+      maxLlmRequests: 12,
+      maxToolRounds: 6,
+      maxToolCalls: 12,
+      maxConsecutiveIdenticalToolRounds: 3,
+      maxTaskDurationSeconds: 120,
+    })
+  })
+
   it('lets sidebar agents choose one efficient page-reading path when MarkItDown is available', async () => {
     const { __testables } = await import('../../main/managers/LocalAgentService')
 

@@ -116,6 +116,36 @@ type AgentTaskStatusStreamChunk = {
 
 const DEFAULT_AGENTOS_BASE_URL = process.env.BRET_AGENTOS_BASE_URL || process.env.AGENTOS_BASE_URL || 'http://127.0.0.1:8888'
 
+type AgentExecutionLimits = Pick<
+  Capability,
+  | 'maxLlmRequests'
+  | 'maxToolRounds'
+  | 'maxToolCalls'
+  | 'maxConsecutiveIdenticalToolRounds'
+  | 'maxTaskDurationSeconds'
+>
+
+const AGENT_EXECUTION_LIMITS = {
+  sidebar: {
+    maxLlmRequests: 64,
+    maxToolRounds: 32,
+    maxToolCalls: 96,
+    maxConsecutiveIdenticalToolRounds: 3,
+    maxTaskDurationSeconds: 600,
+  },
+  fullpage: {
+    maxLlmRequests: 12,
+    maxToolRounds: 6,
+    maxToolCalls: 12,
+    maxConsecutiveIdenticalToolRounds: 3,
+    maxTaskDurationSeconds: 120,
+  },
+} satisfies Record<AgentSurface, AgentExecutionLimits>
+
+function getAgentExecutionLimits(surface: AgentSurface): AgentExecutionLimits {
+  return AGENT_EXECUTION_LIMITS[surface]
+}
+
 type LocalAgentServiceOptions = {
   getBrowserSettings?: () => BrowserSettings
   documentConverterToolkit?: DocumentConverterToolkit
@@ -503,6 +533,7 @@ export class LocalAgentService {
       : null
     const documentConverterFunctions = getDocumentConverterFunctions(documentConverterOpenSpec)
     return {
+      ...getAgentExecutionLimits(surface),
       systemPrompt: [
         'You are Bret, a browser-side AI assistant.',
         'Answer general questions directly when they do not require browser interaction.',
@@ -1328,6 +1359,7 @@ function isSessionExpiredError(error: unknown): boolean {
 }
 
 export const __testables = {
+  getAgentExecutionLimits,
   buildPageContextPrompt,
   buildPageReadingStrategyPrompt,
   isChildAgentOutput,
