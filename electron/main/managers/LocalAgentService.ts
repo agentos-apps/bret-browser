@@ -115,6 +115,7 @@ type AgentTaskStatusStreamChunk = {
 }
 
 const DEFAULT_AGENTOS_BASE_URL = process.env.BRET_AGENTOS_BASE_URL || process.env.AGENTOS_BASE_URL || 'http://127.0.0.1:8888'
+const FIRST_MODEL_PROGRESS_TIMEOUT_MS = 60_000
 
 type AgentExecutionLimits = Pick<
   Capability,
@@ -369,6 +370,9 @@ export class LocalAgentService {
   ): Promise<void> {
     const startedAt = Date.now()
     let receivedFirstEvent = false
+    let receivedModelProgress = false
+    let firstProgressTimedOut = false
+    let firstProgressTimer: ReturnType<typeof setTimeout> | undefined
     try {
       const modelId = await this.getModelId(input.modelId)
       const userTask = this.buildUserTask(
@@ -380,6 +384,21 @@ export class LocalAgentService {
       )
 
       const stream = await this.openChatStream(activeRun, userTask)
+      firstProgressTimer = setTimeout(() => {
+        if (receivedModelProgress || activeRun.aborted) return
+        firstProgressTimedOut = true
+        logMainWarn('LocalAgentService', '等待首个模型响应超时，停止会话运行', {
+          runId: activeRun.runId,
+          sessionId: activeRun.rootSessionId,
+          taskId: activeRun.taskId,
+          timeoutMs: FIRST_MODEL_PROGRESS_TIMEOUT_MS,
+        })
+        activeRun.abortController.abort()
+        void this.sdk.agentkit.stop({
+          sessionId: activeRun.rootSessionId,
+          taskId: activeRun.taskId,
+        }).catch(() => undefined)
+      }, FIRST_MODEL_PROGRESS_TIMEOUT_MS)
 
       for await (const event of stream) {
         this.throwIfAborted(activeRun)
@@ -391,6 +410,16 @@ export class LocalAgentService {
             runId: activeRun.runId,
             sessionId: activeRun.rootSessionId,
             waitMs,
+          })
+        }
+        if (!receivedModelProgress && this.isModelProgressEvent(event)) {
+          receivedModelProgress = true
+          if (firstProgressTimer) clearTimeout(firstProgressTimer)
+          firstProgressTimer = undefined
+          logMainInfo('LocalAgentService', '收到首个模型进展事件', {
+            runId: activeRun.runId,
+            sessionId: activeRun.rootSessionId,
+            waitMs: Date.now() - startedAt,
           })
         }
         this.logRawAgentEvent(activeRun, event)
@@ -408,6 +437,10 @@ export class LocalAgentService {
         if (event.agentEventType === AgentEventType.functionCall) {
           await this.handleFunctionCallEvent(activeRun, asJsonMap<Record<string, unknown>>(event.data))
         }
+      }
+
+      if (firstProgressTimedOut) {
+        throw new Error(formatFirstModelProgressTimeout(FIRST_MODEL_PROGRESS_TIMEOUT_MS))
       }
 
       this.saveCompletedRun(activeRun, 'done')
@@ -428,13 +461,17 @@ export class LocalAgentService {
         return
       }
 
-      const errorMessage = ensureError(error).message
+      const errorMessage = firstProgressTimedOut
+        ? formatFirstModelProgressTimeout(FIRST_MODEL_PROGRESS_TIMEOUT_MS)
+        : ensureError(error).message
       this.saveCompletedRun(activeRun, 'error', errorMessage)
       this.sendChunk(activeRun, {
         type: 'error',
         error: errorMessage,
       })
       this.sendChunk(activeRun, { type: 'done' })
+    } finally {
+      if (firstProgressTimer) clearTimeout(firstProgressTimer)
     }
   }
 
@@ -474,6 +511,26 @@ export class LocalAgentService {
     return this.sdk.withAppAuthRetry((token) =>
       Promise.resolve(this.sdk.agentKit.chat(token, activeRun.rootSessionId, userTask, activeRun.abortController.signal))
     )
+  }
+
+  private isModelProgressEvent(event: AgentEvent): boolean {
+    if (event.agentEventType === AgentEventType.functionCall) return true
+    if (event.agentEventType !== AgentEventType.chunk && event.agentEventType !== AgentEventType.message) return false
+
+    const payload = asJsonMap<Record<string, unknown>>(event.data)
+    const type = String(payload.type || '').toLowerCase()
+    const role = String(payload.role || '').toLowerCase()
+    const to = String(payload.to || '').toLowerCase()
+    const content = payload.part ?? payload.content
+
+    if (type.includes('taskstatus')) {
+      const status = this.extractTaskStatus(content).toLowerCase()
+      return ['toolsstart', 'toolsdone', 'done', 'completed', 'error', 'exception', 'failed'].includes(status)
+    }
+    if (payload.completions && typeof payload.completions === 'object') return true
+    if (role === 'assistant') return true
+    if (type.includes('reason')) return Boolean(this.extractText(content) || payload.reasoningContent)
+    return type.includes('text') && role === 'agent' && to === 'user' && Boolean(this.extractText(content))
   }
 
   private async initRemoteSession(surface: AgentSurface): Promise<string> {
@@ -609,7 +666,7 @@ export class LocalAgentService {
     if (loweredType.includes('taskstatus')) {
       const status = this.extractTaskStatus(chunk.part)
       if (status) {
-        this.sendTaskStatus(activeRun, status, chunk.taskId, this.extractTaskError(chunk.part))
+        this.sendTaskStatus(activeRun, status, chunk.taskId, extractTaskError(chunk.part))
       }
       return
     }
@@ -668,7 +725,7 @@ export class LocalAgentService {
     if (loweredType.includes('taskstatus')) {
       const status = this.extractTaskStatus(message.content)
       if (status) {
-        this.sendTaskStatus(activeRun, status, message.taskId, this.extractTaskError(message.content))
+        this.sendTaskStatus(activeRun, status, message.taskId, extractTaskError(message.content))
       }
       return
     }
@@ -843,6 +900,16 @@ export class LocalAgentService {
   }
 
   private sendTaskStatus(activeRun: ActiveRun, status: string, taskId?: string, error?: string): void {
+    const normalizedStatus = status.toLowerCase()
+    if (normalizedStatus === 'error' || normalizedStatus === 'exception' || normalizedStatus === 'failed') {
+      logMainWarn('LocalAgentService', 'AgentOS 会话任务失败', {
+        runId: activeRun.runId,
+        sessionId: activeRun.rootSessionId,
+        taskId,
+        status,
+        error: error || 'task_failed',
+      })
+    }
     const chunk: AgentTaskStatusStreamChunk = {
       type: 'task_status',
       status,
@@ -938,16 +1005,6 @@ export class LocalAgentService {
     }
     const record = value as Record<string, unknown>
     return typeof record.status === 'string' ? record.status : ''
-  }
-
-  private extractTaskError(value: unknown): string {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      return ''
-    }
-    const record = value as Record<string, unknown>
-    if (typeof record.error === 'string') return record.error
-    if (typeof record.message === 'string') return record.message
-    return ''
   }
 
   private async getModelId(selectedModelId?: string): Promise<string | undefined> {
@@ -1297,6 +1354,29 @@ function isChildAgentOutput(sessionId: unknown, parentTaskId: unknown, rootSessi
   )
 }
 
+function extractTaskError(value: unknown): string {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ''
+  const record = value as Record<string, unknown>
+  if (typeof record.error === 'string' && record.error.trim()) return record.error.trim()
+  if (typeof record.message === 'string' && record.message.trim()) return record.message.trim()
+
+  const description = record.description
+  if (typeof description === 'string' && description.trim()) return description.trim()
+  if (!description || typeof description !== 'object' || Array.isArray(description)) return ''
+
+  const details = description as Record<string, unknown>
+  if (typeof details.message === 'string' && details.message.trim()) return details.message.trim()
+  const code = typeof details.code === 'string' && details.code.trim() ? details.code.trim() : 'task_failed'
+  const fields = ['limit', 'configured', 'observed']
+    .filter((key) => details[key] !== undefined && details[key] !== null && String(details[key]).trim())
+    .map((key) => `${key}=${String(details[key])}`)
+  return fields.length ? `${code} (${fields.join(', ')})` : code
+}
+
+function formatFirstModelProgressTimeout(timeoutMs: number): string {
+  return `model_first_response_timeout (no model output within ${Math.round(timeoutMs / 1000)} seconds)`
+}
+
 function deriveSessionTitle(message: string): string {
   const firstLine = message
     .split(/\r?\n/)
@@ -1359,7 +1439,10 @@ function isSessionExpiredError(error: unknown): boolean {
 }
 
 export const __testables = {
+  FIRST_MODEL_PROGRESS_TIMEOUT_MS,
   getAgentExecutionLimits,
+  extractTaskError,
+  formatFirstModelProgressTimeout,
   buildPageContextPrompt,
   buildPageReadingStrategyPrompt,
   isChildAgentOutput,

@@ -30,6 +30,7 @@ const SELECTED_MODEL_STORAGE_KEY = 'bret-agent-selected-model-id'
 const FULLPAGE_SIDEBAR_WIDTH_STORAGE_KEY = 'bret-agent-fullpage-sidebar-width'
 const NEW_SESSION_KEY = '__new__'
 const HISTORY_PAGE_SIZE = 30
+const SESSION_ROLLOVER_TOKEN_THRESHOLD = 40_000
 const FULLPAGE_SIDEBAR_MIN_WIDTH = 248
 const FULLPAGE_SIDEBAR_MAX_WIDTH = 520
 const COMPOSER_MIN_ROWS = 2
@@ -214,6 +215,14 @@ function ProcessTimeline({ stages, copy, now }: { stages: ProcessStage[]; copy: 
   })}</div>
 }
 
+function processFailureLabel(error: string | undefined, copy: AgentCopy) {
+  const normalized = String(error || '').toLowerCase()
+  if (normalized.includes('model_first_response_timeout')) return copy.modelResponseTimeout
+  if (normalized.includes('task_execution_timeout')) return copy.taskExecutionTimeout
+  if (normalized.includes('tool_loop_limit_exceeded')) return copy.toolLoopLimitExceeded
+  return copy.failed
+}
+
 function ProcessView({ message, copy, now, onToggle }: { message: AgentMessage; copy: AgentCopy; now: number; onToggle: (message: AgentMessage) => void }) {
   const process = message.process
   if (!process) return null
@@ -239,7 +248,7 @@ function ProcessView({ message, copy, now, onToggle }: { message: AgentMessage; 
       <span className="h-px min-w-0 flex-1 bg-[var(--line-strong)]"/>
     </div>
     {process.expanded && <ProcessTimeline stages={process.stages} copy={copy} now={now}/>} 
-    {process.error && <div className="rounded-xl border border-[var(--line)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"><span className="font-medium">{process.status === 'error' ? copy.failed : copy.processLoadFailed}</span><details className="mt-1 text-xs"><summary className="cursor-pointer">{copy.technicalDetails}</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{process.error}</pre></details></div>}
+    {process.error && <div className="rounded-xl border border-[var(--line)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"><span className="font-medium">{process.status === 'error' ? processFailureLabel(process.error, copy) : copy.processLoadFailed}</span><details className="mt-1 text-xs"><summary className="cursor-pointer">{copy.technicalDetails}</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{process.error}</pre></details></div>}
   </section>
 }
 
@@ -405,6 +414,7 @@ export default function AgentApp() {
   const messagesRef = useRef(messages)
   const sessionsRef = useRef(sessions)
   const activeSessionIdRef = useRef(activeSessionId)
+  const lastUsageTotalTokensRef = useRef(lastUsageTotalTokens)
   const isDraftSessionViewRef = useRef(isDraftSessionView)
   const composerRef = useRef(composer)
   const attachmentsRef = useRef(attachments)
@@ -437,6 +447,10 @@ export default function AgentApp() {
       sessionsRef.current = next
       return next
     })
+  }
+  const updateLastUsageTotalTokens = (totalTokens: number | null) => {
+    lastUsageTotalTokensRef.current = totalTokens
+    setLastUsageTotalTokens(totalTokens)
   }
   const updateSessionMessageTime = (sessionId: string, timestamp: number) => {
     updateSessions((current) => current.map((session) => session.id === sessionId
@@ -625,7 +639,7 @@ export default function AgentApp() {
   const setSelectedModelId = (id: string | null) => {
     setSelectedModelIdState(id)
     setActualModelId(null)
-    setLastUsageTotalTokens(null)
+    updateLastUsageTotalTokens(null)
     if (id) localStorage.setItem(SELECTED_MODEL_STORAGE_KEY, id)
     else localStorage.removeItem(SELECTED_MODEL_STORAGE_KEY)
     const model = models.find((item) => item.id === id)
@@ -648,9 +662,13 @@ export default function AgentApp() {
       setHistoryPage(page)
       setHistoryHasMore(hasMore)
       setSessionExpired(false)
-      const latest = list[0]
-      setLastUsageTotalTokens(typeof latest?.usage?.totalTokens === 'number' ? latest.usage.totalTokens : null)
-      setActualModelId(typeof latest?.finalMessage?.completions?.model === 'string' ? latest.finalMessage.completions.model : null)
+      // Failed tasks commonly omit usage/model data. Keep walking backward to the
+      // latest completed summary so an immediately preceding timeout does not hide
+      // the actual context size of a large conversation.
+      const latestWithUsage = list.find((summary) => typeof summary.usage?.totalTokens === 'number')
+      const latestWithModel = list.find((summary) => typeof summary.finalMessage?.completions?.model === 'string')
+      updateLastUsageTotalTokens(latestWithUsage?.usage?.totalTokens ?? null)
+      setActualModelId(latestWithModel?.finalMessage?.completions?.model ?? null)
       if (appendOlder) requestAnimationFrame(() => { if (node) node.scrollTop += node.scrollHeight - previousHeight })
       else restoreScroll(sessionId)
       return true
@@ -734,7 +752,7 @@ export default function AgentApp() {
     if (typeof pageContextRef.current?.tabId === 'number') manualDraftByTabIdRef.current.set(pageContextRef.current.tabId, manualDraftRef.current)
     streamCleanupRef.current?.(); streamCleanupRef.current = null; activeRunIdRef.current = null
     saveDraft(); saveScroll(); setIsLoading(false); setSessionExpired(false); updateDraftSessionView(true)
-    activeSessionIdRef.current = null; setActiveSessionId(null); updateMessages([]); setLastUsageTotalTokens(null)
+    activeSessionIdRef.current = null; setActiveSessionId(null); updateMessages([]); updateLastUsageTotalTokens(null)
     restoreDraft(null); restoreScroll(null); requestAnimationFrame(() => textareaRef.current?.focus())
   }
   useEffect(() => {
@@ -846,9 +864,15 @@ export default function AgentApp() {
       priority: 100, ephemeral: true,
     }] : []
   }
-  const forkForeignSessionIfNeeded = async () => {
+  const forkSessionIfNeeded = async () => {
     const active = sessionsRef.current.find((session) => session.id === activeSessionIdRef.current)
-    if (!active || active.surface === surface) return { sessionId: activeSessionIdRef.current, inheritedContexts: [] }
+    const crossesSurface = Boolean(active && active.surface !== surface)
+    const exceedsSafeContextSize = Boolean(active
+      && active.surface === surface
+      && (lastUsageTotalTokensRef.current || 0) >= SESSION_ROLLOVER_TOKEN_THRESHOLD)
+    if (!active || (!crossesSurface && !exceedsSafeContextSize)) {
+      return { sessionId: activeSessionIdRef.current, inheritedContexts: [] }
+    }
     const sourceMessages = messagesRef.current.slice()
     const created = await agentApi?.createSession?.({ surface }).catch(() => null)
     if (!created?.id) return { sessionId: null, inheritedContexts: [] }
@@ -856,7 +880,17 @@ export default function AgentApp() {
     const nextSession = mapSession((updated || created) as unknown as Record<string, unknown>, copy.untitledSession)
     updateSessions((current) => [nextSession, ...current.filter((item) => item.id !== nextSession.id)].sort((a, b) => b.updatedAt - a.updatedAt))
     activeSessionIdRef.current = nextSession.id; setActiveSessionId(nextSession.id); updateDraftSessionView(false); setSessionExpired(false)
-    updateMessages([{ id: `local-system-fork-${Date.now()}`, role: 'system', displayType: 'system', content: `以下内容来自${surfaceLabel(active.surface, copy)}模式的历史记录。这里已经在${surfaceLabel(surface, copy)}模式下创建了一个新的会话分支。`, timestamp: Date.now() }])
+    updateLastUsageTotalTokens(null)
+    setActualModelId(null)
+    updateMessages([{
+      id: `local-system-fork-${Date.now()}`,
+      role: 'system',
+      displayType: 'system',
+      content: exceedsSafeContextSize
+        ? copy.longSessionContinued
+        : `以下内容来自${surfaceLabel(active.surface, copy)}模式的历史记录。这里已经在${surfaceLabel(surface, copy)}模式下创建了一个新的会话分支。`,
+      timestamp: Date.now(),
+    }])
     restoreDraft(nextSession.id)
     return { sessionId: nextSession.id, inheritedContexts: buildTranscriptContext(sourceMessages, active.surface) }
   }
@@ -919,7 +953,7 @@ export default function AgentApp() {
       return
     }
     saveDraft()
-    const forked = await forkForeignSessionIfNeeded()
+    const forked = await forkSessionIfNeeded()
     const sessionId = forked.sessionId || await ensureSession()
     if (!sessionId) return
     streamCleanupRef.current?.(); streamCleanupRef.current = null; activeRunIdRef.current = null
@@ -963,7 +997,19 @@ export default function AgentApp() {
       return
     }
     updateSessionMessageTime(sessionId, startedAt)
+    const markWaitingForModel = () => {
+      updateMessages((current) => current.map((message) => message.id === processMessageId && message.process ? {
+        ...message,
+        process: {
+          ...message.process,
+          stages: message.process.stages.map((stage) => stage.id === preparationStageId && stage.type === 'reasoning'
+            ? { ...stage, text: copy.waitingForModel }
+            : stage),
+        },
+      } : message))
+    }
     activeRunIdRef.current = result.runId
+    markWaitingForModel()
     let reasoningId: string | null = null
     let assistantId: string | null = null
     const agentResultIds = new Map<string, string>()
@@ -1012,6 +1058,7 @@ export default function AgentApp() {
       if (chunk.type === 'task_status') {
         const status = String(chunk.status || '').toLowerCase()
         if (status === 'start') {
+          markWaitingForModel()
           updateMessages((current) => current.map((message) => message.id === processMessageId && message.process ? { ...message, process: { ...message.process, status: 'running', startedAt: message.process.startedAt || Date.now() } } : message))
         }
         // A task can finish before the root agent emits its final answer. Only
@@ -1066,7 +1113,7 @@ export default function AgentApp() {
           return stages.map((stage, index) => index === existing && stage.type === 'toolCall' ? { ...stage, ...next, startedAt: stage.startedAt } : stage)
         })
       } else if (chunk.type === 'usage') {
-        if (typeof chunk.usage?.totalTokens === 'number') setLastUsageTotalTokens(chunk.usage.totalTokens)
+        if (typeof chunk.usage?.totalTokens === 'number') updateLastUsageTotalTokens(chunk.usage.totalTokens)
         if (typeof chunk.actualModelId === 'string' && chunk.actualModelId.trim()) setActualModelId(chunk.actualModelId.trim())
       } else if (chunk.type === 'error') finishRun(sessionId, String(chunk.error || '未知错误'))
       else if (chunk.type === 'done') finishRun(sessionId)

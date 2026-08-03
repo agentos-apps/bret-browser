@@ -25,6 +25,36 @@ describe('LocalAgentService', () => {
     })
   })
 
+  it('preserves structured AgentOS task failure details', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.extractTaskError({
+      status: 'exception',
+      description: {
+        code: 'tool_loop_limit_exceeded',
+        limit: 'maxToolRounds',
+        configured: 16,
+        observed: 17,
+      },
+    })).toBe('tool_loop_limit_exceeded (limit=maxToolRounds, configured=16, observed=17)')
+    expect(__testables.extractTaskError({
+      status: 'exception',
+      description: {
+        code: 'task_execution_timeout',
+        limit: 'maxTaskDurationSeconds',
+        configured: 300,
+      },
+    })).toBe('task_execution_timeout (limit=maxTaskDurationSeconds, configured=300)')
+  })
+
+  it('uses a bounded wait for the first model response', async () => {
+    const { __testables } = await import('../../main/managers/LocalAgentService')
+
+    expect(__testables.FIRST_MODEL_PROGRESS_TIMEOUT_MS).toBe(60_000)
+    expect(__testables.formatFirstModelProgressTimeout(60_000))
+      .toBe('model_first_response_timeout (no model output within 60 seconds)')
+  })
+
   it('lets sidebar agents choose one efficient page-reading path when MarkItDown is available', async () => {
     const { __testables } = await import('../../main/managers/LocalAgentService')
 

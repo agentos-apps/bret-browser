@@ -54,7 +54,27 @@ describe('bret-agent server-backed history', () => {
 
   it('shows context preparation immediately while an evicted session restores before SSE starts', () => {
     expect(app).toContain("text: copy.preparingContext")
+    expect(app).toContain('text: copy.waitingForModel')
+    expect(app).toContain('markWaitingForModel()')
     expect(app).toContain('removePreparationStage()')
+  })
+
+  it('shows actionable labels for known AgentOS failures', () => {
+    expect(COPY['zh-CN'].modelResponseTimeout).toBe('模型响应超时')
+    expect(COPY['zh-CN'].taskExecutionTimeout).toBe('任务执行超时')
+    expect(COPY['zh-CN'].toolLoopLimitExceeded).toBe('工具调用轮次超限')
+    expect(app).toContain("normalized.includes('model_first_response_timeout')")
+    expect(app).toContain("normalized.includes('task_execution_timeout')")
+    expect(app).toContain("normalized.includes('tool_loop_limit_exceeded')")
+  })
+
+  it('continues oversized sessions with a lightweight transcript branch', () => {
+    expect(app).toContain('const SESSION_ROLLOVER_TOKEN_THRESHOLD = 40_000')
+    expect(app).toContain('(lastUsageTotalTokensRef.current || 0) >= SESSION_ROLLOVER_TOKEN_THRESHOLD')
+    expect(app).toContain('const latestWithUsage = list.find')
+    expect(app).toContain('copy.longSessionContinued')
+    expect(app).toContain('contexts: forked.inheritedContexts')
+    expect(COPY['zh-CN'].longSessionContinued).toContain('轻量续聊')
   })
 
   it('collapses the live process as soon as the first visible assistant chunk arrives', () => {
