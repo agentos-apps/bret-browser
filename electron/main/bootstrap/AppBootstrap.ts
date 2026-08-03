@@ -1,5 +1,6 @@
 import { app, Menu } from 'electron'
 import path from 'node:path'
+import { registerHttpAuthHandler } from '../auth/HttpAuthHandler'
 import { registerAllHandlers } from '../ipc'
 import { createDevToolsMenu } from '../menus/devtools.menu'
 import { AgentOSAppService } from '../managers/AgentOSAppService'
@@ -12,6 +13,8 @@ import { registerAppLifecycleHandlers } from './lifecycle'
 import type { AppRuntimeState } from './types'
 
 export class AppBootstrap {
+  private unregisterHttpAuthHandler: (() => void) | null = null
+
   private state: AppRuntimeState = {
     win: null,
     viewLayoutManager: null,
@@ -49,6 +52,10 @@ export class AppBootstrap {
   }
 
   async createWindow(): Promise<void> {
+    if (!this.unregisterHttpAuthHandler) {
+      this.unregisterHttpAuthHandler = registerHttpAuthHandler(() => this.state.win)
+    }
+
     const appWindow = new AppWindow()
     const win = appWindow.create()
 
@@ -72,6 +79,8 @@ export class AppBootstrap {
   async cleanup(): Promise<void> {
     await this.browserModeRuntime.cleanup()
     await this.agentOSAppService.stop()
+    this.unregisterHttpAuthHandler?.()
+    this.unregisterHttpAuthHandler = null
   }
 
   clearWindowReference(): void {

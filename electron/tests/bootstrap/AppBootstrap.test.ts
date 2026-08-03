@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => {
   const dialogShowErrorBoxMock = vi.fn()
   const menuSetApplicationMenuMock = vi.fn()
   const appDockSetIconMock = vi.fn()
+  const appOnMock = vi.fn()
+  const appRemoveListenerMock = vi.fn()
 
   function createWindow() {
     const onceHandlers = new Map<string, Function>()
@@ -59,6 +61,8 @@ const mocks = vi.hoisted(() => {
     dialogShowErrorBoxMock,
     menuSetApplicationMenuMock,
     appDockSetIconMock,
+    appOnMock,
+    appRemoveListenerMock,
     MockAppWindow,
     getWindow: () => currentWindow,
     resetWindow: () => {
@@ -74,6 +78,8 @@ vi.mock('electron', async () => {
     app: {
       dock: { setIcon: mocks.appDockSetIconMock },
       quit: mocks.appQuitMock,
+      on: mocks.appOnMock,
+      removeListener: mocks.appRemoveListenerMock,
     },
     dialog: {
       showErrorBox: mocks.dialogShowErrorBoxMock,
@@ -139,10 +145,14 @@ describe('AppBootstrap smoke', () => {
     expect(mocks.createDevToolsMenuMock).toHaveBeenCalled()
     expect(mocks.menuSetApplicationMenuMock).toHaveBeenCalledWith({ id: 'menu' })
     expect(mocks.updateMock).toHaveBeenCalledWith(mocks.getWindow())
+    expect(mocks.appOnMock).toHaveBeenCalledWith('login', expect.any(Function))
 
     mocks.getWindow().webContents.__emitOnce('did-finish-load')
     await vi.waitFor(() => {
       expect(mocks.browserModeEnterMock).toHaveBeenCalled()
     })
+
+    await bootstrap.cleanup()
+    expect(mocks.appRemoveListenerMock).toHaveBeenCalledWith('login', expect.any(Function))
   })
 })
