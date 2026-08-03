@@ -126,6 +126,13 @@ describe('bret-agent server-backed history', () => {
     expect(app).toContain("alwaysShowUsage={surface === 'sidebar'}")
     expect(app).toContain("alwaysShowUsage ? 'inline' : 'hidden sm:inline'")
   })
+
+  it('shows an aligned context-window column in the model picker', () => {
+    expect(app).not.toContain('<span className="w-24 text-right">{copy.contextWindow}</span>')
+    expect(app).toContain("const isAuto = model.id === '__auto__'")
+    expect(app).toContain("{isAuto ? '' : formatCompactCount(modelContextWindow)}")
+    expect(COPY['zh-CN'].contextWindow).toBe('上下文窗口大小')
+  })
 })
 
 describe('bret-agent structured process stages', () => {
