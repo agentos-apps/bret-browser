@@ -12,6 +12,7 @@ import type { LoadedOpenTool } from '../agent-runtime/documentConverterTool'
 import { BRET_AGENTOS_APP_BUNDLE } from '../agent-runtime/appBundle'
 
 const DEFAULT_AGENTOS_BASE_URL = process.env.BRET_AGENTOS_BASE_URL || process.env.AGENTOS_BASE_URL || 'http://127.0.0.1:8888'
+const AGENTOS_CONNECT_TIMEOUT_MS = 120_000
 
 export type AgentOSConnectionSnapshot = {
   status: 'connected' | 'reconnecting' | 'disconnected'
@@ -81,7 +82,11 @@ export class AgentOSAppService {
   }
 
   constructor() {
-    this.sdk = new AgentOSSDK({ baseUrl: this.baseUrl, receiveTimeout: 0 })
+    this.sdk = new AgentOSSDK({
+      baseUrl: this.baseUrl,
+      connectTimeout: AGENTOS_CONNECT_TIMEOUT_MS,
+      receiveTimeout: 0,
+    })
   }
 
   async start(): Promise<void> {
@@ -148,17 +153,13 @@ export class AgentOSAppService {
   }
 
   async listTools(): Promise<ToolDto[]> {
-    const result = await this.requestToolkit<unknown[]>('/toolkit/list')
-    return Array.isArray(result) ? result as ToolDto[] : []
+    return this.sdk.toolkit.listTool()
   }
 
   async loadTool(toolId: string): Promise<LoadedOpenTool | null> {
     const normalizedToolId = toolId.trim()
     if (!normalizedToolId) return null
-    const result = await this.requestToolkit<Record<string, unknown> | null>(
-      `/toolkit/${encodeURIComponent(normalizedToolId)}/load`,
-    )
-    return result ? { toJson: () => result } : null
+    return this.sdk.toolkit.loadTool(normalizedToolId)
   }
 
   async callTool(
@@ -169,43 +170,11 @@ export class AgentOSAppService {
     if (!normalizedToolId) {
       throw new TypeError('toolId must not be empty.')
     }
-    const response = await this.requestToolkit<Record<string, unknown>>(
-      `/toolkit/${encodeURIComponent(normalizedToolId)}/call`,
-      {
-        method: 'POST',
-        body: functionCall,
-      },
-    )
-    return Object.prototype.hasOwnProperty.call(response, 'result') ? response.result : response
-  }
-
-  private async requestToolkit<T>(
-    pathname: string,
-    options: { method?: 'GET' | 'POST'; body?: unknown } = {},
-  ): Promise<T> {
-    return this.sdk.withAppAuthRetry(async (bearerToken) => {
-      const response = await fetch(new URL(pathname, `${this.baseUrl.replace(/\/+$/, '')}/`), {
-        method: options.method || 'GET',
-        headers: {
-          authorization: `Bearer ${bearerToken}`,
-          ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
-        },
-        ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-      })
-      const text = await response.text()
-      let body: unknown = null
-      if (text) {
-        try {
-          body = JSON.parse(text)
-        } catch {
-          body = text
-        }
-      }
-      if (!response.ok) {
-        throw new Error(`AgentOS ToolKit authorization request failed with status ${response.status}: ${String(text)}`)
-      }
-      return body as T
+    const response = await this.sdk.toolkit.callTool({
+      toolId: normalizedToolId,
+      functionCall,
     })
+    return response.result
   }
 
   private async startInternal(): Promise<void> {

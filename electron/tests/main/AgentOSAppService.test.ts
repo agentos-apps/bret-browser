@@ -19,7 +19,10 @@ const mocks = vi.hoisted(() => {
   }))
   const cancelAgentOsSubscriptionMock = vi.fn(async () => undefined)
   const disposeMock = vi.fn(async () => undefined)
-  const withAppAuthRetryMock = vi.fn(async (action: (token: string) => Promise<unknown>) => action('toolkit-token'))
+  const listToolMock = vi.fn(async () => [] as unknown[])
+  const loadToolMock = vi.fn(async () => null as { toJson: () => Record<string, unknown> } | null)
+  const callToolMock = vi.fn(async () => ({ id: '', result: {} as Record<string, unknown> }))
+  const constructorMock = vi.fn()
 
   class MockAgentOSSDK {
     shouldMaintainAgentOsSubscription = true
@@ -40,12 +43,18 @@ const mocks = vi.hoisted(() => {
         }),
       },
     }
+    toolkit = {
+      listTool: listToolMock,
+      loadTool: loadToolMock,
+      callTool: callToolMock,
+    }
 
-    constructor(_options: unknown) {}
+    constructor(options: unknown) {
+      constructorMock(options)
+    }
 
     dispose = disposeMock
     cancelAgentOsSubscription = cancelAgentOsSubscriptionMock
-    withAppAuthRetry = withAppAuthRetryMock
   }
 
   return {
@@ -54,7 +63,10 @@ const mocks = vi.hoisted(() => {
     registerBundleMock,
     cancelAgentOsSubscriptionMock,
     disposeMock,
-    withAppAuthRetryMock,
+    listToolMock,
+    loadToolMock,
+    callToolMock,
+    constructorMock,
     emitConnectionEvent: (event: { status: string; attempt: number; error?: Error }) => connectionListener?.(event),
     emitWelcome: async (welcome: Record<string, unknown>) => currentHandler?.onWelcome(welcome),
     reset: () => {
@@ -89,6 +101,16 @@ describe('AgentOSAppService', () => {
     vi.unstubAllGlobals()
   })
 
+  it('allows long-running ToolKit calls to wait for AgentOS response headers', () => {
+    new AgentOSAppService()
+
+    expect(mocks.constructorMock).toHaveBeenCalledWith({
+      baseUrl: 'http://127.0.0.1:8888',
+      connectTimeout: 120_000,
+      receiveTimeout: 0,
+    })
+  })
+
   it('registers the MarkItDown OpenTool server requirement on startup', async () => {
     const service = new AgentOSAppService()
 
@@ -104,65 +126,52 @@ describe('AgentOSAppService', () => {
     })
   })
 
-  it('uses the registered app bearer token for ToolKit discovery', async () => {
-    const fetchMock = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify([{
+  it('delegates ToolKit discovery to the SDK', async () => {
+    mocks.listToolMock.mockResolvedValueOnce([{
       id: 'markitdown-1',
       server: { repo: 'native', name: 'opentool-server-markitdown', tag: '0.1.0' },
-    }]), { status: 200 }))
-    vi.stubGlobal('fetch', fetchMock)
+    }])
     const service = new AgentOSAppService()
 
     await expect(service.listTools()).resolves.toMatchObject([{ id: 'markitdown-1' }])
 
-    expect(mocks.withAppAuthRetryMock).toHaveBeenCalledOnce()
-    const [requestUrl, requestInit] = fetchMock.mock.calls[0]
-    expect(String(requestUrl)).toBe('http://127.0.0.1:8888/toolkit/list')
-    expect(requestInit?.headers).toEqual({ authorization: 'Bearer toolkit-token' })
+    expect(mocks.listToolMock).toHaveBeenCalledOnce()
+    expect(mocks.listToolMock).toHaveBeenCalledWith()
   })
 
-  it('loads a ToolKit OpenTool document through the authenticated endpoint', async () => {
+  it('loads a ToolKit OpenTool document through the SDK', async () => {
     const openToolDocument = {
       opentool: '0.1.0',
       info: { title: 'MarkItDown' },
       functions: [],
     }
-    const fetchMock = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify(openToolDocument), { status: 200 }))
-    vi.stubGlobal('fetch', fetchMock)
+    mocks.loadToolMock.mockResolvedValueOnce({ toJson: () => openToolDocument })
     const service = new AgentOSAppService()
 
     const loaded = await service.loadTool('markitdown/1')
 
     expect(loaded?.toJson()).toEqual(openToolDocument)
-    expect(String(fetchMock.mock.calls[0][0])).toBe('http://127.0.0.1:8888/toolkit/markitdown%2F1/load')
+    expect(mocks.loadToolMock).toHaveBeenCalledWith('markitdown/1')
   })
 
-  it('calls a ToolKit function through the authenticated AgentOS proxy', async () => {
-    const fetchMock = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify({
+  it('calls a ToolKit function through the SDK and unwraps its result', async () => {
+    mocks.callToolMock.mockResolvedValueOnce({
       id: 'call-1',
       result: { code: 400, message: 'URL conversion is disabled.' },
-    }), { status: 200 }))
-    vi.stubGlobal('fetch', fetchMock)
-    const service = new AgentOSAppService()
-
-    await expect(service.callTool('markitdown/1', {
-      id: 'call-1',
-      name: 'convert',
-      arguments: { source: 'https://example.com', sourceType: 'url' },
-    })).resolves.toEqual({ code: 400, message: 'URL conversion is disabled.' })
-
-    const [requestUrl, requestInit] = fetchMock.mock.calls[0]
-    expect(String(requestUrl)).toBe('http://127.0.0.1:8888/toolkit/markitdown%2F1/call')
-    expect(requestInit).toMatchObject({
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer toolkit-token',
-        'content-type': 'application/json',
-      },
     })
-    expect(JSON.parse(String(requestInit?.body))).toEqual({
+    const service = new AgentOSAppService()
+    const functionCall = {
       id: 'call-1',
       name: 'convert',
       arguments: { source: 'https://example.com', sourceType: 'url' },
+    }
+
+    await expect(service.callTool('markitdown/1', functionCall))
+      .resolves.toEqual({ code: 400, message: 'URL conversion is disabled.' })
+
+    expect(mocks.callToolMock).toHaveBeenCalledWith({
+      toolId: 'markitdown/1',
+      functionCall,
     })
   })
 
