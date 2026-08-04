@@ -109,6 +109,14 @@ button:disabled {
 .agent-prose ol { padding-left: 1.4em; }
 .agent-prose li + li { margin-top: 0.25em; }
 .agent-prose a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.agent-prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.7em 0;
+  border-radius: 10px;
+  cursor: zoom-in;
+}
 .agent-prose code {
   border-radius: 6px;
   background: var(--surface-muted);

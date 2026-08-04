@@ -1,5 +1,4 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { marked } from 'marked'
 import {
   COPY,
   compactInlineText,
@@ -21,6 +20,7 @@ import {
   type ToolCallStage,
   type Surface,
 } from './data'
+import { renderAgentMarkdown } from './markdown'
 import { getResolvedTheme, resolveLanguage } from './theme'
 import type { AgentPageContext, AgentSidebarResumeIntent } from '../../shared/agentPageContext'
 
@@ -199,7 +199,7 @@ function ToolStageCard({ stage, copy, now }: { stage: ToolCallStage; copy: Agent
   </div>
 }
 
-function ProcessTimeline({ stages, copy, now }: { stages: ProcessStage[]; copy: AgentCopy; now: number }) {
+function ProcessTimeline({ stages, copy, now, resourceBaseUrl }: { stages: ProcessStage[]; copy: AgentCopy; now: number; resourceBaseUrl?: string }) {
   let delegatedAgent: string | undefined
   return <div className="space-y-4 pt-1">{stages.map((stage) => {
     if (stage.type === 'toolCall' && stage.delegatedAgent) delegatedAgent = stage.delegatedAgent
@@ -208,8 +208,8 @@ function ProcessTimeline({ stages, copy, now }: { stages: ProcessStage[]; copy: 
     const content = stage.type === 'toolCall'
       ? <ToolStageCard stage={stage} copy={copy} now={now}/>
       : stage.type === 'agentResult'
-        ? <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-4 py-3"><div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-[var(--text-faint)]">{stage.agentName || delegatedAgent ? `${stage.agentName || delegatedAgent} · ${copy.subAgentResult}` : copy.subAgentResult}</div><div className="agent-prose agent-process-prose" dangerouslySetInnerHTML={{ __html: marked.parse(stage.text || '', { async: false }) as string }}/></div>
-        : <div className="agent-prose agent-process-prose text-[var(--text-soft)]" dangerouslySetInnerHTML={{ __html: marked.parse(stage.text || '', { async: false }) as string }}/>
+        ? <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-4 py-3"><div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-[var(--text-faint)]">{stage.agentName || delegatedAgent ? `${stage.agentName || delegatedAgent} · ${copy.subAgentResult}` : copy.subAgentResult}</div><div className="agent-prose agent-process-prose" dangerouslySetInnerHTML={{ __html: renderAgentMarkdown(stage.text, resourceBaseUrl) }}/></div>
+        : <div className="agent-prose agent-process-prose text-[var(--text-soft)]" dangerouslySetInnerHTML={{ __html: renderAgentMarkdown(stage.text, resourceBaseUrl) }}/>
     if (finishesDelegation) delegatedAgent = undefined
     return <div key={stage.id} className={nested ? 'ml-3 border-l border-[var(--line-strong)] pl-4' : ''}>{content}</div>
   })}</div>
@@ -223,7 +223,7 @@ function processFailureLabel(error: string | undefined, copy: AgentCopy) {
   return copy.failed
 }
 
-function ProcessView({ message, copy, now, onToggle }: { message: AgentMessage; copy: AgentCopy; now: number; onToggle: (message: AgentMessage) => void }) {
+function ProcessView({ message, copy, now, resourceBaseUrl, onToggle }: { message: AgentMessage; copy: AgentCopy; now: number; resourceBaseUrl?: string; onToggle: (message: AgentMessage) => void }) {
   const process = message.process
   if (!process) return null
   const running = process.status === 'queued' || process.status === 'running'
@@ -247,14 +247,15 @@ function ProcessView({ message, copy, now, onToggle }: { message: AgentMessage; 
       </button>
       <span className="h-px min-w-0 flex-1 bg-[var(--line-strong)]"/>
     </div>
-    {process.expanded && <ProcessTimeline stages={process.stages} copy={copy} now={now}/>} 
+    {process.expanded && <ProcessTimeline stages={process.stages} copy={copy} now={now} resourceBaseUrl={resourceBaseUrl}/>}
     {process.error && <div className="rounded-xl border border-[var(--line)] bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"><span className="font-medium">{process.status === 'error' ? processFailureLabel(process.error, copy) : copy.processLoadFailed}</span><details className="mt-1 text-xs"><summary className="cursor-pointer">{copy.technicalDetails}</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap">{process.error}</pre></details></div>}
   </section>
 }
 
-function MessageView({ message, copy, onPreview, onLoadEarlier, onLoadProcess, onOpenLink, now }: {
+function MessageView({ message, copy, resourceBaseUrl, onPreview, onLoadEarlier, onLoadProcess, onOpenLink, now }: {
   message: AgentMessage
   copy: AgentCopy
+  resourceBaseUrl?: string
   onPreview: (preview: Preview) => void
   onLoadEarlier: () => void
   onLoadProcess: (message: AgentMessage) => void
@@ -270,7 +271,7 @@ function MessageView({ message, copy, onPreview, onLoadEarlier, onLoadProcess, o
     } catch {}
   }
   if (message.displayType === 'process') {
-    return <ProcessView message={message} copy={copy} now={now} onToggle={onLoadProcess}/>
+    return <ProcessView message={message} copy={copy} now={now} resourceBaseUrl={resourceBaseUrl} onToggle={onLoadProcess}/>
   }
   if (message.displayType === 'history_more' || message.displayType === 'history_process') {
     const label = message.displayType === 'history_process' && message.processMessageCount
@@ -292,12 +293,17 @@ function MessageView({ message, copy, onPreview, onLoadEarlier, onLoadProcess, o
   }
   const isUser = message.displayType === 'user'
   const visibleText = message.content.trim() || (message.hasImageAttachment ? copy.imageTitle : '')
-  const html = isUser ? '' : marked.parse(message.content || '', { async: false }) as string
+  const html = isUser ? '' : renderAgentMarkdown(message.content, resourceBaseUrl)
   return <section className={`group flex w-full ${isUser ? 'justify-end' : 'justify-start'}`}>
     <div className={`flex max-w-[min(780px,92%)] items-end gap-1.5 ${isUser ? 'flex-row-reverse' : ''}`}>
       <div className={isUser ? 'rounded-[20px] rounded-br-md bg-[var(--user-bubble)] px-4 py-2.5 text-[15px]' : 'min-w-0 px-1 py-2 text-[15px]'}>
         {isUser ? (visibleText && <p className="m-0 whitespace-pre-wrap break-words">{visibleText}</p>) : (
           <div className="agent-prose" onClick={(event) => {
+            const image = (event.target as HTMLElement).closest('img') as HTMLImageElement | null
+            if (image) {
+              onPreview({ url: image.currentSrc || image.src, name: image.alt || copy.imageTitle })
+              return
+            }
             const anchor = (event.target as HTMLElement).closest('a[href]') as HTMLAnchorElement | null
             if (!anchor) return
             event.preventDefault()
@@ -1206,6 +1212,7 @@ export default function AgentApp() {
   const canAttachImages = Boolean(selectedModel?.isVisionLanguage)
   const activeSession = sessions.find((session) => session.id === activeSessionId)
   const recentPageUrl = surface === 'fullpage' && activeSession?.siteKey ? activeSession.lastPageUrl : undefined
+  const resourceBaseUrl = pageContext?.url || activeSession?.lastPageUrl
   const filteredSessions = sessions.filter((session) => session.title.toLowerCase().includes(searchQuery.trim().toLowerCase()))
   const showSidebar = surface === 'fullpage' && !isNarrow && !sidebarHidden
   const addFiles = async (files: FileList | File[]) => {
@@ -1267,7 +1274,7 @@ export default function AgentApp() {
         {surface === 'sidebar' && <SessionFavicon src={pageContext?.favicon} title={pageContext?.url || 'Bret Agent'} className="h-6 w-6"/>}
       </div>
       <div ref={mainBodyRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[clamp(16px,5vw,64px)] py-4" onScroll={(event) => { const node = event.currentTarget; const bottomOffset = node.scrollHeight - node.scrollTop - node.clientHeight; shouldStickToBottomRef.current = bottomOffset <= 48; setShowScrollButton(bottomOffset >= 240); saveScroll() }}>
-        {messages.map((message) => <MessageView key={message.id} message={message} copy={copy} now={now} onPreview={setPreview} onLoadEarlier={() => historyHasMore && activeSessionId && void loadSessionHistory(activeSessionId, historyPage + 1, true)} onLoadProcess={(item) => void loadHistoryProcess(item)} onOpenLink={openLink}/>) }
+        {messages.map((message) => <MessageView key={message.id} message={message} copy={copy} now={now} resourceBaseUrl={resourceBaseUrl} onPreview={setPreview} onLoadEarlier={() => historyHasMore && activeSessionId && void loadSessionHistory(activeSessionId, historyPage + 1, true)} onLoadProcess={(item) => void loadHistoryProcess(item)} onOpenLink={openLink}/>) }
       </div>
       <div className="relative shrink-0 px-3 pb-3 pt-2">
         <form className="mx-auto max-w-6xl rounded-[22px] border border-[var(--line)] bg-[var(--panel-strong)] px-4 pb-3 pt-3 shadow-[0_1px_3px_rgba(15,23,42,0.06)] transition focus-within:border-[var(--line-strong)]" onSubmit={(event) => { event.preventDefault(); isLoading ? void stopRun() : void sendMessage() }} onDragOver={(event) => { if (canAttachImages) event.preventDefault() }} onDrop={(event) => { event.preventDefault(); void addFiles(event.dataTransfer.files) }}>
