@@ -252,10 +252,11 @@ function ProcessView({ message, copy, now, resourceBaseUrl, onToggle }: { messag
   </section>
 }
 
-function MessageView({ message, copy, resourceBaseUrl, onPreview, onLoadEarlier, onLoadProcess, onOpenLink, now }: {
+function MessageView({ message, copy, resourceBaseUrl, surface, onPreview, onLoadEarlier, onLoadProcess, onOpenLink, now }: {
   message: AgentMessage
   copy: AgentCopy
   resourceBaseUrl?: string
+  surface: Surface
   onPreview: (preview: Preview) => void
   onLoadEarlier: () => void
   onLoadProcess: (message: AgentMessage) => void
@@ -282,7 +283,7 @@ function MessageView({ message, copy, resourceBaseUrl, onPreview, onLoadEarlier,
     const lines = message.content.split('\n').map((line) => line.trim()).filter(Boolean)
     const text = compactInlineText(message.displayType === 'tool_call' ? lines.at(-1) : message.content)
     if (!text) return null
-    return <section className="group flex max-w-[min(780px,100%)] items-center gap-2 py-1 text-[13px] text-[var(--text-faint)]" title={message.content}>
+    return <section className={`group flex items-center gap-2 py-1 text-[13px] text-[var(--text-faint)] ${surface === 'fullpage' ? 'w-full max-w-[1600px]' : 'max-w-[min(780px,100%)]'}`} title={message.content}>
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-60"/>
       <span className="truncate">{text}</span>
     </section>
@@ -292,11 +293,14 @@ function MessageView({ message, copy, resourceBaseUrl, onPreview, onLoadEarlier,
     return <section className="mx-auto max-w-[780px] rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-sm text-[var(--text-soft)]">{message.content}</section>
   }
   const isUser = message.displayType === 'user'
+  const messageWidthClass = !isUser && surface === 'fullpage'
+    ? 'w-full max-w-[1600px]'
+    : 'max-w-[min(780px,92%)]'
   const visibleText = message.content.trim() || (message.hasImageAttachment ? copy.imageTitle : '')
   const html = isUser ? '' : renderAgentMarkdown(message.content, resourceBaseUrl)
   return <section className={`group flex w-full ${isUser ? 'justify-end' : 'justify-start'}`}>
-    <div className={`flex max-w-[min(780px,92%)] items-end gap-1.5 ${isUser ? 'flex-row-reverse' : ''}`}>
-      <div className={isUser ? 'rounded-[20px] rounded-br-md bg-[var(--user-bubble)] px-4 py-2.5 text-[15px]' : 'min-w-0 px-1 py-2 text-[15px]'}>
+    <div className={`flex items-end gap-1.5 ${messageWidthClass} ${isUser ? 'flex-row-reverse' : ''}`}>
+      <div className={isUser ? 'rounded-[20px] rounded-br-md bg-[var(--user-bubble)] px-4 py-2.5 text-[15px]' : 'min-w-0 flex-1 px-1 py-2 text-[15px]'}>
         {isUser ? (visibleText && <p className="m-0 whitespace-pre-wrap break-words">{visibleText}</p>) : (
           <div className="agent-prose" onClick={(event) => {
             const image = (event.target as HTMLElement).closest('img') as HTMLImageElement | null
@@ -1274,7 +1278,7 @@ export default function AgentApp() {
         {surface === 'sidebar' && <SessionFavicon src={pageContext?.favicon} title={pageContext?.url || 'Bret Agent'} className="h-6 w-6"/>}
       </div>
       <div ref={mainBodyRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[clamp(16px,5vw,64px)] py-4" onScroll={(event) => { const node = event.currentTarget; const bottomOffset = node.scrollHeight - node.scrollTop - node.clientHeight; shouldStickToBottomRef.current = bottomOffset <= 48; setShowScrollButton(bottomOffset >= 240); saveScroll() }}>
-        {messages.map((message) => <MessageView key={message.id} message={message} copy={copy} now={now} resourceBaseUrl={resourceBaseUrl} onPreview={setPreview} onLoadEarlier={() => historyHasMore && activeSessionId && void loadSessionHistory(activeSessionId, historyPage + 1, true)} onLoadProcess={(item) => void loadHistoryProcess(item)} onOpenLink={openLink}/>) }
+        {messages.map((message) => <MessageView key={message.id} message={message} copy={copy} now={now} surface={surface} resourceBaseUrl={resourceBaseUrl} onPreview={setPreview} onLoadEarlier={() => historyHasMore && activeSessionId && void loadSessionHistory(activeSessionId, historyPage + 1, true)} onLoadProcess={(item) => void loadHistoryProcess(item)} onOpenLink={openLink}/>) }
       </div>
       <div className="relative shrink-0 px-3 pb-3 pt-2">
         <form className="mx-auto max-w-6xl rounded-[22px] border border-[var(--line)] bg-[var(--panel-strong)] px-4 pb-3 pt-3 shadow-[0_1px_3px_rgba(15,23,42,0.06)] transition focus-within:border-[var(--line-strong)]" onSubmit={(event) => { event.preventDefault(); isLoading ? void stopRun() : void sendMessage() }} onDragOver={(event) => { if (canAttachImages) event.preventDefault() }} onDrop={(event) => { event.preventDefault(); void addFiles(event.dataTransfer.files) }}>

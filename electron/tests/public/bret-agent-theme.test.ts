@@ -131,6 +131,14 @@ describe('bret-agent server-backed history', () => {
     expect(app).toContain("agentApi.openUrlInNewTab(href, { openSidebar: true })")
   })
 
+  it('widens assistant responses on the fullpage surface without widening sidebar messages', () => {
+    expect(app).toContain("!isUser && surface === 'fullpage'")
+    expect(app).toContain("'w-full max-w-[1600px]'")
+    expect(app).toContain("'max-w-[min(780px,92%)]'")
+    expect(app).toContain("'min-w-0 flex-1 px-1 py-2 text-[15px]'")
+    expect(app).toContain('surface={surface}')
+  })
+
   it('shows an aligned context-window column in the model picker', () => {
     expect(app).not.toContain('<span className="w-24 text-right">{copy.contextWindow}</span>')
     expect(app).toContain("const isAuto = model.id === '__auto__'")
