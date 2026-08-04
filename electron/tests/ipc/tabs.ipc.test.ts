@@ -29,4 +29,18 @@ describe('registerTabsHandlers', () => {
     expect(setActiveTab).toHaveBeenCalledWith(2)
     expect(closeTab).toHaveBeenCalledWith(3)
   })
+
+  it('opens the agent sidebar for tabs created from Bret Agent links', () => {
+    const createTab = vi.fn(() => ({ id: 7 }))
+    const setSidebarOpenForTab = vi.fn()
+
+    registerTabsHandlers({
+      tabManager: { createTab, setSidebarOpenForTab },
+    } as never)
+
+    ipcMainOnMock.mock.calls[0][1]({}, 'https://example.com/article', { openSidebar: true })
+
+    expect(createTab).toHaveBeenCalledWith('https://example.com/article')
+    expect(setSidebarOpenForTab).toHaveBeenCalledWith(7, true)
+  })
 })

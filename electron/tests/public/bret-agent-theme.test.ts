@@ -127,6 +127,10 @@ describe('bret-agent server-backed history', () => {
     expect(app).toContain("alwaysShowUsage ? 'inline' : 'hidden sm:inline'")
   })
 
+  it('opens response links in a new tab with the agent sidebar expanded', () => {
+    expect(app).toContain("agentApi.openUrlInNewTab(href, { openSidebar: true })")
+  })
+
   it('shows an aligned context-window column in the model picker', () => {
     expect(app).not.toContain('<span className="w-24 text-right">{copy.contextWindow}</span>')
     expect(app).toContain("const isAuto = model.id === '__auto__'")

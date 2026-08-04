@@ -6,7 +6,7 @@ const EMBEDDED_RESOURCE_PROTOCOLS = new Set(['data:', 'blob:'])
 export function resolveAgentResourceUrl(rawUrl: string, pageUrl?: string | null): string {
   const value = String(rawUrl || '').trim()
   const base = String(pageUrl || '').trim()
-  if (!value || !base || value.startsWith('#')) return value
+  if (!value || !base) return value
 
   try {
     const parsedBase = new URL(base)

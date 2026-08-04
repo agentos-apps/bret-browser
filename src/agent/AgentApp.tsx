@@ -1221,7 +1221,7 @@ export default function AgentApp() {
     if (next.length) setAttachments((current) => current.concat(next))
   }
   const openLink = (href: string) => {
-    if (agentApi?.openUrlInNewTab) agentApi.openUrlInNewTab(href)
+    if (agentApi?.openUrlInNewTab) agentApi.openUrlInNewTab(href, { openSidebar: true })
     else if (browserApi?.createTab) browserApi.createTab(href)
     else window.location.assign(href)
   }

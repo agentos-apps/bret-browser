@@ -241,7 +241,7 @@ interface Window {
       attachments?: string[];
       metadata?: Record<string, unknown>;
     }>
-    openUrlInNewTab: (url: string) => void
+    openUrlInNewTab: (url: string, options?: { openSidebar?: boolean }) => void
     createSession: (options?: { surface?: 'sidebar' | 'fullpage' }) => Promise<{
       id: string
       title: string

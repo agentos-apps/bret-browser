@@ -6,8 +6,11 @@ import type { ManagerContext } from '../types'
  */
 export function registerTabsHandlers(context: ManagerContext) {
   // 创建新标签页
-  ipcMain.on('shell:tabs:create', (_, url) => {
-    context.tabManager?.createTab(url)
+  ipcMain.on('shell:tabs:create', (_, url, options?: { openSidebar?: boolean }) => {
+    const tab = context.tabManager?.createTab(url)
+    if (tab && options?.openSidebar) {
+      context.tabManager?.setSidebarOpenForTab(tab.id, true)
+    }
   })
 
   // 切换标签页
