@@ -10,6 +10,7 @@ type BindableWebContents = WebContents & {
 export type BrowserShortcutActionContext = {
   createTab: () => void
   closeActiveTab: () => void
+  toggleActiveTabBookmark: () => void
   showFindInPage: () => void
   focusOmnibox: () => void
   goBackActiveTab: () => void
@@ -65,6 +66,11 @@ export function bindBrowserShortcuts(webContents: WebContents, context: BrowserS
       if (!input.shift && key === 'f') {
         event.preventDefault()
         context.showFindInPage()
+        return
+      }
+      if (!input.shift && key === 'd') {
+        event.preventDefault()
+        context.toggleActiveTabBookmark()
         return
       }
       if (!input.shift && key === 't') {
@@ -132,6 +138,16 @@ export function createBrowserShortcutActionContext(context: ManagerContext): Bro
         context.tabManager?.closeTab(activeTabId)
       }
     },
+    toggleActiveTabBookmark: () => {
+      const activeTab = context.tabManager?.getActiveTab()
+      if (!activeTab?.url || activeTab.url.startsWith('bret://') || /\/new-tab\.html(?:$|[?#])/i.test(activeTab.url)) return
+      context.tabManager?.toggleBookmark({
+        title: activeTab.title || activeTab.url,
+        url: activeTab.url,
+        favicon: activeTab.favicon,
+        sourceTabId: activeTab.id,
+      })
+    },
     showFindInPage: () => {
       context.tabManager?.showFindInPage()
     },
@@ -184,6 +200,7 @@ export function createBrowserMenu(context: ManagerContext, language: MenuLanguag
         menu: 'Shortcuts',
         focusOmnibox: 'Focus Address Bar',
         findInPage: 'Find In Page',
+        toggleBookmark: 'Add or Remove Bookmark',
         reload: 'Reload',
         forceReload: 'Force Reload',
         back: 'Back',
@@ -195,6 +212,7 @@ export function createBrowserMenu(context: ManagerContext, language: MenuLanguag
         menu: '快捷键',
         focusOmnibox: '聚焦地址栏',
         findInPage: '在页面中查找',
+        toggleBookmark: '添加或取消收藏',
         reload: '刷新',
         forceReload: '强制刷新',
         back: '后退',
@@ -214,6 +232,11 @@ export function createBrowserMenu(context: ManagerContext, language: MenuLanguag
         label: copy.findInPage,
         accelerator: 'CommandOrControl+F',
         click: () => actions.showFindInPage(),
+      },
+      {
+        label: copy.toggleBookmark,
+        accelerator: 'CommandOrControl+D',
+        click: () => actions.toggleActiveTabBookmark(),
       },
       {
         label: copy.reload,
