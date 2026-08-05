@@ -697,7 +697,7 @@
                 <article class="item">
                   <div class="item-content">
                     <h2 class="item-title">${escapeHtml(item.title || item.url || t('untitledPage'))}</h2>
-                    <a class="item-url" href="${escapeHtml(item.url || '')}">${escapeHtml(item.url || '--')}</a>
+                    <a class="item-url" href="${escapeHtml(item.url || '')}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.url || '--')}</a>
                     <div class="item-meta">
                       <span>${escapeHtml(formatTime(item.lastVisited))}</span>
                       <span class="dot">·</span>
