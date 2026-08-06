@@ -576,7 +576,7 @@ describe('TabManager', () => {
       features: 'popup=yes,width=720,height=640',
     })
 
-    expect(result).toEqual(expect.objectContaining({ action: 'allow' }))
+    expect(result).toEqual(expect.objectContaining({ action: 'allow', outlivesOpener: true }))
     const childWebContents = result.createWindow({
       webPreferences: {
         sandbox: false,

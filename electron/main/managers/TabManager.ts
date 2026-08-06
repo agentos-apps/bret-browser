@@ -905,6 +905,9 @@ export class TabManager {
       if (this.isSupportedNavigationUrl(url)) {
         return {
           action: 'allow',
+          // A browser tab is independent from the tab that opened it. Electron
+          // otherwise closes child WebContents when their opener is closed.
+          outlivesOpener: true,
           createWindow: (windowOptions) => {
             const childView = new WebContentsView({
               ...windowOptions,
