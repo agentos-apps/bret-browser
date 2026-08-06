@@ -638,11 +638,16 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
           )}
           <div className="flex items-center px-[16px] gap-[8px]" style={{ height: NAVBAR_HEIGHT }}>
             <div className="flex items-center gap-2 no-drag">
-              {[{ icon: imgBackArrow, alt: t('header.back'), action: () => activeTabId && window.browserAPI?.goBack(activeTabId) }, { icon: imgForwardArrow, alt: t('header.forward'), action: () => activeTabId && window.browserAPI?.goForward(activeTabId) }, { icon: imgRefresh, alt: t('header.reload'), action: () => activeTabId && window.browserAPI?.reload(activeTabId) }].map((item) => (
+              {[
+                { icon: imgBackArrow, alt: t('header.back'), disabled: !activeTab?.canGoBack, action: () => activeTabId && window.browserAPI?.goBack(activeTabId) },
+                { icon: imgForwardArrow, alt: t('header.forward'), disabled: !activeTab?.canGoForward, action: () => activeTabId && window.browserAPI?.goForward(activeTabId) },
+                { icon: imgRefresh, alt: t('header.reload'), disabled: false, action: () => activeTabId && window.browserAPI?.reload(activeTabId) },
+              ].map((item) => (
                 <button
                   key={item.alt}
                   type="button"
-                  className="w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent hover:bg-[var(--surface-soft)]"
+                  disabled={item.disabled}
+                  className={`w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent ${item.disabled ? 'cursor-default opacity-40' : 'hover:bg-[var(--surface-soft)]'}`}
                   onClick={item.action}
                 >
                   <img src={item.icon} className="w-[13px] h-[13px] opacity-70" alt={item.alt} />

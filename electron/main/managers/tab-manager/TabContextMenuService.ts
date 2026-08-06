@@ -17,45 +17,40 @@ export class TabContextMenuService {
     const linkUrl = this.normalizeContextUrl(params.linkURL)
     const sourceUrl = this.normalizeContextUrl(params.srcURL)
     const editFlags = params.editFlags
+    const hasSelection = Boolean(params.selectionText?.trim())
     const hasImageContext = params.mediaType === 'image' || Boolean(params.hasImageContents)
+    let hasMenuItems = false
 
-    menu.append(new MenuItem({
-      label: '后退',
-      enabled: tab.view.webContents.navigationHistory.canGoBack(),
-      click: () => tab.view.webContents.navigationHistory.goBack(),
-    }))
-    menu.append(new MenuItem({
-      label: '前进',
-      enabled: tab.view.webContents.navigationHistory.canGoForward(),
-      click: () => tab.view.webContents.navigationHistory.goForward(),
-    }))
-    menu.append(new MenuItem({
-      label: '重新加载',
-      click: () => tab.view.webContents.reload(),
-    }))
+    const appendItem = (item: MenuItem) => {
+      menu.append(item)
+      hasMenuItems = true
+    }
 
-    if (linkUrl || hasImageContext) {
-      menu.append(new MenuItem({ type: 'separator' }))
+    const appendSeparator = () => {
+      if (hasMenuItems) {
+        menu.append(new MenuItem({ type: 'separator' }))
+      }
     }
 
     if (linkUrl) {
-      menu.append(new MenuItem({
+      appendItem(new MenuItem({
         label: '在新标签页打开链接',
         enabled: this.canOpenInNewTab(linkUrl),
         click: () => this.openUrlInNewTab(linkUrl),
       }))
-      menu.append(new MenuItem({
-        label: '复制链接地址',
-        click: () => clipboard.writeText(linkUrl),
-      }))
-      menu.append(new MenuItem({
+      appendSeparator()
+      appendItem(new MenuItem({
         label: '链接另存为...',
         enabled: this.isDownloadableUrl(linkUrl),
         click: () => {
           void this.downloadResourceAs(tab, linkUrl, 'file')
         },
       }))
-      menu.append(new MenuItem({
+      appendItem(new MenuItem({
+        label: '复制链接地址',
+        click: () => clipboard.writeText(linkUrl),
+      }))
+      appendItem(new MenuItem({
         label: '下载链接目标',
         enabled: this.isDownloadableUrl(linkUrl),
         click: () => this.startDownloadFromTab(tab, linkUrl),
@@ -64,24 +59,24 @@ export class TabContextMenuService {
 
     if (hasImageContext) {
       if (linkUrl) {
-        menu.append(new MenuItem({ type: 'separator' }))
+        appendSeparator()
       }
-      menu.append(new MenuItem({
+      appendItem(new MenuItem({
         label: '复制图片',
         enabled: Boolean(params.hasImageContents),
         click: () => this.copyImageFromContext(tab, params, sourceUrl),
       }))
       if (sourceUrl) {
-        menu.append(new MenuItem({
+        appendItem(new MenuItem({
           label: '在新标签页打开图片',
           enabled: this.canOpenInNewTab(sourceUrl),
           click: () => this.openUrlInNewTab(sourceUrl),
         }))
-        menu.append(new MenuItem({
+        appendItem(new MenuItem({
           label: '复制图片地址',
           click: () => clipboard.writeText(sourceUrl),
         }))
-        menu.append(new MenuItem({
+        appendItem(new MenuItem({
           label: '图片另存为...',
           enabled: this.isDownloadableUrl(sourceUrl),
           click: () => {
@@ -91,30 +86,45 @@ export class TabContextMenuService {
       }
     }
 
-    menu.append(new MenuItem({ type: 'separator' }))
-    menu.append(new MenuItem({
-      label: '剪切',
-      enabled: Boolean(editFlags?.canCut),
-      click: () => tab.view.webContents.cut(),
-    }))
-    menu.append(new MenuItem({
-      label: '复制',
-      enabled: Boolean(editFlags?.canCopy),
-      click: () => tab.view.webContents.copy(),
-    }))
-    menu.append(new MenuItem({
-      label: '粘贴',
-      enabled: Boolean(editFlags?.canPaste),
-      click: () => tab.view.webContents.paste(),
-    }))
-    menu.append(new MenuItem({
-      label: '全选',
-      enabled: Boolean(editFlags?.canSelectAll),
-      click: () => tab.view.webContents.selectAll(),
-    }))
+    const hasEditItems = Boolean(
+      (params.isEditable || hasSelection) && (
+        editFlags?.canCut ||
+        editFlags?.canCopy ||
+        editFlags?.canPaste ||
+        editFlags?.canSelectAll
+      ),
+    )
 
-    menu.append(new MenuItem({ type: 'separator' }))
-    menu.append(new MenuItem({
+    if (hasEditItems) {
+      appendSeparator()
+      if (editFlags?.canCut) {
+        appendItem(new MenuItem({
+          label: '剪切',
+          click: () => tab.view.webContents.cut(),
+        }))
+      }
+      if (editFlags?.canCopy) {
+        appendItem(new MenuItem({
+          label: '复制',
+          click: () => tab.view.webContents.copy(),
+        }))
+      }
+      if (editFlags?.canPaste) {
+        appendItem(new MenuItem({
+          label: '粘贴',
+          click: () => tab.view.webContents.paste(),
+        }))
+      }
+      if (editFlags?.canSelectAll) {
+        appendItem(new MenuItem({
+          label: '全选',
+          click: () => tab.view.webContents.selectAll(),
+        }))
+      }
+    }
+
+    appendSeparator()
+    appendItem(new MenuItem({
       label: '检查元素',
       click: () => tab.view.webContents.inspectElement(params.x, params.y),
     }))
