@@ -213,6 +213,14 @@ export const Omnibox: React.FC<OmniboxProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const securityButtonRef = useRef<HTMLButtonElement>(null);
 
+  const clearCompositionState = useCallback(() => {
+    if (compositionEndTimeoutRef.current !== null) {
+      window.clearTimeout(compositionEndTimeoutRef.current);
+      compositionEndTimeoutRef.current = null;
+    }
+    isComposingRef.current = false;
+  }, []);
+
   useEffect(() => {
     activeTabRef.current = activeTab;
   }, [activeTab]);
@@ -276,12 +284,11 @@ export const Omnibox: React.FC<OmniboxProps> = ({
   }, [clearFocusRetry]);
 
   useEffect(() => {
-    if (activeTab) {
-      const val = isNewTabUrl(activeTab.url) ? '' : activeTab.url;
-      setUrlInput(val);
-      setUserQuery(val);
-    }
-  }, [activeTab]);
+    if (!activeTab || isFocused) return;
+    const val = isNewTabUrl(activeTab.url) ? '' : activeTab.url;
+    setUrlInput(val);
+    setUserQuery(val);
+  }, [activeTab?.id, activeTab?.url, isFocused]);
 
   useEffect(() => {
     if (!activeTab || !isNewTabUrl(activeTab.url)) {
@@ -531,12 +538,10 @@ export const Omnibox: React.FC<OmniboxProps> = ({
 
   useEffect(() => {
     return () => {
-      if (compositionEndTimeoutRef.current !== null) {
-        window.clearTimeout(compositionEndTimeoutRef.current);
-      }
+      clearCompositionState();
       window.browserAPI?.hideOmnibox();
     };
-  }, []);
+  }, [clearCompositionState]);
 
   useEffect(() => {
     window.browserAPI?.hideSiteInfo();
@@ -567,6 +572,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({
   }, [activeTab]);
 
   const closePanel = useCallback((blurInput: boolean) => {
+    clearCompositionState();
     setIsFocused(false);
     setSuspendOverlayForEditMenu(false);
     setSelectedIndex(-1);
@@ -574,7 +580,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({
       inputRef.current?.blur();
     }
     window.browserAPI?.hideOmnibox();
-  }, []);
+  }, [clearCompositionState]);
 
   const commitNavigation = useCallback((targetUrl: string) => {
     onNavigate(targetUrl);
@@ -591,6 +597,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({
   };
 
   const handleInputBlur = () => {
+    clearCompositionState();
     if (blurTimeoutRef.current !== null) {
       window.clearTimeout(blurTimeoutRef.current);
     }
@@ -760,10 +767,7 @@ export const Omnibox: React.FC<OmniboxProps> = ({
           value={urlInput}
           onChange={handleInputChange}
           onCompositionStart={() => {
-            if (compositionEndTimeoutRef.current !== null) {
-              window.clearTimeout(compositionEndTimeoutRef.current);
-              compositionEndTimeoutRef.current = null;
-            }
+            clearCompositionState();
             isComposingRef.current = true;
           }}
           onCompositionEnd={() => {

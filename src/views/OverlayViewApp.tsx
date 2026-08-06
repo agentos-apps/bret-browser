@@ -296,6 +296,10 @@ export const OverlayViewApp: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeGroup, downloadsMenu, handleCloseDownloadsMenu]);
 
+  useEffect(() => {
+    setHoverIndex(null);
+  }, [omnibox?.selectedIndex]);
+
   const activeIndex = hoverIndex ?? omnibox?.selectedIndex ?? -1;
   const omniboxBounds = useMemo(
     () => (omnibox ? resolveOmniboxOverlayBounds(omnibox, windowMetrics) : null),

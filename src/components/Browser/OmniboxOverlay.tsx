@@ -84,6 +84,7 @@ export const OmniboxOverlay: React.FC<OmniboxOverlayProps> = ({
               index === activeIndex ? 'bg-[var(--primary-soft)]' : 'hover:bg-[var(--surface-soft)]'
             }`}
             onMouseEnter={() => onHoverIndexChange(index)}
+            onMouseMove={() => onHoverIndexChange(index)}
             onClick={() => onSelectSuggestion(suggestion.url)}
           >
             <div className="mr-3 text-[var(--text-soft)] flex-shrink-0">
