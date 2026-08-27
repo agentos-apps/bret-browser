@@ -581,12 +581,20 @@
     </div>
 
     <script>
+      const BUILTIN_AGENTOS_SHORTCUT_ID = 'agentos'
+      const BUILTIN_AGENTOS_SHORTCUT_FAVICON = 'https://www.agent-os.net/assets/images/agentos-desktop-logo.png'
+      const BUILTIN_AGENTOS_SHORTCUT = {
+        id: BUILTIN_AGENTOS_SHORTCUT_ID,
+        name: 'AgentOS',
+        url: 'https://www.agent-os.net',
+      }
+
       const DEFAULT_SETTINGS = {
         searchEngine: 'google',
         language: 'system',
         theme: 'system',
         newTabShortcuts: [
-          { id: 'agentos', name: 'AgentOS', url: 'https://www.agent-os.net' },
+          { ...BUILTIN_AGENTOS_SHORTCUT },
           { id: 'bret', name: 'Bret', url: 'bret://agent' },
         ],
       }
@@ -772,11 +780,27 @@
 
       const getDefaultShortcuts = () => DEFAULT_SETTINGS.newTabShortcuts.map((item) => ({ ...item }))
 
+      const isBuiltinAgentOSShortcut = (shortcut) => Boolean(
+        shortcut && shortcut.id === BUILTIN_AGENTOS_SHORTCUT_ID,
+      )
+
+      const normalizeShortcutList = (items) => {
+        const normalized = Array.isArray(items) ? items.map(normalizeShortcut).filter(Boolean) : []
+        const source = Array.isArray(items) ? normalized : getDefaultShortcuts()
+        let seenBuiltin = false
+        return source
+          .filter((item) => {
+            if (!isBuiltinAgentOSShortcut(item)) return true
+            if (seenBuiltin) return false
+            seenBuiltin = true
+            return true
+          })
+          .map((item) => isBuiltinAgentOSShortcut(item) ? { ...BUILTIN_AGENTOS_SHORTCUT } : item)
+          .slice(0, MAX_SHORTCUTS)
+      }
+
       const getShortcutsFromSettings = (settings) => {
-        const normalized = Array.isArray(settings && settings.newTabShortcuts)
-          ? settings.newTabShortcuts.map(normalizeShortcut).filter(Boolean).slice(0, MAX_SHORTCUTS)
-          : []
-        return normalized.length ? normalized : getDefaultShortcuts()
+        return normalizeShortcutList(settings && settings.newTabShortcuts)
       }
 
       const areShortcutListsEquivalent = (left, right) => {
@@ -793,7 +817,7 @@
       }
 
       const persistShortcuts = async (nextShortcuts) => {
-        const normalized = nextShortcuts.map(normalizeShortcut).filter(Boolean).slice(0, MAX_SHORTCUTS)
+        const normalized = normalizeShortcutList(nextShortcuts)
         shortcuts = normalized
         currentSettings = { ...currentSettings, newTabShortcuts: normalized }
         renderShortcuts()
@@ -844,8 +868,8 @@
       }
 
       const KNOWN_FAVICONS = {
-        'agent-os.net': 'https://www.agent-os.net/assets/images/agentos-desktop-logo.png',
-        'www.agent-os.net': 'https://www.agent-os.net/assets/images/agentos-desktop-logo.png',
+        'agent-os.net': BUILTIN_AGENTOS_SHORTCUT_FAVICON,
+        'www.agent-os.net': BUILTIN_AGENTOS_SHORTCUT_FAVICON,
       }
 
       const getFaviconCandidates = (shortcut) => {
@@ -872,6 +896,14 @@
 
         if (isAddButton) {
           wrapper.appendChild(createFallbackIcon(null, true))
+          return wrapper
+        }
+
+        if (isBuiltinAgentOSShortcut(shortcut)) {
+          const icon = document.createElement('img')
+          icon.src = BUILTIN_AGENTOS_SHORTCUT_FAVICON
+          icon.alt = shortcut.name
+          wrapper.appendChild(icon)
           return wrapper
         }
 

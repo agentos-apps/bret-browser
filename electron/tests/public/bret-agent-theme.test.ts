@@ -27,6 +27,17 @@ describe('bret-agent theme resolution', () => {
   })
 })
 
+describe('new-tab built-in AgentOS shortcut', () => {
+  const app = fs.readFileSync(path.resolve(process.cwd(), 'public/new-tab.html'), 'utf8')
+
+  it('uses the fixed official icon while keeping deletion available', () => {
+    expect(app).toContain('const BUILTIN_AGENTOS_SHORTCUT_FAVICON =')
+    expect(app).toContain('if (isBuiltinAgentOSShortcut(shortcut)) {')
+    expect(app).toContain('const normalized = normalizeShortcutList(nextShortcuts)')
+    expect(app).not.toContain('if (isBuiltinAgentOSShortcut(shortcut)) return')
+  })
+})
+
 describe('bret-agent server-backed history', () => {
   const app = fs.readFileSync(path.resolve(process.cwd(), 'src/agent/AgentApp.tsx'), 'utf8')
   const data = fs.readFileSync(path.resolve(process.cwd(), 'src/agent/data.ts'), 'utf8')

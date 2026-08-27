@@ -386,6 +386,22 @@ describe('TabManager', () => {
     }
   })
 
+  it('内置 AgentOS 快捷入口不会被页面 favicon 更新', () => {
+    const { manager } = createManager()
+    manager.updateBrowserSettings({
+      newTabShortcuts: [{ id: 'agentos', name: 'AgentOS', url: 'https://www.agent-os.net' }],
+    })
+    const tab = manager.createTab('https://www.agent-os.net')
+
+    tab.view.webContents.emit('page-favicon-updated', {}, ['file:///tmp/logo_pure.png'])
+
+    expect(manager.getBrowserSettings().newTabShortcuts[0]).toEqual({
+      id: 'agentos',
+      name: 'AgentOS',
+      url: 'https://www.agent-os.net',
+    })
+  })
+
   it('系统主题变化时向 Bret Agent 重发当前解析主题', () => {
     const { manager, window } = createManager()
     const tab = manager.createTab('bret://agent')

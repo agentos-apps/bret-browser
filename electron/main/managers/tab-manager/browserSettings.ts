@@ -1,6 +1,13 @@
 import fs from 'node:fs'
 import { DEFAULT_BROWSER_SETTINGS } from './constants'
-import type { BookmarksBarMode, BrowserLanguage, BrowserSettings, BrowserTheme, NewTabShortcut, SearchEngineKey } from '../../../../shared/contracts/browserSettings'
+import {
+  normalizeNewTabShortcuts,
+  type BookmarksBarMode,
+  type BrowserLanguage,
+  type BrowserSettings,
+  type BrowserTheme,
+  type SearchEngineKey,
+} from '../../../../shared/contracts/browserSettings'
 
 export function isSearchEngineKey(value: string | null): value is SearchEngineKey {
   return value === 'google' || value === 'bing' || value === 'baidu'
@@ -24,30 +31,6 @@ export function parseBooleanParam(value: string | null, fallback: boolean) {
   return fallback
 }
 
-function normalizeNewTabShortcuts(value: unknown): NewTabShortcut[] {
-  if (!Array.isArray(value)) return DEFAULT_BROWSER_SETTINGS.newTabShortcuts.map((item) => ({ ...item }))
-  const normalized = value
-    .map((item) => {
-      if (!item || typeof item !== 'object') return null
-      const payload = item as Record<string, unknown>
-      const id = typeof payload.id === 'string' ? payload.id.trim() : ''
-      const name = typeof payload.name === 'string' ? payload.name.trim() : ''
-      const url = typeof payload.url === 'string' ? payload.url.trim() : ''
-      const favicon = typeof payload.favicon === 'string' ? payload.favicon.trim() : ''
-      if (!id || !name || !url) return null
-      return {
-        id,
-        name,
-        url,
-        ...(favicon ? { favicon } : {}),
-      }
-    })
-    .filter((item): item is NewTabShortcut => Boolean(item))
-    .slice(0, 10)
-
-  return normalized.length ? normalized : DEFAULT_BROWSER_SETTINGS.newTabShortcuts.map((item) => ({ ...item }))
-}
-
 export function loadSettingsFromDisk(storagePath: string): BrowserSettings {
   try {
     const raw = fs.readFileSync(storagePath, 'utf-8')
@@ -56,7 +39,7 @@ export function loadSettingsFromDisk(storagePath: string): BrowserSettings {
     const parsedLanguage = parsed.language ?? null
     const parsedTheme = parsed.theme ?? null
     const parsedBookmarksBarMode = parsed.bookmarksBarMode ?? null
-    return {
+    const settings: BrowserSettings = {
       searchEngine: isSearchEngineKey(parsedSearchEngine)
         ? parsedSearchEngine
         : DEFAULT_BROWSER_SETTINGS.searchEngine,
@@ -84,8 +67,14 @@ export function loadSettingsFromDisk(storagePath: string): BrowserSettings {
       bookmarksBarMode: isBookmarksBarMode(parsedBookmarksBarMode)
         ? parsedBookmarksBarMode
         : DEFAULT_BROWSER_SETTINGS.bookmarksBarMode,
-      newTabShortcuts: normalizeNewTabShortcuts(parsed.newTabShortcuts),
+      newTabShortcuts: normalizeNewTabShortcuts(parsed.newTabShortcuts, DEFAULT_BROWSER_SETTINGS.newTabShortcuts),
     }
+
+    if (JSON.stringify(parsed.newTabShortcuts ?? null) !== JSON.stringify(settings.newTabShortcuts)) {
+      saveSettingsToDisk(storagePath, settings)
+    }
+
+    return settings
   } catch {
     return {
       ...DEFAULT_BROWSER_SETTINGS,

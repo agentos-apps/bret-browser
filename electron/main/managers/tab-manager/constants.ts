@@ -1,4 +1,5 @@
 import type { BrowserSettings, InternalPageName } from './types'
+import { BUILTIN_AGENTOS_SHORTCUT } from '../../../../shared/contracts/browserSettings'
 
 export const INTERNAL_PAGE_FILE_MAP: Record<InternalPageName, string> = {
   downloads: 'bret-downloads.html',
@@ -18,11 +19,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   theme: 'system',
   bookmarksBarMode: 'always',
   newTabShortcuts: [
-    {
-      id: 'agentos',
-      name: 'AgentOS',
-      url: 'https://www.agent-os.net',
-    },
+    { ...BUILTIN_AGENTOS_SHORTCUT },
     {
       id: 'bret',
       name: 'Bret',

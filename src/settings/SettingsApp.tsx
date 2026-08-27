@@ -13,6 +13,7 @@ import type {
   BrowserTheme,
   SearchEngineKey,
 } from '../../shared/contracts/browserSettings'
+import { BUILTIN_AGENTOS_SHORTCUT } from '../../shared/contracts/browserSettings'
 import type { DocumentConverterToolOption } from '../../shared/contracts/documentConverterTool'
 
 const DEFAULT_SETTINGS: BrowserSettings = {
@@ -26,7 +27,7 @@ const DEFAULT_SETTINGS: BrowserSettings = {
   theme: 'system',
   bookmarksBarMode: 'always',
   newTabShortcuts: [
-    { id: 'agentos', name: 'AgentOS', url: 'https://www.agent-os.net' },
+    { ...BUILTIN_AGENTOS_SHORTCUT },
     { id: 'bret', name: 'Bret', url: 'bret://agent' },
   ],
 }

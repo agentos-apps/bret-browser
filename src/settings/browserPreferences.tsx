@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { BUILTIN_AGENTOS_SHORTCUT } from '../../shared/contracts/browserSettings'
 import type { BrowserLanguage, BrowserSettings, BrowserTheme } from '../../shared/contracts/browserSettings'
 
 const DEFAULT_SETTINGS: BrowserSettings = {
@@ -12,7 +13,7 @@ const DEFAULT_SETTINGS: BrowserSettings = {
   theme: 'system',
   bookmarksBarMode: 'always',
   newTabShortcuts: [
-    { id: 'agentos', name: 'AgentOS', url: 'https://www.agent-os.net' },
+    { ...BUILTIN_AGENTOS_SHORTCUT },
     { id: 'bret', name: 'Bret', url: 'bret://agent' },
   ],
 }

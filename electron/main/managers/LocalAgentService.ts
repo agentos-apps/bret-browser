@@ -135,11 +135,11 @@ const AGENT_EXECUTION_LIMITS = {
     maxTaskDurationSeconds: 600,
   },
   fullpage: {
-    maxLlmRequests: 12,
-    maxToolRounds: 6,
-    maxToolCalls: 12,
+    maxLlmRequests: 64,
+    maxToolRounds: 32,
+    maxToolCalls: 96,
     maxConsecutiveIdenticalToolRounds: 3,
-    maxTaskDurationSeconds: 120,
+    maxTaskDurationSeconds: 600,
   },
 } satisfies Record<AgentSurface, AgentExecutionLimits>
 

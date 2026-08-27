@@ -48,6 +48,10 @@ import type {
   TabSecurityLevel,
 } from './tab-manager/types'
 import {
+  BUILTIN_AGENTOS_SHORTCUT_URL,
+  normalizeNewTabShortcuts,
+} from '../../../shared/contracts/browserSettings'
+import {
   INTERNAL_PAGE_AGENT_ICON_FILE_NAME,
   INTERNAL_PAGE_VECTOR_ICON_URLS,
   getInternalPageIconKey,
@@ -56,7 +60,6 @@ import { logMainError } from '../utils/logger'
 
 export type { ConsoleMessageEntry, NetworkRequestEntry, Tab } from './tab-manager/types'
 
-type NewTabShortcut = BrowserSettings['newTabShortcuts'][number]
 type FindInPageState = {
   rect: { x: number; y: number; width: number; height: number } | null
   query: string
@@ -157,7 +160,14 @@ export class TabManager {
     this.downloadDatabase = new DownloadDatabase(path.join(userDataPath, 'browser-downloads.db'), this.downloadsLegacyStoragePath)
     fs.mkdirSync(this.faviconCacheDir, { recursive: true })
     
-    this.browserSettings = loadSettingsFromDisk(this.settingsStoragePath)
+    const loadedSettings = loadSettingsFromDisk(this.settingsStoragePath)
+    this.browserSettings = {
+      ...loadedSettings,
+      newTabShortcuts: normalizeNewTabShortcuts(loadedSettings.newTabShortcuts, DEFAULT_BROWSER_SETTINGS.newTabShortcuts),
+    }
+    if (JSON.stringify(loadedSettings.newTabShortcuts) !== JSON.stringify(this.browserSettings.newTabShortcuts)) {
+      saveSettingsToDisk(this.settingsStoragePath, this.browserSettings)
+    }
     this.bookmarkItems = loadBookmarksFromDisk(this.bookmarksStoragePath)
     this.downloadRecords = this.downloadDatabase.listAll()
     
@@ -1692,7 +1702,7 @@ export class TabManager {
       next.bookmarksBarMode = patch.bookmarksBarMode
     }
     if (Array.isArray(patch.newTabShortcuts)) {
-      next.newTabShortcuts = this.normalizeNewTabShortcuts(patch.newTabShortcuts)
+      next.newTabShortcuts = normalizeNewTabShortcuts(patch.newTabShortcuts, DEFAULT_BROWSER_SETTINGS.newTabShortcuts)
     }
 
     this.browserSettings = next
@@ -1959,33 +1969,17 @@ export class TabManager {
     }
   }
 
-  private normalizeNewTabShortcuts(shortcuts: BrowserSettings['newTabShortcuts']): BrowserSettings['newTabShortcuts'] {
-    const normalized = shortcuts
-      .map((item) => {
-        const id = typeof item?.id === 'string' ? item.id.trim() : ''
-        const name = typeof item?.name === 'string' ? item.name.trim() : ''
-        const url = typeof item?.url === 'string' ? item.url.trim() : ''
-        const favicon = typeof item?.favicon === 'string' ? item.favicon.trim() : ''
-        if (!id || !name || !url) return null
-        const nextItem: NewTabShortcut = { id, name, url }
-        if (favicon) nextItem.favicon = favicon
-        return nextItem
-      })
-      .filter((item): item is NewTabShortcut => Boolean(item))
-      .slice(0, 10)
-
-    return normalized.length ? normalized : DEFAULT_BROWSER_SETTINGS.newTabShortcuts.map((item) => ({ ...item }))
-  }
-
   private refreshNewTabShortcutFavicon(url: string, favicon: string) {
     const normalizedUrl = this.normalizeShortcutUrl(url)
     const normalizedFavicon = String(favicon || '').trim()
     if (!normalizedUrl || !normalizedFavicon) return
+    if (normalizedUrl === this.normalizeShortcutUrl(BUILTIN_AGENTOS_SHORTCUT_URL)) return
 
     void this.cacheNewTabShortcutFavicon(normalizedUrl, normalizedFavicon)
   }
 
   private async cacheNewTabShortcutFavicon(normalizedUrl: string, favicon: string) {
+    if (normalizedUrl === this.normalizeShortcutUrl(BUILTIN_AGENTOS_SHORTCUT_URL)) return
     const cachedFavicon = await this.cacheFaviconToLocalUrl(favicon)
     if (!cachedFavicon) return
 

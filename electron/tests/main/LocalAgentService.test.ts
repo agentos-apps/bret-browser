@@ -13,16 +13,11 @@ describe('LocalAgentService', () => {
     })
   })
 
-  it('keeps fullpage entry tasks tightly bounded', async () => {
+  it('gives fullpage tasks the same execution limits as sidebar tasks', async () => {
     const { __testables } = await import('../../main/managers/LocalAgentService')
 
-    expect(__testables.getAgentExecutionLimits('fullpage')).toEqual({
-      maxLlmRequests: 12,
-      maxToolRounds: 6,
-      maxToolCalls: 12,
-      maxConsecutiveIdenticalToolRounds: 3,
-      maxTaskDurationSeconds: 120,
-    })
+    expect(__testables.getAgentExecutionLimits('fullpage'))
+      .toEqual(__testables.getAgentExecutionLimits('sidebar'))
   })
 
   it('preserves structured AgentOS task failure details', async () => {
