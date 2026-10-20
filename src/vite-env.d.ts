@@ -39,13 +39,6 @@ type AgentOSConnectionPayload = {
   error?: string;
 };
 
-// CEF 由 Flutter 管理 AgentOS 连接，只向网页提供状态和重连能力。
-type AgentOSBridge = {
-  getConnectionSnapshot: () => Promise<AgentOSConnectionPayload>;
-  reconnect: () => Promise<AgentOSConnectionPayload>;
-  subscribe: (listener: (snapshot: AgentOSConnectionPayload) => void) => () => void;
-};
-
 type AgentHistoryMessage = {
   sessionId: string
   originalTaskId: string
@@ -91,7 +84,6 @@ interface AgentOSBridge {
 
 declare global {
 interface Window {
-  agentosAPI?: AgentOSBridge
   // expose in the `electron/preload/index.ts`
   platformAPI: {
     platform: 'darwin' | 'win32' | 'linux'
