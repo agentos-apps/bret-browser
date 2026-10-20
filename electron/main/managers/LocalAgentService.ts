@@ -14,6 +14,7 @@ import {
   type Content,
   type FunctionCall,
   type HistoryTurnSummary,
+  type ModelSource,
   type ToolReturn,
   type UserTask,
 } from 'agentos-sdk-ts'
@@ -52,6 +53,9 @@ type ModelListItem = {
   description?: string
   isRemote?: boolean
   isCustom?: boolean
+  source?: ModelSource
+  appBundleId?: string
+  appName?: string
   contextWindowSize?: number
   isVisionLanguage: boolean
   supportsTextInference: boolean
@@ -240,6 +244,9 @@ export class LocalAgentService {
           description: model.description,
           isRemote: Boolean(model.isRemote),
           isCustom: Boolean(model.isCustom),
+          source: model.source,
+          appBundleId: model.appBundleId,
+          appName: model.appName,
           contextWindowSize: model.contextWindowSize,
           isVisionLanguage,
           supportsTextInference: true,

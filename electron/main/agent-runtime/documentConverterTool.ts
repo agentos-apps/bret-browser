@@ -1,4 +1,4 @@
-import { Protocol, type OpenSpec, type ToolDto } from 'agentos-sdk-ts'
+import { Protocol, type OpenSpec, type ToolDto, type ToolServerDto } from 'agentos-sdk-ts'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,6 +48,19 @@ function getOpenToolVersion(openTool: LoadedOpenTool) {
   return typeof version === 'string' ? version.trim() : ''
 }
 
+function readTrimmedText(value: unknown) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+// SDK 2.x 将 ToolServerDto 的 repo/tag 改名为 namespace/version，这里优先读新字段并兼容旧字段
+function getServerNamespace(server: ToolServerDto) {
+  return readTrimmedText(server.namespace) || readTrimmedText(server.repo)
+}
+
+function getServerVersion(server: ToolServerDto) {
+  return readTrimmedText(server.version) || readTrimmedText(server.tag)
+}
+
 function formatToolLabel(tool: ToolDto, fallbackVersion = '') {
   const server = tool.server
   if (!server) {
@@ -55,9 +68,11 @@ function formatToolLabel(tool: ToolDto, fallbackVersion = '') {
       ? `${DOCUMENT_CONVERTER_SERVER_NAME}:${fallbackVersion}`
       : DOCUMENT_CONVERTER_SERVER_NAME
   }
-  const repoPrefix = server.repo?.trim() ? `${server.repo.trim()}/` : ''
-  const tagSuffix = server.tag?.trim() ? `:${server.tag.trim()}` : ''
-  return `${repoPrefix}${server.name}${tagSuffix}`
+  const namespace = getServerNamespace(server)
+  const version = getServerVersion(server)
+  const namespacePrefix = namespace ? `${namespace}/` : ''
+  const versionSuffix = version ? `:${version}` : ''
+  return `${namespacePrefix}${server.name}${versionSuffix}`
 }
 
 function toToolOption(tool: ToolDto, fallbackOpenTool?: LoadedOpenTool): DocumentConverterToolOption {
@@ -67,9 +82,9 @@ function toToolOption(tool: ToolDto, fallbackOpenTool?: LoadedOpenTool): Documen
     label: formatToolLabel(tool, fallbackVersion),
     ...(typeof tool.status === 'string' && tool.status.trim() ? { status: tool.status.trim() } : {}),
     server: {
-      repo: tool.server?.repo || '',
+      repo: tool.server ? getServerNamespace(tool.server) : '',
       name: tool.server?.name || DOCUMENT_CONVERTER_SERVER_NAME,
-      tag: tool.server?.tag || fallbackVersion,
+      tag: (tool.server ? getServerVersion(tool.server) : '') || fallbackVersion,
     },
   }
 }

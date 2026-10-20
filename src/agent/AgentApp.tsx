@@ -21,6 +21,7 @@ import {
   type Surface,
 } from './data'
 import { renderAgentMarkdown } from './markdown'
+import { groupModelsBySource, modelGroupTitle } from './modelGroups'
 import { getResolvedTheme, resolveLanguage } from './theme'
 import type { AgentPageContext, AgentSidebarResumeIntent } from '../../shared/agentPageContext'
 
@@ -352,10 +353,8 @@ function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwa
     ? `${totalTokens === null ? '--' : Math.max(0, Math.min(999, totalTokens / contextWindow * 100)).toFixed(0)}% · ${formatCompactCount(totalTokens)}/${formatCompactCount(contextWindow).toLowerCase()}`
     : '--% · --/--'
   const groups = [
-    { label: '', items: [{ id: '__auto__', name: copy.auto } as AgentModel] },
-    { label: copy.localModels, items: models.filter((model) => !model.isRemote) },
-    { label: copy.remoteSystemModels, items: models.filter((model) => model.isRemote && !model.isCustom) },
-    { label: copy.remoteCustomModels, items: models.filter((model) => model.isRemote && model.isCustom) },
+    { key: 'auto', label: '', items: [{ id: '__auto__', name: copy.auto } as AgentModel] },
+    ...groupModelsBySource(models).map((group) => ({ key: group.key, label: modelGroupTitle(group, copy), items: group.models })),
   ].filter((group) => group.items.length)
   return <div ref={ref} className="relative flex min-w-0 items-center gap-2">
     <button type="button" className="flex h-9 min-w-0 max-w-52 items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-1 text-left text-[var(--text-soft)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" title={modelLabel(shown, copy)} aria-expanded={open} onClick={() => { const next = !open; setOpen(next); if (next) void onReload() }}>
@@ -368,7 +367,7 @@ function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwa
       {loading && !models.length && <div className="px-4 py-3 text-sm text-[var(--text-faint)]">{copy.connectingModels}</div>}
       {error && <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"><span className="min-w-0 truncate" title={error}>{copy.modelsLoadFailed}</span><button type="button" className="shrink-0 rounded-lg border border-current bg-transparent px-2 py-1 text-xs" onClick={() => void onReload()}>{copy.retry}</button></div>}
       {!loading && !error && !models.length && <div className="px-4 pb-3 text-sm text-[var(--text-faint)]">{copy.noModelsAvailable}</div>}
-      {groups.map((group) => <section key={group.label || 'auto'} className="mb-3 last:mb-0">
+      {groups.map((group) => <section key={group.key} className="mb-3 last:mb-0">
         {group.label && <div className="px-4 pb-2 pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-faint)]">{group.label}</div>}
         <div className="space-y-0.5">{group.items.map((model) => { const isAuto = model.id === '__auto__'; const id = isAuto ? null : model.id; const active = selectedModelId === id; const modelContextWindow = model.contextWindowSize; return <button key={model.id} type="button" title={model.description || ''} className={`flex h-10 w-full items-center gap-2.5 rounded-lg border-0 px-4 text-left outline-none transition ${active ? 'bg-[var(--surface-muted)]' : 'bg-transparent hover:bg-[var(--surface-hover)]'}`} onClick={() => { onSelect(id); setOpen(false) }}>
           <Icon name={model.isVisionLanguage ? 'vision' : 'text'} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{isAuto ? copy.auto : modelLabel(model, copy, true)}</span><span className="grid h-4 w-4 shrink-0 place-items-center">{active && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className="w-24 shrink-0 text-right text-xs tabular-nums text-[var(--text-faint)]" title={!isAuto && modelContextWindow ? `${copy.contextWindow}: ${modelContextWindow.toLocaleString()}` : undefined}>{isAuto ? '' : formatCompactCount(modelContextWindow)}</span>

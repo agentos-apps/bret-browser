@@ -12,6 +12,9 @@ export type AgentSession = {
   updatedAt: number
 }
 
+/** 模型来源，取值与 agentos-sdk-ts 的 ModelSource 一致。 */
+export type AgentModelSource = 'local' | 'platform' | 'custom' | 'app'
+
 export type AgentModel = {
   id: string
   name?: string
@@ -20,6 +23,12 @@ export type AgentModel = {
   contextWindowSize?: number
   isRemote?: boolean
   isCustom?: boolean
+  /** 模型来源；缺失时由 isRemote / isCustom 推导。 */
+  source?: AgentModelSource
+  /** 仅 app 模型：注册该模型的 app 的 bundleId。 */
+  appBundleId?: string
+  /** 仅 app 模型：注册该模型的 app 的可读名称。 */
+  appName?: string
   isVisionLanguage?: boolean
   supportsTextInference?: boolean
 }
@@ -116,6 +125,8 @@ export const COPY = {
     localModels: 'Local',
     remoteSystemModels: 'Remote · System',
     remoteCustomModels: 'Remote · Custom',
+    appModels: 'App',
+    appModelGroup: 'App · {appName}',
     contextWindow: 'Context window size',
     noModelsAvailable: 'No models available',
     connectingModels: 'Connecting...',
@@ -172,6 +183,8 @@ export const COPY = {
     localModels: '本地',
     remoteSystemModels: '远端 · 系统',
     remoteCustomModels: '远端 · 自定义',
+    appModels: '应用',
+    appModelGroup: '应用 · {appName}',
     contextWindow: '上下文窗口大小',
     noModelsAvailable: '暂无可用模型',
     connectingModels: '正在连接…',

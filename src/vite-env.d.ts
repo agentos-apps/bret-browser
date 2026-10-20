@@ -83,6 +83,12 @@ type ChromeTransitionCoverPayload = {
   color: string;
 };
 
+interface AgentOSBridge {
+  getConnectionSnapshot: () => Promise<unknown>;
+  reconnect: () => Promise<void>;
+  subscribe: (listener: (snapshot: unknown) => void) => () => void;
+}
+
 declare global {
 interface Window {
   agentosAPI?: AgentOSBridge
@@ -192,6 +198,7 @@ interface Window {
     listDocumentConverterTools: () => Promise<DocumentConverterToolOption[]>
   }
   __BRET_SETTINGS__?: BrowserSettings
+  agentosAPI?: AgentOSBridge
   agentAPI: {
     readPage: () => Promise<{
       url: string;
@@ -323,6 +330,9 @@ interface Window {
       description?: string
       isRemote?: boolean
       isCustom?: boolean
+      source?: 'local' | 'platform' | 'custom' | 'app'
+      appBundleId?: string
+      appName?: string
       contextWindowSize?: number
       isVisionLanguage: boolean
       supportsTextInference: boolean

@@ -56,6 +56,36 @@ describe('documentConverterTool', () => {
     ])
   })
 
+  it('reads namespace/version from SDK 2.x server metadata', async () => {
+    const sdk = {
+      listTools: vi.fn(async () => [{
+        id: 'markitdown-2',
+        host: '127.0.0.1',
+        port: 9010,
+        status: 'running',
+        server: {
+          namespace: 'native',
+          name: 'opentool-server-markitdown',
+          version: '0.3.0',
+        },
+      }]),
+      loadTool: vi.fn(),
+    }
+
+    await expect(listDocumentConverterTools(sdk as never)).resolves.toEqual([
+      {
+        id: 'markitdown-2',
+        label: 'native/opentool-server-markitdown:0.3.0',
+        status: 'running',
+        server: {
+          repo: 'native',
+          name: 'opentool-server-markitdown',
+          tag: '0.3.0',
+        },
+      },
+    ])
+  })
+
   it('loads the selected tool as an AgentOS OpenSpec', async () => {
     const sdk = createSdk()
 

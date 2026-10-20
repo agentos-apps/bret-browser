@@ -23,5 +23,6 @@
     },
   },
   "include": ["src", "electron", "shared"],
+  "exclude": ["electron/tests"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
