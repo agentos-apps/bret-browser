@@ -110,6 +110,16 @@ export function groupModelsBySource(models: readonly AgentModel[]): ModelGroup[]
   return groups
 }
 
+/**
+ * 分组标题是否以全大写样式展示。
+ *
+ * 本地 / 远端分组的标题是固定文案，沿用大写小标题样式；app 分组的标题包含用户可见的
+ * app 名称，必须保持其原始大小写，不能被 CSS `text-transform: uppercase` 改写。
+ */
+export function isModelGroupTitleUppercase(group: Pick<ModelGroup, 'source'>): boolean {
+  return group.source !== 'app'
+}
+
 /** 分组标题：app 分组显示 `App · {appName}`，没有任何标识时退回通用的「应用」。 */
 export function modelGroupTitle(group: ModelGroup, copy: Pick<AgentCopy, 'localModels' | 'remoteSystemModels' | 'remoteCustomModels' | 'appModels' | 'appModelGroup'>): string {
   switch (group.source) {

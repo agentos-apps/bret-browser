@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COPY, type AgentModel } from './data'
-import { groupModelsBySource, modelGroupTitle, resolveModelSource } from './modelGroups'
+import { groupModelsBySource, isModelGroupTitleUppercase, modelGroupTitle, resolveModelSource } from './modelGroups'
 
 function model(id: string, extra: Partial<AgentModel> = {}): AgentModel {
   return { id, name: id, ...extra }
@@ -157,5 +157,33 @@ describe('modelGroupTitle', () => {
     const [group] = groupModelsBySource([model('a', { source: 'app', appBundleId: 'com.x', appName: 'Cost $& $1 App' })])
 
     expect(modelGroupTitle(group, COPY.en)).toBe('App · Cost $& $1 App')
+  })
+
+  it('keeps the original letter case of the app name in the title', () => {
+    const groups = groupModelsBySource([
+      model('a', { source: 'app', appBundleId: 'com.mlx', appName: 'MLX Model Manager' }),
+      model('b', { source: 'app', appBundleId: 'com.beta', appName: 'beta Notes' }),
+    ])
+
+    expect(groups.map((group) => modelGroupTitle(group, COPY.en))).toEqual(['App · beta Notes', 'App · MLX Model Manager'])
+    expect(groups.map((group) => modelGroupTitle(group, COPY['zh-CN']))).toEqual(['应用 · beta Notes', '应用 · MLX Model Manager'])
+  })
+})
+
+describe('isModelGroupTitleUppercase', () => {
+  it('never forces the app group title to upper case, so the app name keeps its original case', () => {
+    const [group] = groupModelsBySource([model('a', { source: 'app', appBundleId: 'com.mlx', appName: 'MLX Model Manager' })])
+
+    expect(isModelGroupTitleUppercase(group)).toBe(false)
+  })
+
+  it('keeps the upper-case small-title style for the fixed local and remote groups', () => {
+    const groups = groupModelsBySource([
+      model('l', { source: 'local' }),
+      model('p', { source: 'platform' }),
+      model('c', { source: 'custom' }),
+    ])
+
+    expect(groups.map((group) => isModelGroupTitleUppercase(group))).toEqual([true, true, true])
   })
 })
