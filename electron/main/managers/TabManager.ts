@@ -2313,6 +2313,7 @@ export class TabManager {
   private isSupportedNavigationUrl(url: string) {
     const lower = url.toLowerCase()
     return (
+      lower === 'about:blank' ||
       lower.startsWith('http:') ||
       lower.startsWith('https:') ||
       lower.startsWith('file:') ||
@@ -2415,6 +2416,10 @@ export class TabManager {
   }
 
   private resolveTargetUrl(inputUrl: string): { loadUrl: string; displayUrl: string } {
+    if (inputUrl.toLowerCase() === 'about:blank') {
+      return { loadUrl: inputUrl, displayUrl: inputUrl }
+    }
+
     const internal = this.resolveInternalPageUrl(inputUrl)
     if (internal) {
       return internal
