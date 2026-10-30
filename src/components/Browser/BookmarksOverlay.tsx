@@ -538,6 +538,7 @@ export function BookmarksOverlay({ payload, viewport, onClose, contained = false
               <input
                 ref={titleInputRef}
                 value={dialogState.title}
+                spellCheck={false}
                 onChange={(event) => {
                   const nextTitle = event.target.value
                   setDialogState((current) => current ? { ...current, title: nextTitle } : current)
@@ -555,6 +556,7 @@ export function BookmarksOverlay({ payload, viewport, onClose, contained = false
                 </label>
                 <input
                   value={dialogState.url}
+                  spellCheck={false}
                   onChange={(event) => {
                     const nextUrl = event.target.value
                     setDialogState((current) => current && (current.mode === 'edit-bookmark' || current.mode === 'add-bookmark')
