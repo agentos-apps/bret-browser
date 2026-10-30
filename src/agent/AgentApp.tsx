@@ -9,15 +9,12 @@ import {
   mapSession,
   mergeStreamContent,
   processMessagesToStages,
-  readFennFileDrag,
-  readFennFilesAsAttachments,
   readFilesAsAttachments,
   type AgentCopy,
   type AgentMessage,
   type AgentModel,
   type AgentSession,
   type Attachment,
-  type FennFileDragItem,
   type HistoryMessage,
   type ProcessStage,
   type ToolCallStage,
@@ -1226,11 +1223,6 @@ export default function AgentApp() {
     const next = await readFilesAsAttachments(files).catch(() => [])
     if (next.length) setAttachments((current) => current.concat(next))
   }
-  const addFennFiles = async (files: FennFileDragItem[]) => {
-    if (!canAttachImages || sessionExpired) return
-    const next = await readFennFilesAsAttachments(files).catch(() => [])
-    if (next.length) setAttachments((current) => current.concat(next))
-  }
   const openLink = (href: string) => {
     if (agentApi?.openUrlInNewTab) agentApi.openUrlInNewTab(href, { openSidebar: true })
     else if (browserApi?.createTab) browserApi.createTab(href)
@@ -1288,7 +1280,7 @@ export default function AgentApp() {
         {messages.map((message) => <MessageView key={message.id} message={message} copy={copy} now={now} surface={surface} resourceBaseUrl={resourceBaseUrl} onPreview={setPreview} onLoadEarlier={() => historyHasMore && activeSessionId && void loadSessionHistory(activeSessionId, historyPage + 1, true)} onLoadProcess={(item) => void loadHistoryProcess(item)} onOpenLink={openLink}/>) }
       </div>
       <div className="relative shrink-0 px-3 pb-3 pt-2">
-        <form className="mx-auto max-w-6xl rounded-[22px] border border-[var(--line)] bg-[var(--panel-strong)] px-4 pb-3 pt-3 shadow-[0_1px_3px_rgba(15,23,42,0.06)] transition focus-within:border-[var(--line-strong)]" onSubmit={(event) => { event.preventDefault(); isLoading ? void stopRun() : void sendMessage() }} onDragOver={(event) => { if (canAttachImages) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }} onDrop={(event) => { event.preventDefault(); const fenn = readFennFileDrag(event.dataTransfer); if (fenn) void addFennFiles(fenn.files); else void addFiles(event.dataTransfer.files) }}>
+        <form className="mx-auto max-w-6xl rounded-[22px] border border-[var(--line)] bg-[var(--panel-strong)] px-4 pb-3 pt-3 shadow-[0_1px_3px_rgba(15,23,42,0.06)] transition focus-within:border-[var(--line-strong)]" onSubmit={(event) => { event.preventDefault(); isLoading ? void stopRun() : void sendMessage() }} onDragOver={(event) => { if (canAttachImages) event.preventDefault() }} onDrop={(event) => { event.preventDefault(); void addFiles(event.dataTransfer.files) }}>
           <textarea ref={textareaRef} rows={COMPOSER_MIN_ROWS} className="block h-12 min-h-12 max-h-60 w-full resize-none overflow-y-hidden border-0 bg-transparent p-0 text-[13px] leading-6 outline-none placeholder:text-[var(--text-faint)]" value={composer} disabled={sessionExpired} aria-label="输入消息" placeholder={sessionExpired ? copy.sessionExpiredPlaceholder : copy.composerPlaceholder} onChange={(event) => setComposer(event.target.value)} onCompositionStart={() => { composingRef.current = true }} onCompositionEnd={() => { composingRef.current = false }} onPaste={(event) => { if (!canAttachImages) return; const files = Array.from(event.clipboardData.items).filter((item) => item.kind === 'file' && item.type.startsWith('image/')).map((item) => item.getAsFile()).filter((file): file is File => Boolean(file)); if (files.length) { event.preventDefault(); void addFiles(files) } }} onKeyDown={(event) => { if (event.nativeEvent.isComposing || composingRef.current || event.keyCode === 229) return; if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); isLoading ? void stopRun() : void sendMessage() } }}/>
           {!!attachments.length && <div className="mt-3 flex flex-wrap gap-2">{attachments.map((attachment) => <div key={attachment.id} className="group relative h-16 w-16 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface-soft)]"><button type="button" className="h-full w-full border-0 bg-transparent p-0" onClick={() => setPreview({ url: attachment.dataUrl, name: attachment.name })}><img className="h-full w-full object-cover" src={attachment.dataUrl} alt={attachment.name}/></button><button type="button" className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full border-0 bg-black/65 p-0 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100" onClick={() => setAttachments((current) => current.filter((item) => item.id !== attachment.id))}><Icon name="close" className="h-3 w-3"/></button></div>)}</div>}
           <div className="mt-2 flex min-h-10 items-center justify-between gap-4">
