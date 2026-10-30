@@ -76,12 +76,6 @@ type ChromeTransitionCoverPayload = {
   color: string;
 };
 
-interface AgentOSBridge {
-  getConnectionSnapshot: () => Promise<unknown>;
-  reconnect: () => Promise<void>;
-  subscribe: (listener: (snapshot: unknown) => void) => () => void;
-}
-
 declare global {
 interface Window {
   // expose in the `electron/preload/index.ts`
@@ -190,7 +184,6 @@ interface Window {
     listDocumentConverterTools: () => Promise<DocumentConverterToolOption[]>
   }
   __BRET_SETTINGS__?: BrowserSettings
-  agentosAPI?: AgentOSBridge
   agentAPI: {
     readPage: () => Promise<{
       url: string;
