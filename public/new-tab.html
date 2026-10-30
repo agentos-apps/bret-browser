@@ -582,7 +582,8 @@
 
     <script>
       const BUILTIN_AGENTOS_SHORTCUT_ID = 'agentos'
-      const BUILTIN_AGENTOS_SHORTCUT_FAVICON = 'https://www.agent-os.net/assets/images/agentos-desktop-logo.png'
+      const BUILTIN_AGENTOS_SHORTCUT_FAVICON = 'agentos-icon.png'
+      const BUILTIN_AGENTOS_REMOTE_FAVICON = 'https://www.agent-os.net/assets/images/agentos-desktop-logo.png'
       const BUILTIN_AGENTOS_SHORTCUT = {
         id: BUILTIN_AGENTOS_SHORTCUT_ID,
         name: 'AgentOS',
@@ -868,8 +869,8 @@
       }
 
       const KNOWN_FAVICONS = {
-        'agent-os.net': BUILTIN_AGENTOS_SHORTCUT_FAVICON,
-        'www.agent-os.net': BUILTIN_AGENTOS_SHORTCUT_FAVICON,
+        'agent-os.net': BUILTIN_AGENTOS_REMOTE_FAVICON,
+        'www.agent-os.net': BUILTIN_AGENTOS_REMOTE_FAVICON,
       }
 
       const getFaviconCandidates = (shortcut) => {
@@ -900,10 +901,23 @@
         }
 
         if (isBuiltinAgentOSShortcut(shortcut)) {
+          const fallback = createFallbackIcon(shortcut, false)
           const icon = document.createElement('img')
-          icon.src = BUILTIN_AGENTOS_SHORTCUT_FAVICON
           icon.alt = shortcut.name
+          icon.addEventListener('error', () => {
+            if (wrapper.contains(icon)) wrapper.replaceChild(fallback, icon)
+          })
           wrapper.appendChild(icon)
+          icon.src = BUILTIN_AGENTOS_SHORTCUT_FAVICON
+
+          const remoteIcon = new Image()
+          remoteIcon.alt = shortcut.name
+          remoteIcon.referrerPolicy = 'no-referrer'
+          remoteIcon.addEventListener('load', () => {
+            const currentIcon = wrapper.contains(icon) ? icon : wrapper.contains(fallback) ? fallback : null
+            if (currentIcon) wrapper.replaceChild(remoteIcon, currentIcon)
+          })
+          remoteIcon.src = BUILTIN_AGENTOS_REMOTE_FAVICON
           return wrapper
         }
 

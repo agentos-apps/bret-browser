@@ -15,7 +15,6 @@ export type NewTabShortcut = {
 
 export const BUILTIN_AGENTOS_SHORTCUT_ID = 'agentos'
 export const BUILTIN_AGENTOS_SHORTCUT_URL = 'https://www.agent-os.net'
-export const BUILTIN_AGENTOS_FAVICON_URL = 'https://www.agent-os.net/assets/images/agentos-desktop-logo.png'
 export const BUILTIN_AGENTOS_SHORTCUT: NewTabShortcut = {
   id: BUILTIN_AGENTOS_SHORTCUT_ID,
   name: 'AgentOS',
