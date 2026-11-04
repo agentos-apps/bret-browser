@@ -868,8 +868,7 @@ export class TabManager {
       skipInitialLoad?: boolean
     },
   ) {
-    // 默认打开新标签页
-    const resolvedTarget = this.resolveTargetUrl(url || this.newTabUrl)
+    const resolvedTarget = this.resolveTargetUrl(url || this.configuredHomePageUrl())
     if (!options?.view && this.isAgentPageUrl(resolvedTarget.displayUrl)) {
       const existingAgentTab = this.findAgentPageTab()
       if (existingAgentTab) {
@@ -2415,9 +2414,27 @@ export class TabManager {
     }
   }
 
+  private configuredHomePageUrl() {
+    const homePage = this.browserSettings.homePage.trim()
+    return homePage || DEFAULT_BROWSER_SETTINGS.homePage
+  }
+
+  private isBuiltinNewTabUrl(url: string) {
+    try {
+      const parsed = new URL(url.trim())
+      return parsed.protocol === 'bret:' && parsed.hostname.toLowerCase() === 'newtab'
+    } catch {
+      return false
+    }
+  }
+
   private resolveTargetUrl(inputUrl: string): { loadUrl: string; displayUrl: string } {
     if (inputUrl.toLowerCase() === 'about:blank') {
       return { loadUrl: inputUrl, displayUrl: inputUrl }
+    }
+
+    if (this.isBuiltinNewTabUrl(inputUrl)) {
+      return { loadUrl: this.newTabUrl, displayUrl: this.newTabUrl }
     }
 
     const internal = this.resolveInternalPageUrl(inputUrl)

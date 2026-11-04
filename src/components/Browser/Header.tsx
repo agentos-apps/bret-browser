@@ -653,6 +653,21 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                   <img src={item.icon} className="w-[13px] h-[13px] opacity-70" alt={item.alt} />
                 </button>
               ))}
+              <button
+                type="button"
+                title={t('header.home')}
+                aria-label={t('header.home')}
+                disabled={activeTabId === null}
+                className={`w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent text-[var(--text-soft)] ${activeTabId === null ? 'cursor-default opacity-40' : 'hover:bg-[var(--surface-soft)]'}`}
+                onClick={() => {
+                  if (activeTabId === null) return
+                  window.browserAPI?.navigate(activeTabId, browserSettings?.homePage?.trim() || 'bret://newtab')
+                }}
+              >
+                <svg className="w-[14px] h-[14px] opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z" />
+                </svg>
+              </button>
             </div>
 
             <div ref={omniboxContainerRef} className="flex-1">

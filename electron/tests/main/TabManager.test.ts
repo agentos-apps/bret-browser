@@ -325,6 +325,28 @@ describe('TabManager', () => {
     expect(broadcastToUI).toHaveBeenCalledWith('tab:active', { id: 1 })
   })
 
+  it('未指定地址时打开设置里的主页', () => {
+    const { manager } = createManager()
+
+    const tab = manager.createTab()
+
+    expect(tab.url).toBe('https://example.com')
+    expect(tab.view.webContents.loadURL).toHaveBeenCalledWith('https://example.com')
+  })
+
+  it('主页设为 bret://newtab 时打开内置新标签页', () => {
+    const { manager } = createManager()
+    manager.updateBrowserSettings({ homePage: 'bret://newtab' })
+
+    const tab = manager.createTab()
+
+    expect(tab.url).toMatch(/\/new-tab\.html$/)
+    expect(tab.view.webContents.loadURL).toHaveBeenCalledWith(expect.stringMatching(/\/new-tab\.html$/))
+
+    manager.loadURL(tab.id, 'bret://newtab')
+    expect(tab.url).toMatch(/\/new-tab\.html$/)
+  })
+
   it('按标签页隔离并在切换时恢复侧边栏状态', () => {
     const { manager } = createManager()
     const onActiveTabChanged = vi.fn()
