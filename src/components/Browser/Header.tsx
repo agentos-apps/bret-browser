@@ -7,6 +7,7 @@ import { Omnibox } from './Omnibox';
 import imgRefresh from '../../assets/images/refresh.svg';
 import imgForwardArrow from '../../assets/images/forward-arrow.svg';
 import imgBackArrow from '../../assets/images/back-arrow.svg';
+import imgHome from '../../assets/images/home.svg';
 import imgClose from '../../assets/images/close.svg';
 import imgSparkleAssistant from '../../assets/images/sparkle-assistant.svg';
 import { useI18n } from '@/settings/browserPreferences';
@@ -642,32 +643,34 @@ export const Header: React.FC<HeaderProps> = ({ tabs, activeTabId, onHeightChang
                 { icon: imgBackArrow, alt: t('header.back'), disabled: !activeTab?.canGoBack, action: () => activeTabId && window.browserAPI?.goBack(activeTabId) },
                 { icon: imgForwardArrow, alt: t('header.forward'), disabled: !activeTab?.canGoForward, action: () => activeTabId && window.browserAPI?.goForward(activeTabId) },
                 { icon: imgRefresh, alt: t('header.reload'), disabled: false, action: () => activeTabId && window.browserAPI?.reload(activeTabId) },
+                {
+                  icon: imgHome,
+                  alt: t('header.home'),
+                  iconClassName: '-translate-y-px',
+                  disabled: activeTabId === null,
+                  action: () => {
+                    if (activeTabId === null) return
+                    window.browserAPI?.navigate(activeTabId, browserSettings?.homePage?.trim() || 'bret://newtab')
+                  },
+                },
               ].map((item) => (
                 <button
                   key={item.alt}
                   type="button"
+                  title={item.alt}
+                  aria-label={item.alt}
                   disabled={item.disabled}
                   className={`w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent ${item.disabled ? 'cursor-default opacity-40' : 'hover:bg-[var(--surface-soft)]'}`}
                   onClick={item.action}
                 >
-                  <img src={item.icon} className="w-[13px] h-[13px] opacity-70" alt={item.alt} />
+                  <img
+                    src={item.icon}
+                    className={`block w-[13px] h-[13px] opacity-70 ${'iconClassName' in item ? item.iconClassName : ''}`}
+                    alt=""
+                    aria-hidden="true"
+                  />
                 </button>
               ))}
-              <button
-                type="button"
-                title={t('header.home')}
-                aria-label={t('header.home')}
-                disabled={activeTabId === null}
-                className={`w-8 h-8 flex items-center justify-center rounded-full border border-transparent bg-transparent text-[var(--text-soft)] ${activeTabId === null ? 'cursor-default opacity-40' : 'hover:bg-[var(--surface-soft)]'}`}
-                onClick={() => {
-                  if (activeTabId === null) return
-                  window.browserAPI?.navigate(activeTabId, browserSettings?.homePage?.trim() || 'bret://newtab')
-                }}
-              >
-                <svg className="w-[14px] h-[14px] opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z" />
-                </svg>
-              </button>
             </div>
 
             <div ref={omniboxContainerRef} className="flex-1">
