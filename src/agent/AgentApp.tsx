@@ -757,12 +757,21 @@ export default function AgentApp() {
     return historyLoaded
   }
   const createDraftSession = (options: { manual?: boolean } = { manual: true }) => {
-    manualDraftRef.current = options.manual !== false
-    if (typeof pageContextRef.current?.tabId === 'number') manualDraftByTabIdRef.current.set(pageContextRef.current.tabId, manualDraftRef.current)
-    streamCleanupRef.current?.(); streamCleanupRef.current = null; activeRunIdRef.current = null
-    saveDraft(); saveScroll(); setIsLoading(false); setSessionExpired(false); updateDraftSessionView(true)
-    activeSessionIdRef.current = null; setActiveSessionId(null); updateMessages([]); updateLastUsageTotalTokens(null)
-    restoreDraft(null); restoreScroll(null); requestAnimationFrame(() => textareaRef.current?.focus())
+    void (async () => {
+      if (surface === 'sidebar' && activeRunIdRef.current) {
+        await stopRun()
+      } else {
+        streamCleanupRef.current?.()
+        streamCleanupRef.current = null
+        activeRunIdRef.current = null
+        setIsLoading(false)
+      }
+      manualDraftRef.current = options.manual !== false
+      if (typeof pageContextRef.current?.tabId === 'number') manualDraftByTabIdRef.current.set(pageContextRef.current.tabId, manualDraftRef.current)
+      saveDraft(); saveScroll(); setSessionExpired(false); updateDraftSessionView(true)
+      activeSessionIdRef.current = null; setActiveSessionId(null); updateMessages([]); updateLastUsageTotalTokens(null)
+      restoreDraft(null); restoreScroll(null); requestAnimationFrame(() => textareaRef.current?.focus())
+    })()
   }
   useEffect(() => {
     if (surface !== 'sidebar') return
@@ -954,7 +963,14 @@ export default function AgentApp() {
       }).catch(() => ({ ok: false, error: 'resume_failed' }))
       if (!result?.ok) {
         updateMessages((current) => current.concat({ id: `resume-failed-${Date.now()}`, role: 'assistant', displayType: 'assistant', content: '无法打开该会话最后访问的网站，指令尚未发送。', timestamp: Date.now() }))
+        return
       }
+      setComposer('')
+      composerRef.current = ''
+      setAttachments([])
+      attachmentsRef.current = []
+      draftsRef.current[viewStorageKey(activeSessionIdRef.current)] = { text: '', attachments: [] }
+      saveDraft()
       return
     }
     if (!agentApi?.startRun) {
@@ -1218,6 +1234,7 @@ export default function AgentApp() {
   const resourceBaseUrl = pageContext?.url || activeSession?.lastPageUrl
   const filteredSessions = sessions.filter((session) => session.title.toLowerCase().includes(searchQuery.trim().toLowerCase()))
   const showSidebar = surface === 'fullpage' && !isNarrow && !sidebarHidden
+  const newSessionAriaLabel = surface === 'sidebar' ? copy.newSessionAriaSidebar : copy.newSessionAriaFullpage
   const addFiles = async (files: FileList | File[]) => {
     if (!canAttachImages || sessionExpired) return
     const next = await readFilesAsAttachments(files).catch(() => [])
@@ -1249,7 +1266,7 @@ export default function AgentApp() {
       <aside className="flex h-full shrink-0 flex-col gap-3 rounded-[18px] bg-[var(--sidebar)] p-3 shadow-[var(--shadow-soft)]" style={{ width: sidebarWidth }}>
         <div className="flex items-center gap-2">
           <button className="agent-icon-button" type="button" aria-label="折叠侧边栏" onClick={() => setSidebarHidden(true)}><Icon name="sidebar"/></button>
-          <button className="agent-icon-button" type="button" aria-label="新建会话" onClick={() => createDraftSession()}><Icon name="compose"/></button>
+          <button className="agent-icon-button" type="button" aria-label={newSessionAriaLabel} data-tooltip={newSessionAriaLabel} onClick={() => createDraftSession()}><Icon name="compose"/></button>
           <label className="ml-auto flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl bg-[var(--surface-soft)] px-2.5 text-[var(--text-soft)]"><Icon name="search" className="h-4 w-4"/><input className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm outline-none" type="search" value={searchQuery} placeholder={copy.searchPlaceholder} onChange={(event) => setSearchQuery(event.target.value)}/></label>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -1271,7 +1288,7 @@ export default function AgentApp() {
     <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-[var(--panel)] shadow-[var(--shadow)] max-[560px]:rounded-none">
       <div className="flex h-12 shrink-0 items-center justify-between px-3 pt-1">
         <div className="flex min-w-0 items-center gap-2">
-          {(surface === 'sidebar' || isNarrow || sidebarHidden) && <div className="flex shrink-0 gap-1">{surface === 'fullpage' && !isNarrow && sidebarHidden && <button className="agent-icon-button" onClick={() => setSidebarHidden(false)} aria-label="展开侧边栏"><Icon name="sidebar"/></button>}<button className="agent-icon-button" onClick={() => createDraftSession()} aria-label="新建会话"><Icon name="compose"/></button></div>}
+          {(surface === 'sidebar' || isNarrow || sidebarHidden) && <div className="flex shrink-0 gap-1">{surface === 'fullpage' && !isNarrow && sidebarHidden && <button className="agent-icon-button" onClick={() => setSidebarHidden(false)} aria-label="展开侧边栏"><Icon name="sidebar"/></button>}<button className="agent-icon-button" type="button" aria-label={newSessionAriaLabel} data-tooltip={newSessionAriaLabel} onClick={() => createDraftSession()}><Icon name="compose"/></button></div>}
           {recentPageUrl && <button type="button" className="group ml-4 flex min-w-0 max-w-[min(28rem,45vw)] items-center gap-1.5 border-0 bg-transparent p-0 text-[var(--text-soft)]" title={recentPageUrl} aria-label={`${copy.openInNewTab}: ${recentPageUrl}`} onClick={() => openLink(recentPageUrl)}><Icon name="external" className="h-4 w-4 shrink-0"/><span className="truncate text-xs text-[var(--text-faint)] group-hover:underline group-hover:underline-offset-2">{recentPageUrl}</span></button>}
         </div>
         {surface === 'sidebar' && <SessionFavicon src={pageContext?.favicon} title={pageContext?.url || 'Bret Agent'} className="h-6 w-6"/>}

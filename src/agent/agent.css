@@ -91,6 +91,41 @@ button:disabled {
   .agent-icon-button {
     @apply grid h-10 w-10 shrink-0 place-items-center rounded-xl border-0 bg-transparent p-0 text-[var(--text-soft)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)];
   }
+
+  /* Native `title` tooltips are unreliable in Electron BrowserView / iframe surfaces. */
+  .agent-icon-button[data-tooltip] {
+    position: relative;
+  }
+
+  .agent-icon-button[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: 50%;
+    left: calc(100% + 8px);
+    z-index: 50;
+    max-width: min(280px, 70vw);
+    transform: translateY(-50%);
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-strong);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.45;
+    white-space: nowrap;
+    text-align: left;
+    box-shadow: var(--shadow-soft);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 120ms ease, visibility 120ms ease;
+    pointer-events: none;
+  }
+
+  .agent-icon-button[data-tooltip]:hover::after,
+  .agent-icon-button[data-tooltip]:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
+  }
 }
 
 .agent-prose {

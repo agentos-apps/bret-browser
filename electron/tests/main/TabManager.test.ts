@@ -830,4 +830,55 @@ describe('TabManager', () => {
       change: { hoveredLinkUrl: '' },
     })
   })
+
+  it('openOrActivateAssistantPageTab 复用 URL 相同的普通网页标签', () => {
+    const { manager } = createManager()
+    manager.setBrowserShortcutActions({
+      createTab: vi.fn(),
+      closeActiveTab: vi.fn(),
+      toggleActiveTabBookmark: vi.fn(),
+      showFindInPage: vi.fn(),
+      focusOmnibox: vi.fn(),
+      goBackActiveTab: vi.fn(),
+      goForwardActiveTab: vi.fn(),
+      reloadActiveTab: vi.fn(),
+      forceReloadActiveTab: vi.fn(),
+      switchToLastTab: vi.fn(),
+      switchToTabByIndex: vi.fn(),
+    })
+
+    const first = manager.createTab('https://example.com/last')
+    const loadCallsAfterCreate = first.view.webContents.loadURL.mock.calls.length
+
+    const reused = manager.openOrActivateAssistantPageTab('https://example.com/last')
+
+    expect(reused.id).toBe(first.id)
+    expect(manager.getActiveTabId()).toBe(first.id)
+    expect(manager.listTabs()).toHaveLength(1)
+    expect(first.view.webContents.loadURL.mock.calls.length).toBe(loadCallsAfterCreate)
+  })
+
+  it('openOrActivateAssistantPageTab 在无匹配 URL 时创建新标签', () => {
+    const { manager } = createManager()
+    manager.setBrowserShortcutActions({
+      createTab: vi.fn(),
+      closeActiveTab: vi.fn(),
+      toggleActiveTabBookmark: vi.fn(),
+      showFindInPage: vi.fn(),
+      focusOmnibox: vi.fn(),
+      goBackActiveTab: vi.fn(),
+      goForwardActiveTab: vi.fn(),
+      reloadActiveTab: vi.fn(),
+      forceReloadActiveTab: vi.fn(),
+      switchToLastTab: vi.fn(),
+      switchToTabByIndex: vi.fn(),
+    })
+
+    manager.createTab('https://example.com/a')
+    const second = manager.openOrActivateAssistantPageTab('https://example.com/b')
+
+    expect(manager.listTabs()).toHaveLength(2)
+    expect(second.url).toBe('https://example.com/b')
+    expect(manager.getActiveTabId()).toBe(second.id)
+  })
 })

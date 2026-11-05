@@ -13,6 +13,8 @@ import { NavigationErrorRenderer } from './tab-manager/NavigationErrorRenderer'
 import { HistoryDatabase } from './HistoryDatabase'
 import { DownloadDatabase } from './DownloadDatabase'
 import { PRELOAD_PATH } from '../constants'
+import { isAssistantSidebarAvailable } from '../utils/assistantSidebar'
+import { sanitizeAgentPageUrl } from '../../../shared/agentPageContext'
 import {
   isBookmarksBarMode,
   isBrowserLanguage,
@@ -1253,6 +1255,29 @@ export class TabManager {
 
   getTab(id: number): Tab | undefined {
     return this.tabs.get(id)
+  }
+
+  findTabByAgentPageUrl(pageUrl: string): Tab | undefined {
+    const target = sanitizeAgentPageUrl(pageUrl)
+    if (!target) return undefined
+    for (const tab of this.tabs.values()) {
+      if (this.isViewDestroyed(tab.view)) continue
+      if (!isAssistantSidebarAvailable(tab.url)) continue
+      const current = sanitizeAgentPageUrl(tab.url)
+      if (current === target) return tab
+    }
+    return undefined
+  }
+
+  openOrActivateAssistantPageTab(pageUrl: string): Tab {
+    const sanitized = sanitizeAgentPageUrl(pageUrl)
+    const url = sanitized || String(pageUrl || '').trim()
+    const existing = this.findTabByAgentPageUrl(url)
+    if (existing) {
+      this.setActiveTab(existing.id)
+      return existing
+    }
+    return this.createTab(url)
   }
 
   listTabs(): Array<{ id: number; title: string; url: string; hoveredLinkUrl?: string; favicon?: string; loadingState: TabLoadingState; securityLevel: TabSecurityLevel; securityInfo?: SiteSecurityInfo; active: boolean; canGoBack: boolean; canGoForward: boolean }> {

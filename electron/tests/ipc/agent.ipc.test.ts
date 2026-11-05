@@ -7,12 +7,12 @@ describe('registerAgentHandlers website session resume', () => {
     vi.clearAllMocks()
   })
 
-  it('opens the website in a new tab and the sidebar before queuing the chat', async () => {
+  it('opens the website in a tab and the sidebar before queuing the chat', async () => {
     const updateMetrics = vi.fn()
     const refreshLayout = vi.fn()
     const sendToSide = vi.fn()
     const sendToTop = vi.fn()
-    const createTab = vi.fn(() => ({ id: 10 }))
+    const openOrActivateAssistantPageTab = vi.fn(() => ({ id: 10 }))
     const setSidebarOpenForTab = vi.fn()
 
     registerAgentHandlers({
@@ -29,7 +29,7 @@ describe('registerAgentHandlers website session resume', () => {
       },
       viewLayoutManager: { updateMetrics },
       tabManager: {
-        createTab,
+        openOrActivateAssistantPageTab,
         setSidebarOpenForTab,
         refreshLayout,
       },
@@ -45,7 +45,7 @@ describe('registerAgentHandlers website session resume', () => {
     })
 
     expect(result).toMatchObject({ ok: true, intentId: expect.any(String), tabId: 10 })
-    expect(createTab).toHaveBeenCalledWith('https://example.com/last')
+    expect(openOrActivateAssistantPageTab).toHaveBeenCalledWith('https://example.com/last')
     expect(setSidebarOpenForTab).toHaveBeenCalledWith(10, true)
     expect(updateMetrics).toHaveBeenCalledWith({ sidebarOpen: true })
     expect(sendToSide).toHaveBeenCalledWith('sidebar:set', { open: true })
@@ -55,7 +55,7 @@ describe('registerAgentHandlers website session resume', () => {
       targetSiteKey: 'example.com',
       message: 'continue',
     }))
-    expect(createTab.mock.invocationCallOrder[0]).toBeLessThan(updateMetrics.mock.invocationCallOrder[0])
+    expect(openOrActivateAssistantPageTab.mock.invocationCallOrder[0]).toBeLessThan(updateMetrics.mock.invocationCallOrder[0])
     const resumeCallOrder = sendToSide.mock.invocationCallOrder.find((_, index) => sendToSide.mock.calls[index][0] === 'agent:sidebar-resume')
     const sidebarOpenCallOrder = sendToSide.mock.invocationCallOrder.find((_, index) => sendToSide.mock.calls[index][0] === 'sidebar:set')
     expect(sidebarOpenCallOrder as number).toBeLessThan(resumeCallOrder as number)

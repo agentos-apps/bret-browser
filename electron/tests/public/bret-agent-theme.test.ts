@@ -93,6 +93,14 @@ describe('bret-agent server-backed history', () => {
     expect(app.indexOf('if (nextContent.trim()) collapseProcess()')).toBeLessThan(app.indexOf("else if (chunk.type === 'done') finishRun(sessionId)"))
   })
 
+  it('stops the active run when starting a draft from the sidebar but not from fullpage', () => {
+    expect(app).toContain("if (surface === 'sidebar' && activeRunIdRef.current)")
+    expect(app).toContain('await stopRun()')
+    expect(app).toContain('copy.newSessionAriaSidebar')
+    expect(app).toContain('copy.newSessionAriaFullpage')
+    expect(app).toContain('data-tooltip={newSessionAriaLabel}')
+  })
+
   it('restores website sessions by site context while preserving manual new chats', () => {
     const frame = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Browser/AgentSidebarFrame.tsx'), 'utf8')
     const sideView = fs.readFileSync(path.resolve(process.cwd(), 'src/views/SideViewApp.tsx'), 'utf8')
@@ -117,6 +125,11 @@ describe('bret-agent server-backed history', () => {
     expect(app).toContain('const historyLoaded = await activateSession(resumeIntent.sessionId)')
     expect(app).toContain('await sendMessage(resumeIntent.message')
     expect(app).toContain("type: 'bret:sidebar-resume:consumed'")
+  })
+
+  it('clears the fullpage composer after handing a site-bound message to the sidebar', () => {
+    expect(app).toContain('resumeSessionInSidebar')
+    expect(app).toContain("draftsRef.current[viewStorageKey(activeSessionIdRef.current)] = { text: '', attachments: [] }")
   })
 
   it('shows website favicons in the header and fullpage session list', () => {

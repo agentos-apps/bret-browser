@@ -129,7 +129,7 @@ export function registerAgentHandlers(context: ManagerContext) {
       attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
     }
 
-    const targetTab = context.tabManager.createTab(targetUrl)
+    const targetTab = context.tabManager.openOrActivateAssistantPageTab(targetUrl)
     openSidebar(targetTab.id)
     context.shellViewManager?.sendToSide('agent:sidebar-resume', intent)
     return { ok: true, intentId: intent.intentId, tabId: targetTab.id }
