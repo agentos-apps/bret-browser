@@ -1,7 +1,14 @@
-import { ipcMain } from 'electron'
+import { clipboard, dialog, ipcMain, nativeImage } from 'electron'
+import { writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import { ensureError } from 'agentos-sdk-ts'
 import type { ManagerContext } from '../types'
 import { getMainDebugLogPath, logMainError, logMainInfo } from '../utils/logger'
+import {
+  configureTakeScreenshotPrompt,
+  resolveTakeScreenshotPrompt,
+  type TakeScreenshotUserActionResult,
+} from './takeScreenshotPromptBridge'
 import {
   createAgentPageContext,
   normalizeAgentSiteKey,
@@ -9,10 +16,25 @@ import {
   type AgentSidebarResumeIntent,
 } from '../../../shared/agentPageContext'
 
+function bufferFromPngDataUrl(dataUrl: string): Buffer | null {
+  const prefix = 'data:image/png;base64,'
+  if (!dataUrl.startsWith(prefix)) return null
+  const b64 = dataUrl.slice(prefix.length).trim()
+  if (!b64) return null
+  try {
+    return Buffer.from(b64, 'base64')
+  } catch {
+    return null
+  }
+}
+
 /**
  * 注册 Agent 相关的 IPC 处理器
  */
 export function registerAgentHandlers(context: ManagerContext) {
+  configureTakeScreenshotPrompt((channel, payload) => {
+    context.shellViewManager?.sendToSide(channel, payload)
+  })
   const resolveEventUrl = (event: Electron.IpcMainInvokeEvent) => {
     const frameUrl = typeof event.senderFrame?.url === 'string' ? event.senderFrame.url : ''
     if (frameUrl) return frameUrl
@@ -155,5 +177,69 @@ export function registerAgentHandlers(context: ManagerContext) {
   ipcMain.handle('agent:run:snapshot', async (_, runId?: string) => {
     if (!runId) return null
     return context.localAgentService?.getRunSnapshot(runId) || null
+  })
+
+  ipcMain.handle('agent:take-screenshot-prompt:result', (_, payload?: unknown) => {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false }
+    const record = payload as { requestId?: unknown; result?: unknown }
+    const requestId = typeof record.requestId === 'string' ? record.requestId.trim() : ''
+    if (!requestId) return { ok: false }
+    const resultPayload = record.result
+    if (!resultPayload || typeof resultPayload !== 'object' || Array.isArray(resultPayload)) {
+      return { ok: resolveTakeScreenshotPrompt(requestId, { choice: 'skip' }) }
+    }
+    const r = resultPayload as { choice?: unknown; detail?: unknown; savedPath?: unknown }
+    const choice = r.choice === 'copy' || r.choice === 'save' || r.choice === 'cancel' || r.choice === 'skip'
+      ? r.choice
+      : 'skip'
+    const detail = typeof r.detail === 'string' ? r.detail : undefined
+    const savedPath = typeof r.savedPath === 'string' ? r.savedPath : undefined
+    const normalized: TakeScreenshotUserActionResult = { choice, ...(detail ? { detail } : {}), ...(savedPath ? { savedPath } : {}) }
+    return { ok: resolveTakeScreenshotPrompt(requestId, normalized) }
+  })
+
+  ipcMain.handle('agent:take-screenshot:copy', async (_, dataUrl?: string) => {
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
+      return { ok: false, error: 'invalid_data_url' }
+    }
+    try {
+      const image = nativeImage.createFromDataURL(dataUrl)
+      if (image.isEmpty()) {
+        const buf = bufferFromPngDataUrl(dataUrl)
+        if (!buf) return { ok: false, error: 'decode_failed' }
+        clipboard.writeImage(nativeImage.createFromBuffer(buf))
+      } else {
+        clipboard.writeImage(image)
+      }
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: ensureError(error).message }
+    }
+  })
+
+  ipcMain.handle('agent:take-screenshot:save', async (_event, dataUrl?: string) => {
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
+      return { canceled: true, error: 'invalid_data_url' }
+    }
+    const parent = context.win ?? undefined
+    const defaultPath = `bret-screenshot-${new Date().toISOString().replace(/[:.]/g, '-')}.png`
+    const { canceled, filePath } = await dialog.showSaveDialog(parent, {
+      title: '保存截图',
+      defaultPath,
+      filters: [{ name: 'PNG', extensions: ['png'] }],
+    })
+    if (canceled || !filePath) {
+      return { canceled: true }
+    }
+    const buffer = bufferFromPngDataUrl(dataUrl)
+    if (!buffer) {
+      return { canceled: true, error: 'decode_failed', path: filePath }
+    }
+    try {
+      await writeFile(filePath, buffer)
+      return { canceled: false, path: filePath }
+    } catch (error) {
+      return { canceled: true, error: ensureError(error).message, path: filePath }
+    }
   })
 }

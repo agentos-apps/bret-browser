@@ -400,6 +400,13 @@ interface Window {
         }
       }
     }) => void) => () => void
+    onTakeScreenshotPrompt: (listener: (payload: { requestId: string; dataUrl: string }) => void) => () => void
+    takeScreenshotPromptRespond: (payload: {
+      requestId: string
+      result: { choice: 'skip' | 'copy' | 'save' | 'cancel'; detail?: string; savedPath?: string }
+    }) => Promise<{ ok: boolean }>
+    takeScreenshotCopyToClipboard: (dataUrl: string) => Promise<{ ok: boolean; error?: string }>
+    takeScreenshotSaveAsFile: (dataUrl: string) => Promise<{ canceled: boolean; path?: string; error?: string }>
   }
 }
 }

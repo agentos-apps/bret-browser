@@ -297,6 +297,14 @@ const agentBridge = {
   stopRun: (runId?: string) => ipcRenderer.invoke('agent:run:stop', runId),
   getRunSnapshot: (runId: string) => ipcRenderer.invoke('agent:run:snapshot', runId),
   onStreamEvent: (listener: (payload: unknown) => void) => onIpcEvent('agent:stream-event', listener),
+  onTakeScreenshotPrompt: (listener: (payload: { requestId: string; dataUrl: string }) => void) =>
+    onIpcEvent('agent:take-screenshot-prompt', listener),
+  takeScreenshotPromptRespond: (payload: {
+    requestId: string
+    result: { choice: 'skip' | 'copy' | 'save' | 'cancel'; detail?: string; savedPath?: string }
+  }) => ipcRenderer.invoke('agent:take-screenshot-prompt:result', payload),
+  takeScreenshotCopyToClipboard: (dataUrl: string) => ipcRenderer.invoke('agent:take-screenshot:copy', dataUrl),
+  takeScreenshotSaveAsFile: (dataUrl: string) => ipcRenderer.invoke('agent:take-screenshot:save', dataUrl),
 }
 
 const historyBridge = {

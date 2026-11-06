@@ -3,6 +3,7 @@ import { createDevToolsMenu } from '../menus/devtools.menu'
 import { AgentExecutor } from '../managers/AgentExecutor'
 import { AgentOSAppService } from '../managers/AgentOSAppService'
 import { LocalAgentService } from '../managers/LocalAgentService'
+import { promptTakeScreenshotInUi } from '../ipc/takeScreenshotPromptBridge'
 import { ShellViewManager } from '../managers/ShellViewManager'
 import { TabManager } from '../managers/TabManager'
 import { ViewLayoutManager } from '../managers/ViewLayoutManager'
@@ -101,6 +102,7 @@ export class BrowserModeRuntime {
     const localAgentService = new LocalAgentService(agentExecutor, agentOSAppService.sdk, {
       getBrowserSettings: () => tabManager.getBrowserSettings(),
       documentConverterToolkit: agentOSAppService,
+      promptTakeScreenshotAction: promptTakeScreenshotInUi,
     })
 
     this.patchState({

@@ -154,6 +154,13 @@ function getAgentExecutionLimits(surface: AgentSurface): AgentExecutionLimits {
 type LocalAgentServiceOptions = {
   getBrowserSettings?: () => BrowserSettings
   documentConverterToolkit?: DocumentConverterToolkit
+  /**
+   * UI prompt for takeScreenshot: copy / save / skip, styled like Agent sidebar modals.
+   * When unset, takeScreenshot skips the prompt (same as "skip").
+   */
+  promptTakeScreenshotAction?: (
+    dataUrl: string
+  ) => Promise<{ choice: 'skip' | 'copy' | 'save' | 'cancel'; detail?: string; savedPath?: string }>
 }
 
 export class LocalAgentService {
@@ -810,10 +817,10 @@ export class LocalAgentService {
           name: functionCall.name as any,
           args,
         })
-    const callbackResult = documentConverter
+    let callbackResult: unknown = documentConverter
       ? documentConverter.result
       : normalizeToolResultForCallback(browserToolResult)
-    const agentVisibleResult = documentConverter
+    let agentVisibleResult: unknown = documentConverter
       ? summarizeStructuredValue(documentConverter.result, {
           maxDepth: 4,
           maxItems: 12,
@@ -822,6 +829,28 @@ export class LocalAgentService {
       : sanitizeToolResultForAgent(browserToolResult)
     const succeeded = documentConverter ? documentConverter.success : Boolean(browserToolResult?.success)
     const errorMessage = documentConverter?.errorMessage || browserToolResult?.error?.message
+
+    if (
+      !documentConverter &&
+      functionCall.name === 'takeScreenshot' &&
+      succeeded &&
+      browserToolResult &&
+      typeof browserToolResult === 'object' &&
+      !Array.isArray(browserToolResult) &&
+      (browserToolResult as { success?: boolean }).success === true
+    ) {
+      const dataUrl = extractFirstPngDataUrl((browserToolResult as { attachments?: unknown }).attachments)
+      if (dataUrl && this.options.promptTakeScreenshotAction) {
+        const action = await this.options.promptTakeScreenshotAction(dataUrl)
+        const extra: Record<string, unknown> = { userScreenshotAction: action }
+        if (callbackResult && typeof callbackResult === 'object' && !Array.isArray(callbackResult)) {
+          callbackResult = { ...(callbackResult as Record<string, unknown>), ...extra }
+        }
+        if (agentVisibleResult && typeof agentVisibleResult === 'object' && !Array.isArray(agentVisibleResult)) {
+          agentVisibleResult = { ...(agentVisibleResult as Record<string, unknown>), ...extra }
+        }
+      }
+    }
 
     await this.sdk.agentkit.callback({
       sessionId: callbackSessionId,
@@ -1417,6 +1446,14 @@ function buildPageReadingStrategyPrompt(isSidebar: boolean, hasDocumentConverter
     'Use snapshot instead for DOM-specific details, stable element IDs, or any follow-up interaction.',
     'Do not call both reading methods unless the first one fails or lacks required information; if convert reports that the loaded page HTML is unavailable, immediately fall back to snapshot.',
   ].join(' ')
+}
+
+function extractFirstPngDataUrl(attachments: unknown): string | null {
+  if (!Array.isArray(attachments)) return null
+  for (const item of attachments) {
+    if (typeof item === 'string' && item.startsWith('data:image/png;base64,')) return item
+  }
+  return null
 }
 
 function isSessionExpiredError(error: unknown): boolean {

@@ -72,6 +72,7 @@ type AgentWindow = Window & typeof globalThis & {
 
 type Draft = { text: string; attachments: Attachment[] }
 type DialogState = { type: 'rename' | 'delete'; sessionId: string } | null
+type TakeScreenshotPromptState = { requestId: string; dataUrl: string } | null
 type Preview = { url: string; name: string } | null
 
 const rootWindow = (window.parent && window.parent !== window ? window.parent : window) as AgentWindow
@@ -417,6 +418,7 @@ export default function AgentApp() {
   const [contextMenu, setContextMenu] = useState<{ sessionId: string; x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [dialogValue, setDialogValue] = useState('')
+  const [takeScreenshotPrompt, setTakeScreenshotPrompt] = useState<TakeScreenshotPromptState>(null)
   const mainBodyRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -442,6 +444,7 @@ export default function AgentApp() {
   const processingResumeIntentRef = useRef<string | null>(null)
   const consumedResumeIntentIdsRef = useRef(new Set<string>())
   const resumeIntentRef = useRef<AgentSidebarResumeIntent | null>(resumeIntent)
+  const takeScreenshotPromptRef = useRef<TakeScreenshotPromptState>(null)
 
   const updateMessages = (update: AgentMessage[] | ((current: AgentMessage[]) => AgentMessage[])) => {
     setMessages((current) => {
@@ -482,6 +485,7 @@ export default function AgentApp() {
   useEffect(() => { activeSessionIdRef.current = activeSessionId }, [activeSessionId])
   useEffect(() => { composerRef.current = composer }, [composer])
   useEffect(() => { attachmentsRef.current = attachments }, [attachments])
+  useEffect(() => { takeScreenshotPromptRef.current = takeScreenshotPrompt }, [takeScreenshotPrompt])
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
     const handleChange = (event: MediaQueryListEvent) => setSystemDark(event.matches)
@@ -738,6 +742,15 @@ export default function AgentApp() {
     }
     // Initial bootstrap intentionally runs once; callbacks use refs for live state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!agentApi?.onTakeScreenshotPrompt) return undefined
+    const remove = agentApi.onTakeScreenshotPrompt((payload) => {
+      if (!payload || typeof payload.requestId !== 'string' || typeof payload.dataUrl !== 'string') return
+      setTakeScreenshotPrompt({ requestId: payload.requestId, dataUrl: payload.dataUrl })
+    })
+    return remove
   }, [])
 
   const activateSession = async (sessionId: string, options: { isCurrent?: () => boolean } = {}) => {
@@ -1261,6 +1274,46 @@ export default function AgentApp() {
     }
   }
 
+  const respondTakeScreenshotPrompt = async (result: { choice: 'skip' | 'copy' | 'save' | 'cancel'; detail?: string; savedPath?: string }) => {
+    const prompt = takeScreenshotPromptRef.current
+    if (!prompt || !agentApi?.takeScreenshotPromptRespond) {
+      setTakeScreenshotPrompt(null)
+      return
+    }
+    try {
+      await agentApi.takeScreenshotPromptRespond({ requestId: prompt.requestId, result })
+    } finally {
+      if (takeScreenshotPromptRef.current?.requestId === prompt.requestId) setTakeScreenshotPrompt(null)
+    }
+  }
+
+  const handleTakeScreenshotCopy = async () => {
+    const prompt = takeScreenshotPromptRef.current
+    if (!prompt || !agentApi?.takeScreenshotCopyToClipboard) {
+      await respondTakeScreenshotPrompt({ choice: 'skip', detail: 'bridge_unavailable' })
+      return
+    }
+    const res = await agentApi.takeScreenshotCopyToClipboard(prompt.dataUrl).catch(() => ({ ok: false as const, error: 'invoke_failed' }))
+    if (res?.ok) await respondTakeScreenshotPrompt({ choice: 'copy' })
+    else await respondTakeScreenshotPrompt({ choice: 'copy', detail: typeof res?.error === 'string' ? res.error : 'copy_failed' })
+  }
+
+  const handleTakeScreenshotSave = async () => {
+    const prompt = takeScreenshotPromptRef.current
+    if (!prompt || !agentApi?.takeScreenshotSaveAsFile) {
+      await respondTakeScreenshotPrompt({ choice: 'skip', detail: 'bridge_unavailable' })
+      return
+    }
+    const res = await agentApi.takeScreenshotSaveAsFile(prompt.dataUrl).catch(() => ({ canceled: true as const, error: 'invoke_failed' }))
+    if (!res) {
+      await respondTakeScreenshotPrompt({ choice: 'skip' })
+      return
+    }
+    if (res.canceled) await respondTakeScreenshotPrompt({ choice: 'cancel', detail: res.error || 'save_canceled' })
+    else if (typeof res.path === 'string') await respondTakeScreenshotPrompt({ choice: 'save', savedPath: res.path })
+    else await respondTakeScreenshotPrompt({ choice: 'skip', detail: 'save_no_path' })
+  }
+
   return <div className="flex h-screen w-screen gap-1.5 overflow-hidden bg-[var(--bg)] p-3 text-[var(--text)] max-[560px]:gap-0 max-[560px]:p-0">
     {showSidebar && <>
       <aside className="flex h-full shrink-0 flex-col gap-3 rounded-[18px] bg-[var(--sidebar)] p-3 shadow-[var(--shadow-soft)]" style={{ width: sidebarWidth }}>
@@ -1315,6 +1368,20 @@ export default function AgentApp() {
     </div>}
     {dialog && <div className="fixed inset-0 z-[60] grid place-items-center bg-black/30 p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null) }}>
       <div className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--panel-strong)] p-5 shadow-[var(--shadow)]"><h2 className="m-0 text-base font-semibold">{dialog.type === 'rename' ? copy.renameTitle : copy.deleteTitle}</h2>{dialog.type === 'delete' ? <p className="my-3 text-sm text-[var(--text-soft)]">{copy.deleteMessage}</p> : <input autoFocus className="my-4 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 outline-none focus:border-[var(--line-strong)]" value={dialogValue} placeholder={copy.renamePlaceholder} onChange={(event) => setDialogValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void confirmDialog() }}/>}<div className="flex justify-end gap-2"><button className="rounded-xl border border-[var(--line)] bg-transparent px-4 py-2 text-sm" onClick={() => setDialog(null)}>{copy.cancel}</button><button className={`rounded-xl border-0 px-4 py-2 text-sm text-white ${dialog.type === 'delete' ? 'bg-[var(--danger)]' : 'bg-[var(--accent)]'}`} onClick={() => void confirmDialog()}>{dialog.type === 'delete' ? copy.delete : copy.confirm}</button></div></div>
+    </div>}
+    {takeScreenshotPrompt && <div className="fixed inset-0 z-[65] grid place-items-center bg-black/30 p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) void respondTakeScreenshotPrompt({ choice: 'skip' }) }}>
+      <div className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--panel-strong)] p-5 shadow-[var(--shadow)]">
+        <div className="flex items-center gap-3">
+          <h2 className="m-0 min-w-0 flex-1 text-base font-semibold leading-6">{copy.screenshotActionTitle}</h2>
+          <button type="button" className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-0 bg-[var(--surface-soft)] p-0 text-[var(--text)] transition hover:bg-[var(--surface-hover)]" aria-label={copy.screenshotCloseAria} onClick={() => void respondTakeScreenshotPrompt({ choice: 'skip' })}><Icon name="close" className="h-5 w-5"/></button>
+        </div>
+        <p className="my-3 text-sm leading-6 text-[var(--text-soft)]">{copy.screenshotActionMessage}</p>
+        <div className="my-4 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface-soft)]"><img className="max-h-48 w-full object-contain" src={takeScreenshotPrompt.dataUrl} alt="" /></div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="rounded-xl border border-[var(--line)] bg-transparent px-4 py-2 text-sm" onClick={() => void handleTakeScreenshotCopy()}>{copy.screenshotCopy}</button>
+          <button type="button" className="rounded-xl border-0 bg-[var(--accent)] px-4 py-2 text-sm text-[var(--accent-contrast)]" onClick={() => void handleTakeScreenshotSave()}>{copy.screenshotSave}</button>
+        </div>
+      </div>
     </div>}
     {preview && <div className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-8" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreview(null) }}><div className="relative max-h-full max-w-full"><img className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain" src={preview.url} alt={preview.name}/><button className="absolute -right-3 -top-3 grid h-9 w-9 place-items-center rounded-full border-0 bg-black/75 p-0 text-white" onClick={() => setPreview(null)}><Icon name="close" className="h-5 w-5"/></button></div></div>}
   </div>

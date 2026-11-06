@@ -33,7 +33,7 @@ describe('registerAgentHandlers website session resume', () => {
         setSidebarOpenForTab,
         refreshLayout,
       },
-      shellViewManager: { refreshLayout, sendToSide, sendToTop },
+      shellViewManager: { refreshLayout, sendToSide, sendToTop, broadcast: vi.fn() },
     } as never)
 
     const handler = ipcMainHandleMock.mock.calls.find((call) => call[0] === 'agent:session:resume-sidebar')?.[1]
