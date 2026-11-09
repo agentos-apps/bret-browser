@@ -151,6 +151,7 @@ export type AgentEvent =
 export type EventContext = {
   tabManager: TabManager
   refStore?: import('./refStore').RefStore
+  targetTabId?: number | null
 }
 
 export interface AgentWatchdog {

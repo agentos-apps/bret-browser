@@ -40,6 +40,11 @@ export class AgentExecutor {
   private eventBus: AgentEventBus
   private dispatchers: ToolDispatchers
   private refStore: RefStore
+  private readonly eventContext: {
+    tabManager: TabManager
+    refStore: RefStore
+    targetTabId: number | null
+  }
 
   constructor(
     private tabManager: TabManager,
@@ -50,21 +55,34 @@ export class AgentExecutor {
     } = {}
   ) {
     this.refStore = new RefStore()
+    this.eventContext = { tabManager, refStore: this.refStore, targetTabId: null }
     this.eventBus = new AgentEventBus(
-      { tabManager, refStore: this.refStore },
+      this.eventContext,
       [new CrashWatchdog(), new SecurityWatchdog(), new DefaultActionWatchdog()]
     )
     this.dispatchers = new ToolDispatchers(this.eventBus)
   }
 
+  setToolTargetTabId(tabId: number | null | undefined) {
+    this.eventContext.targetTabId = typeof tabId === 'number' ? tabId : null
+  }
+
+  private resolveToolTab() {
+    if (typeof this.eventContext.targetTabId === 'number') {
+      const bound = this.tabManager.getTab(this.eventContext.targetTabId)
+      if (bound) return bound
+    }
+    return this.tabManager.getActiveTab()
+  }
+
   async readPage(): Promise<ReadPageResult | null> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return null
     return readPageFromTab(tab, {}, this.refStore)
   }
 
   async serializeCurrentPageHtml(): Promise<SerializedPageHtml | null> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return null
     return serializePageHtmlFromTab(tab)
   }
@@ -281,7 +299,7 @@ export class AgentExecutor {
   }
 
   private async capturePage(args: CapturePageToolArgs): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return this.error('execution', 'No active tab')
 
     const rect = this.dispatchers.buildCaptureRect(args)
@@ -323,7 +341,7 @@ export class AgentExecutor {
   }
 
   private async getPageInfo(_args: PageInfoToolArgs): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
 
     try {
@@ -407,7 +425,7 @@ export class AgentExecutor {
     const resolvedLanguage = configuredLanguage === 'system'
       ? (locale.toLowerCase().startsWith('zh') ? 'zh-CN' : locale)
       : configuredLanguage
-    const activeTab = this.tabManager.getActiveTab()
+    const activeTab = this.resolveToolTab()
 
     const runtimeContext = {
       currentTime: {
@@ -457,7 +475,7 @@ export class AgentExecutor {
   }
 
   private async evaluateScript(args: EvaluateToolArgs): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
 
     let script = typeof args?.script === 'string' ? args.script : ''
@@ -533,7 +551,7 @@ export class AgentExecutor {
   }
 
   private async dragElement(args: BrowserDragToolArgs): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
     const fromId = this.parseElementId(args?.fromId)
     const toId = this.parseElementId(args?.toId)
@@ -586,7 +604,7 @@ export class AgentExecutor {
   }
 
   private async fileUpload(args: BrowserFileUploadToolArgs): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
     const id = this.parseElementId(args?.id)
     if (!id) return this.error('validation', '必须提供文件输入框的元素 id')
@@ -672,7 +690,7 @@ export class AgentExecutor {
     }
     const id = this.parseElementId(args?.id)
     if (!id) return this.error('validation', '必须提供元素 id 或 script')
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
     const frameId = typeof args?.frameId === 'number' ? args.frameId : undefined
     const frame = this.resolveFrame(tab, frameId)
@@ -704,7 +722,7 @@ export class AgentExecutor {
   }
 
   private async waitForElement(args: BrowserWaitForToolArgs): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
     const id = this.parseElementId(args?.id)
     const text = typeof args?.text === 'string' ? args.text : ''
@@ -740,14 +758,14 @@ export class AgentExecutor {
   }
 
   private async closeActiveTab(): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
     this.tabManager.closeTab(tab.id)
     return { success: true, metadata: { tabId: tab.id } }
   }
 
   private async handleDialog(args: BrowserHandleDialogToolArgs): Promise<ActionResult> {
-    const tab = this.tabManager.getActiveTab()
+    const tab = this.resolveToolTab()
     if (!tab) return this.error('execution', '没有可用的标签页')
     const action = args?.action === 'dismiss' ? 'dismiss' : 'accept'
     const promptText = typeof args?.promptText === 'string' ? args.promptText : ''

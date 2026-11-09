@@ -30,11 +30,20 @@ export class DefaultActionWatchdog implements AgentWatchdog {
     return { success: false, error: { type, message, context } }
   }
 
+  private resolveToolTab(context: EventContext) {
+    if (typeof context.targetTabId === 'number') {
+      const bound = context.tabManager.getTab(context.targetTabId)
+      if (bound) return bound
+    }
+    return context.tabManager.getActiveTab()
+  }
+
   private async handleElement(
     payload: Extract<AgentEvent, { type: 'element' }>['payload'],
-    context: EventContext
+    context: EventContext,
+    resnapshotRetried = false,
   ): Promise<ActionResult> {
-    const tab = context.tabManager.getActiveTab()
+    const tab = this.resolveToolTab(context)
     if (!tab) return this.error('execution', 'No active tab')
 
     const targetFrame = this.resolveFrame(tab.view.webContents, payload.frameId)
@@ -130,6 +139,25 @@ export class DefaultActionWatchdog implements AgentWatchdog {
         return false;
       }
 
+      function namesMatch(expected, actual) {
+        if (!expected) return true;
+        if (!actual) return false;
+        if (expected === actual) return true;
+        if (actual.includes(expected) || expected.includes(actual)) return true;
+        const prefix = 10;
+        if (expected.length >= prefix && actual.length >= prefix && expected.slice(0, prefix) === actual.slice(0, prefix)) {
+          return true;
+        }
+        return false;
+      }
+
+      function hrefMatches(expectedHref, actualHref) {
+        if (!expectedHref) return true;
+        if (!actualHref) return false;
+        if (expectedHref === actualHref) return true;
+        return actualHref.endsWith(expectedHref) || expectedHref.endsWith(actualHref);
+      }
+
       function matchByRole(locator) {
         if (!locator) return null;
         const role = (locator.role || '').toLowerCase();
@@ -151,29 +179,38 @@ export class DefaultActionWatchdog implements AgentWatchdog {
           candidates = Array.from(document.querySelectorAll('[role]'));
         }
         const filtered = candidates.filter((el) => el instanceof HTMLElement);
-        let matched = filtered.filter((el) => {
-          if (name && normalizeText(getAccessibleName(el)) !== name) return false;
-          if (locator.tagName && el.tagName.toLowerCase() !== locator.tagName) return false;
-          if (locator.href) {
-            const href = el.getAttribute('href') || '';
-            if (href && href !== locator.href) return false;
-          }
-          if (locator.type) {
-            const type = (el.getAttribute('type') || '').toLowerCase();
-            if (type && type !== locator.type) return false;
-          }
-          if (locator.placeholder) {
-            const placeholder = el.getAttribute('placeholder') || '';
-            if (placeholder && placeholder !== locator.placeholder) return false;
-          }
-          return true;
-        });
-        if (!matched.length) {
-          matched = filtered.filter((el) => name && normalizeText(getAccessibleName(el)) === name);
+        function filterMatches(requireExactName) {
+          return filtered.filter((el) => {
+            const accessible = normalizeText(getAccessibleName(el));
+            if (name) {
+              const ok = requireExactName ? accessible === name : namesMatch(name, accessible);
+              if (!ok) return false;
+            }
+            if (locator.tagName && el.tagName.toLowerCase() !== locator.tagName) return false;
+            if (locator.href) {
+              const href = el.getAttribute('href') || '';
+              if (!hrefMatches(locator.href, href)) return false;
+            }
+            if (locator.type) {
+              const type = (el.getAttribute('type') || '').toLowerCase();
+              if (type && type !== locator.type) return false;
+            }
+            if (locator.placeholder) {
+              const placeholder = el.getAttribute('placeholder') || '';
+              if (placeholder && placeholder !== locator.placeholder) return false;
+            }
+            return true;
+          });
         }
+        let matched = filterMatches(true);
+        if (!matched.length) matched = filterMatches(false);
         matched = matched.filter((el) => !isHidden(el));
         const index = typeof locator.nth === 'number' ? locator.nth : 0;
-        return matched[index] || null;
+        if (matched[index]) return matched[index];
+        if (!name) return null;
+        const textCandidates = Array.from(document.querySelectorAll('a, button, [role="button"], [role="link"], li, div, span, p'));
+        const textMatched = textCandidates.filter((el) => el instanceof HTMLElement && !isHidden(el) && namesMatch(name, normalizeText(getAccessibleName(el))));
+        return textMatched[index] || textMatched[0] || null;
       }
 
       let el = document.querySelector(${JSON.stringify(selector)});
@@ -226,9 +263,10 @@ export class DefaultActionWatchdog implements AgentWatchdog {
           id: payload.id,
           label: payload.label,
           align,
+          locator: locator ?? null,
         })
         if (cueResult.success) {
-          await new Promise((resolve) => setTimeout(resolve, 1200))
+          await new Promise((resolve) => setTimeout(resolve, 450))
         } else {
           cueError = cueResult.error
         }
@@ -384,6 +422,10 @@ export class DefaultActionWatchdog implements AgentWatchdog {
     } catch (error: any) {
       const errorMessage = this.extractErrorMessage(error)
       const parsed = this.parseScriptError(errorMessage)
+      if (!resnapshotRetried && parsed?.type === 'not_found' && context.refStore) {
+        await readPageFromTab(tab, {}, context.refStore)
+        return this.handleElement(payload, context, true)
+      }
       if (parsed) {
         return this.error(parsed.type, parsed.message, {
           action: { type: action, id: payload.id },
@@ -506,7 +548,7 @@ export class DefaultActionWatchdog implements AgentWatchdog {
     payload: Extract<AgentEvent, { type: 'keyboard' }>['payload'],
     context: EventContext
   ): Promise<ActionResult> {
-    const tab = context.tabManager.getActiveTab()
+    const tab = this.resolveToolTab(context)
     if (!tab) return this.error('execution', 'No active tab')
 
     const action = payload.action
@@ -534,7 +576,7 @@ export class DefaultActionWatchdog implements AgentWatchdog {
     payload: Extract<AgentEvent, { type: 'page' }>['payload'],
     context: EventContext
   ): Promise<ActionResult> {
-    const tab = context.tabManager.getActiveTab()
+    const tab = this.resolveToolTab(context)
     if (!tab) return this.error('execution', 'No active tab')
 
     const action = payload.action
@@ -567,7 +609,7 @@ export class DefaultActionWatchdog implements AgentWatchdog {
     payload: Extract<AgentEvent, { type: 'visual' }>['payload'],
     context: EventContext
   ): Promise<ActionResult> {
-    const tab = context.tabManager.getActiveTab()
+    const tab = this.resolveToolTab(context)
     if (!tab) return this.error('execution', 'No active tab')
 
     const webContents = tab.view.webContents
@@ -744,20 +786,53 @@ export class DefaultActionWatchdog implements AgentWatchdog {
 
   private async showActionCue(
     frame: WebFrameMain,
-    payload: { id: number; label?: string; align?: string }
+    payload: { id: number; label?: string; align?: string; locator?: Record<string, unknown> | null }
   ): Promise<ActionResult> {
-    const durationMs = 1200
-    const hoverMs = 700
+    const durationMs = 500
+    const hoverMs = 320
     const label = payload.label || String(payload.id)
     const align = payload.align || 'center'
     const script = raw`
       (function() {
         const TARGET_ID = ${JSON.stringify(payload.id)};
+        const LOCATOR = ${JSON.stringify(payload.locator ?? null)};
         const label = ${JSON.stringify(label)};
         const align = ${JSON.stringify(align)};
         const durationMs = ${JSON.stringify(durationMs)};
         const hoverMs = ${JSON.stringify(hoverMs)};
-        const el = document.querySelector('[data-bret-id="' + TARGET_ID + '"]');
+        const ID_ATTR = 'data-bret-id';
+        function normalizeText(value) {
+          return (value || '').replace(/\\s+/g, ' ').trim();
+        }
+        function getAccessibleName(el) {
+          if (!el) return '';
+          const text = el.textContent ? el.textContent.trim() : '';
+          return text;
+        }
+        function namesMatch(expected, actual) {
+          if (!expected) return true;
+          if (!actual) return false;
+          if (expected === actual) return true;
+          return actual.includes(expected) || expected.includes(actual);
+        }
+        function matchByRole(locator) {
+          if (!locator) return null;
+          const role = (locator.role || '').toLowerCase();
+          const name = normalizeText(locator.name || '');
+          const candidates = role === 'link'
+            ? Array.from(document.querySelectorAll('a, [role="link"]'))
+            : Array.from(document.querySelectorAll('a, button, [role="button"], [role="link"]'));
+          let matched = candidates.filter((node) => node instanceof HTMLElement && (!name || namesMatch(name, normalizeText(getAccessibleName(node)))));
+          const index = typeof locator.nth === 'number' ? locator.nth : 0;
+          return matched[index] || null;
+        }
+        let el = document.querySelector('[' + ID_ATTR + '="' + TARGET_ID + '"]');
+        if (!el && LOCATOR) {
+          el = matchByRole(LOCATOR);
+          if (el) {
+            try { el.setAttribute(ID_ATTR, String(TARGET_ID)); } catch (e) {}
+          }
+        }
         if (!el) throw new Error('BretError:not_found:Element not found');
         if (typeof el.scrollIntoView === 'function') {
           el.scrollIntoView({ block: align, inline: 'center' });

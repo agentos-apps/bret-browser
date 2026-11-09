@@ -662,6 +662,7 @@ function buildPageContent(params: {
 
   pushLine('=== 交互元素 ===')
   pushLine('必须使用元素 ID 执行动作（格式：@e12 或 12），不要使用文本标签。')
+  pushLine('用户附图指定目标时：先调用 snapshot，用当前列表中与截图标题最一致的一项 ID，再立刻 elementAction；勿复用陈旧 @e 编号。')
 
   const clickable = elements.filter((el) => CLICKABLE_ROLES.has(el.role))
   const inputs = elements.filter((el) => INPUT_ROLES.has(el.role) || el.tagName === 'input' || el.tagName === 'textarea' || el.tagName === 'select')

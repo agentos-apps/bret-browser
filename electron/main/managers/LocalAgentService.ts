@@ -822,12 +822,21 @@ export class LocalAgentService {
     }, callText)
 
     const documentConverter = await this.callConfiguredDocumentConverter(functionCall, args)
-    const browserToolResult = documentConverter
-      ? null
-      : await this.executor.executeTool({
-          name: functionCall.name as any,
-          args,
-        })
+    const targetTabId = activeRun.surface === 'sidebar' && typeof activeRun.pageContext?.tabId === 'number'
+      ? activeRun.pageContext.tabId
+      : null
+    this.executor.setToolTargetTabId(targetTabId)
+    let browserToolResult: Awaited<ReturnType<AgentExecutor['executeTool']>> | null = null
+    try {
+      browserToolResult = documentConverter
+        ? null
+        : await this.executor.executeTool({
+            name: functionCall.name as any,
+            args,
+          })
+    } finally {
+      this.executor.setToolTargetTabId(null)
+    }
     let callbackResult: unknown = documentConverter
       ? documentConverter.result
       : normalizeToolResultForCallback(browserToolResult)
@@ -1436,6 +1445,7 @@ function buildPageContextPrompt(pageContext?: AgentPageContext): string {
   if (!pageContext?.url || !pageContext.siteKey) return ''
   return [
     '[Current browser context — authoritative for this turn]',
+    ...(typeof pageContext.tabId === 'number' ? [`TabId: ${pageContext.tabId}`] : []),
     `URL: ${pageContext.url}`,
     `Domain: ${pageContext.siteKey}`,
     ...(pageContext.title ? [`Title: ${pageContext.title}`] : []),

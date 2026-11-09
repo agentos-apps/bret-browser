@@ -5,7 +5,9 @@ export class CrashWatchdog implements AgentWatchdog {
 
   before(event: AgentEvent, context: EventContext): ActionResult | void {
     if (event.type === 'tabs') return
-    const tab = context.tabManager.getActiveTab()
+    const tab = typeof context.targetTabId === 'number'
+      ? context.tabManager.getTab(context.targetTabId) || context.tabManager.getActiveTab()
+      : context.tabManager.getActiveTab()
     if (!tab) {
       return { success: false, error: { type: 'execution', message: 'No active tab' } }
     }
