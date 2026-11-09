@@ -1280,6 +1280,19 @@ export class TabManager {
     return this.createTab(url)
   }
 
+  openAssistantPageTabForSession(pageUrl: string, boundTabId?: number | null): Tab {
+    const sanitized = sanitizeAgentPageUrl(pageUrl)
+    const url = sanitized || String(pageUrl || '').trim()
+    if (typeof boundTabId === 'number') {
+      const existing = this.tabs.get(boundTabId)
+      if (existing && !this.isViewDestroyed(existing.view) && isAssistantSidebarAvailable(existing.url)) {
+        this.setActiveTab(boundTabId)
+        return existing
+      }
+    }
+    return this.createTab(url)
+  }
+
   listTabs(): Array<{ id: number; title: string; url: string; hoveredLinkUrl?: string; favicon?: string; loadingState: TabLoadingState; securityLevel: TabSecurityLevel; securityInfo?: SiteSecurityInfo; active: boolean; canGoBack: boolean; canGoForward: boolean }> {
     return Array.from(this.tabs.values()).map((tab) => ({
       id: tab.id,

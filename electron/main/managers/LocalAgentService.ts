@@ -204,6 +204,14 @@ export class LocalAgentService {
     return this.db.findLatestSessionBySiteKey(siteKey)
   }
 
+  findSessionByBoundTabId(tabId: number): LocalAgentSession | null {
+    return this.db.findSessionByBoundTabId(tabId)
+  }
+
+  bindSessionTab(sessionId: string, tabId: number | null): LocalAgentSession | null {
+    return this.db.bindSessionTab(sessionId, tabId)
+  }
+
   bindSessionContext(sessionId: string, pageContext?: AgentPageContext | null): LocalAgentSession | null {
     if (!pageContext) return this.db.getSession(sessionId)
     return this.db.bindSessionContext(sessionId, pageContext)
@@ -292,6 +300,9 @@ export class LocalAgentService {
       : undefined
     if (surface === 'sidebar' && pageContext) {
       this.db.bindSessionContext(session.id, pageContext)
+      if (typeof pageContext.tabId === 'number') {
+        this.db.bindSessionTab(session.id, pageContext.tabId)
+      }
     }
     this.db.touchSession(session.id, { title, updatedAt: Date.now() })
     logMainInfo('LocalAgentService', '启动会话运行', {

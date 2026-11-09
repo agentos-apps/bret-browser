@@ -439,7 +439,7 @@ export default function AgentApp() {
   const manualDraftRef = useRef(false)
   const manualDraftByTabIdRef = useRef(new Map<number, boolean>())
   const sidebarWasOpenRef = useRef(false)
-  const lastResolvedSiteKeyRef = useRef<string | null>(null)
+  const lastResolvedTabIdRef = useRef<number | null>(null)
   const lastPageTabIdRef = useRef<number | null>(null)
   const processingResumeIntentRef = useRef<string | null>(null)
   const consumedResumeIntentIdsRef = useRef(new Set<string>())
@@ -732,11 +732,12 @@ export default function AgentApp() {
         if (params.get('autoSend') !== '0') await sendMessage(prompt)
       })()
     } else if (surface === 'sidebar') {
-      manualDraftRef.current = false
-      updateDraftSessionView(false)
+      manualDraftRef.current = true
+      updateDraftSessionView(true)
       activeSessionIdRef.current = null
       setActiveSessionId(null)
       updateMessages([])
+      void refreshSessions(null, { reloadHistory: false })
     } else {
       void refreshSessions(savedView.activeSessionId || undefined)
     }
@@ -764,10 +765,30 @@ export default function AgentApp() {
     activeSessionIdRef.current = session.id; setActiveSessionId(session.id)
     updateSessions((current) => [session, ...current.filter((item) => item.id !== session.id)].sort((a, b) => b.updatedAt - a.updatedAt))
     restoreDraft(session.id)
+    if (surface === 'sidebar' && typeof pageContextRef.current?.tabId === 'number') {
+      void agentApi?.bindSessionTab?.({ sessionId: session.id, tabId: pageContextRef.current.tabId }).catch(() => null)
+    }
     const historyLoaded = await loadSessionHistory(session.id)
     if (options.isCurrent && !options.isCurrent()) return false
     textareaRef.current?.focus({ preventScroll: true })
     return historyLoaded
+  }
+  const syncSidebarSiteContext = (siteKey: string, tabId?: number) => {
+    if (typeof tabId === 'number') lastResolvedTabIdRef.current = tabId
+    manualDraftRef.current = false
+  }
+  const resolveSidebarTabSession = async (tabId: number) => {
+    const raw = await agentApi?.resolveSessionForTab?.(tabId).catch(() => null)
+    if (raw?.id) {
+      if (activeSessionIdRef.current !== raw.id) {
+        await activateSession(raw.id)
+      } else if (!messagesRef.current.length) {
+        await loadSessionHistory(raw.id)
+      }
+      manualDraftRef.current = false
+      return
+    }
+    createDraftSession({ manual: false })
   }
   const createDraftSession = (options: { manual?: boolean } = { manual: true }) => {
     void (async () => {
@@ -790,49 +811,26 @@ export default function AgentApp() {
     if (surface !== 'sidebar') return
     const justOpened = sidebarOpen && !sidebarWasOpenRef.current
     sidebarWasOpenRef.current = sidebarOpen
-    const tabChanged = typeof pageContext?.tabId === 'number' && lastPageTabIdRef.current !== null && lastPageTabIdRef.current !== pageContext.tabId
-    if (typeof pageContext?.tabId === 'number') lastPageTabIdRef.current = pageContext.tabId
-    if (!sidebarOpen || !pageContext?.siteKey || resumeIntent) {
-      if (!sidebarOpen) lastResolvedSiteKeyRef.current = null
+    const tabId = pageContext?.tabId
+    const tabChanged = typeof tabId === 'number' && lastPageTabIdRef.current !== null && lastPageTabIdRef.current !== tabId
+    if (typeof tabId === 'number') lastPageTabIdRef.current = tabId
+    if (!sidebarOpen) {
+      lastResolvedTabIdRef.current = null
       return
     }
+    if (!pageContext?.siteKey || typeof tabId !== 'number' || resumeIntent) return
 
-    if (!justOpened && !tabChanged) {
-      if (activeSessionIdRef.current && !isDraftSessionViewRef.current) {
-        void agentApi?.bindSessionToActiveSite?.(activeSessionIdRef.current).then((raw) => {
-          if (!raw || activeSessionIdRef.current !== raw.id) return
-          const updated = mapSession(raw as unknown as Record<string, unknown>, copy.untitledSession)
-          updateSessions((current) => [updated, ...current.filter((item) => item.id !== updated.id)].sort((a, b) => b.updatedAt - a.updatedAt))
-        }).catch(() => null)
-      }
-      return
-    }
+    const treatAsSidebarOpen = justOpened || lastResolvedTabIdRef.current === null
+    if (!treatAsSidebarOpen && !tabChanged) return
 
     if (manualDraftRef.current) {
-      if (justOpened || tabChanged) createDraftSession({ manual: true })
+      if (treatAsSidebarOpen || tabChanged) createDraftSession({ manual: true })
+      lastResolvedTabIdRef.current = tabId
       return
     }
-    if (!justOpened && lastResolvedSiteKeyRef.current === pageContext.siteKey) return
-    lastResolvedSiteKeyRef.current = pageContext.siteKey
-    const resolvingTabId = pageContext.tabId
-    const resolvingSiteKey = pageContext.siteKey
-    const isCurrentResolution = () => sidebarWasOpenRef.current
-      && !resumeIntentRef.current
-      && pageContextRef.current?.tabId === resolvingTabId
-      && pageContextRef.current?.siteKey === resolvingSiteKey
-    void agentApi?.resolveActiveSiteSession?.().then(async (raw) => {
-      if (!isCurrentResolution()) return
-      if (raw?.id) {
-        await activateSession(raw.id, { isCurrent: isCurrentResolution })
-        if (!isCurrentResolution()) return
-        const rebound = await agentApi.bindSessionToActiveSite?.(raw.id).catch(() => null)
-        if (rebound && isCurrentResolution()) {
-          const updated = mapSession(rebound as unknown as Record<string, unknown>, copy.untitledSession)
-          updateSessions((current) => [updated, ...current.filter((item) => item.id !== updated.id)].sort((a, b) => b.updatedAt - a.updatedAt))
-        }
-      }
-      else createDraftSession({ manual: false })
-    }).catch(() => { if (isCurrentResolution()) createDraftSession({ manual: false }) })
+
+    void resolveSidebarTabSession(tabId)
+    lastResolvedTabIdRef.current = tabId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sidebarOpen, pageContext?.tabId, pageContext?.siteKey, pageContext?.url, pageContext?.favicon, resumeIntent?.intentId, surface])
   const ensureSession = async () => {
@@ -1228,8 +1226,12 @@ export default function AgentApp() {
         return
       }
 
+      if (pageContext.siteKey) syncSidebarSiteContext(pageContext.siteKey, pageContext.tabId)
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-      await sendMessage(resumeIntent.message, { attachments: intentAttachments, modelId: resumeIntent.modelId })
+      const hasOutgoing = resumeIntent.message.trim().length > 0 || intentAttachments.length > 0
+      if (hasOutgoing) {
+        await sendMessage(resumeIntent.message, { attachments: intentAttachments, modelId: resumeIntent.modelId })
+      }
       consumeIntent()
     })().catch(() => {
       restoreIntentDraft()
@@ -1257,6 +1259,17 @@ export default function AgentApp() {
     if (agentApi?.openUrlInNewTab) agentApi.openUrlInNewTab(href, { openSidebar: true })
     else if (browserApi?.createTab) browserApi.createTab(href)
     else window.location.assign(href)
+  }
+  const openSessionWebsite = async () => {
+    if (!recentPageUrl) return
+    if (surface === 'fullpage' && activeSessionIdRef.current && agentApi?.resumeSessionInSidebar) {
+      const result = await agentApi.resumeSessionInSidebar({
+        sessionId: activeSessionIdRef.current,
+        message: '',
+      }).catch(() => ({ ok: false as const }))
+      if (result?.ok) return
+    }
+    openLink(recentPageUrl)
   }
   const confirmDialog = async () => {
     if (!dialog) return
@@ -1342,7 +1355,7 @@ export default function AgentApp() {
       <div className="flex h-12 shrink-0 items-center justify-between px-3 pt-1">
         <div className="flex min-w-0 items-center gap-2">
           {(surface === 'sidebar' || isNarrow || sidebarHidden) && <div className="flex shrink-0 gap-1">{surface === 'fullpage' && !isNarrow && sidebarHidden && <button className="agent-icon-button" onClick={() => setSidebarHidden(false)} aria-label="展开侧边栏"><Icon name="sidebar"/></button>}<button className="agent-icon-button" type="button" aria-label={newSessionAriaLabel} data-tooltip={newSessionAriaLabel} onClick={() => createDraftSession()}><Icon name="compose"/></button></div>}
-          {recentPageUrl && <button type="button" className="group ml-4 flex min-w-0 max-w-[min(28rem,45vw)] items-center gap-1.5 border-0 bg-transparent p-0 text-[var(--text-soft)]" title={recentPageUrl} aria-label={`${copy.openInNewTab}: ${recentPageUrl}`} onClick={() => openLink(recentPageUrl)}><Icon name="external" className="h-4 w-4 shrink-0"/><span className="truncate text-xs text-[var(--text-faint)] group-hover:underline group-hover:underline-offset-2">{recentPageUrl}</span></button>}
+          {recentPageUrl && <button type="button" className="group ml-4 flex min-w-0 max-w-[min(28rem,45vw)] items-center gap-1.5 border-0 bg-transparent p-0 text-[var(--text-soft)]" title={recentPageUrl} aria-label={`${copy.openInNewTab}: ${recentPageUrl}`} onClick={() => void openSessionWebsite()}><Icon name="external" className="h-4 w-4 shrink-0"/><span className="truncate text-xs text-[var(--text-faint)] group-hover:underline group-hover:underline-offset-2">{recentPageUrl}</span></button>}
         </div>
         {surface === 'sidebar' && <SessionFavicon src={pageContext?.favicon} title={pageContext?.url || 'Bret Agent'} className="h-6 w-6"/>}
       </div>
@@ -1367,7 +1380,7 @@ export default function AgentApp() {
       <button className="w-full rounded-lg border-0 bg-transparent px-3 py-2 text-left text-sm text-[var(--danger)] hover:bg-[var(--danger-soft)]" onClick={() => { setDialog({ type: 'delete', sessionId: contextMenu.sessionId }); setContextMenu(null) }}>{copy.delete}</button>
     </div>}
     {dialog && <div className="fixed inset-0 z-[60] grid place-items-center bg-black/30 p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null) }}>
-      <div className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--panel-strong)] p-5 shadow-[var(--shadow)]"><h2 className="m-0 text-base font-semibold">{dialog.type === 'rename' ? copy.renameTitle : copy.deleteTitle}</h2>{dialog.type === 'delete' ? <p className="my-3 text-sm text-[var(--text-soft)]">{copy.deleteMessage}</p> : <input autoFocus className="my-4 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 outline-none focus:border-[var(--line-strong)]" value={dialogValue} placeholder={copy.renamePlaceholder} onChange={(event) => setDialogValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void confirmDialog() }}/>}<div className="flex justify-end gap-2"><button className="rounded-xl border border-[var(--line)] bg-transparent px-4 py-2 text-sm" onClick={() => setDialog(null)}>{copy.cancel}</button><button className={`rounded-xl border-0 px-4 py-2 text-sm text-white ${dialog.type === 'delete' ? 'bg-[var(--danger)]' : 'bg-[var(--accent)]'}`} onClick={() => void confirmDialog()}>{dialog.type === 'delete' ? copy.delete : copy.confirm}</button></div></div>
+      <div className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--panel-strong)] p-5 shadow-[var(--shadow)]"><h2 className="m-0 text-base font-semibold">{dialog.type === 'rename' ? copy.renameTitle : copy.deleteTitle}</h2>{dialog.type === 'delete' ? <p className="my-3 text-sm text-[var(--text-soft)]">{copy.deleteMessage}</p> : <input autoFocus className="my-4 w-full rounded-xl border border-[var(--line)] bg-[var(--surface-soft)] px-3 py-2 outline-none focus:border-[var(--line-strong)]" value={dialogValue} placeholder={copy.renamePlaceholder} onChange={(event) => setDialogValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void confirmDialog() }}/>}<div className="flex justify-end gap-2"><button className="rounded-xl border border-[var(--line)] bg-transparent px-4 py-2 text-sm" onClick={() => setDialog(null)}>{copy.cancel}</button><button className={`rounded-xl border-0 px-4 py-2 text-sm ${dialog.type === 'delete' ? 'bg-[var(--danger)] text-white' : 'bg-[var(--accent)] text-[var(--accent-contrast)]'}`} onClick={() => void confirmDialog()}>{dialog.type === 'delete' ? copy.delete : copy.confirm}</button></div></div>
     </div>}
     {takeScreenshotPrompt && <div className="fixed inset-0 z-[65] grid place-items-center bg-black/30 p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) void respondTakeScreenshotPrompt({ choice: 'skip' }) }}>
       <div className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--panel-strong)] p-5 shadow-[var(--shadow)]">

@@ -858,6 +858,53 @@ describe('TabManager', () => {
     expect(first.view.webContents.loadURL.mock.calls.length).toBe(loadCallsAfterCreate)
   })
 
+  it('openAssistantPageTabForSession 不复用仅 URL 相同的其它标签', () => {
+    const { manager } = createManager()
+    manager.setBrowserShortcutActions({
+      createTab: vi.fn(),
+      closeActiveTab: vi.fn(),
+      toggleActiveTabBookmark: vi.fn(),
+      showFindInPage: vi.fn(),
+      focusOmnibox: vi.fn(),
+      goBackActiveTab: vi.fn(),
+      goForwardActiveTab: vi.fn(),
+      reloadActiveTab: vi.fn(),
+      forceReloadActiveTab: vi.fn(),
+      switchToLastTab: vi.fn(),
+      switchToTabByIndex: vi.fn(),
+    })
+
+    const first = manager.createTab('https://example.com/a')
+    const second = manager.openAssistantPageTabForSession('https://example.com/a')
+
+    expect(manager.listTabs()).toHaveLength(2)
+    expect(second.id).not.toBe(first.id)
+  })
+
+  it('openAssistantPageTabForSession 优先激活已绑定会话的标签', () => {
+    const { manager } = createManager()
+    manager.setBrowserShortcutActions({
+      createTab: vi.fn(),
+      closeActiveTab: vi.fn(),
+      toggleActiveTabBookmark: vi.fn(),
+      showFindInPage: vi.fn(),
+      focusOmnibox: vi.fn(),
+      goBackActiveTab: vi.fn(),
+      goForwardActiveTab: vi.fn(),
+      reloadActiveTab: vi.fn(),
+      forceReloadActiveTab: vi.fn(),
+      switchToLastTab: vi.fn(),
+      switchToTabByIndex: vi.fn(),
+    })
+
+    const bound = manager.createTab('https://example.com/a')
+    const reused = manager.openAssistantPageTabForSession('https://example.com/b', bound.id)
+
+    expect(reused.id).toBe(bound.id)
+    expect(manager.getActiveTabId()).toBe(bound.id)
+    expect(manager.listTabs()).toHaveLength(1)
+  })
+
   it('openOrActivateAssistantPageTab 在无匹配 URL 时创建新标签', () => {
     const { manager } = createManager()
     manager.setBrowserShortcutActions({

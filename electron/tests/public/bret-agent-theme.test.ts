@@ -101,20 +101,23 @@ describe('bret-agent server-backed history', () => {
     expect(app).toContain('data-tooltip={newSessionAriaLabel}')
   })
 
-  it('restores website sessions by site context while preserving manual new chats', () => {
+  it('resolves sidebar sessions by bound browser tab, not by website', () => {
     const frame = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Browser/AgentSidebarFrame.tsx'), 'utf8')
     const sideView = fs.readFileSync(path.resolve(process.cwd(), 'src/views/SideViewApp.tsx'), 'utf8')
     expect(frame).toContain("type: 'bret:sidebar-context:update'")
     expect(sideView).toContain('createAgentPageContext(activeTab)')
     expect(app).toContain("surface === 'sidebar'")
-    expect(app).toContain('resolveActiveSiteSession')
+    expect(app).toContain('resolveSessionForTab')
+    expect(app).toContain('resolveSidebarTabSession')
+    expect(app).not.toContain('resolveActiveSiteSession')
     expect(app).toContain('manualDraftRef.current')
+    expect(app).toContain('bindSessionTab')
   })
 
-  it('isolates sidebar context by tab while keeping same-tab navigation continuous', () => {
-    expect(app).toContain('lastPageTabIdRef.current !== pageContext.tabId')
-    expect(app).toContain('if (!justOpened && !tabChanged)')
-    expect(app).toContain('bindSessionToActiveSite')
+  it('isolates sidebar drafts by tab without website session restore', () => {
+    expect(app).toContain('lastPageTabIdRef.current !== tabId')
+    expect(app).toContain('lastResolvedTabIdRef')
+    expect(app).toContain('loadSessionHistory(raw.id)')
     expect(app).toContain('manualDraftByTabIdRef')
     expect(app).toContain('`${NEW_SESSION_KEY}:${surface}:${tabId')
   })
@@ -152,7 +155,8 @@ describe('bret-agent server-backed history', () => {
   })
 
   it('opens response links in a new tab with the agent sidebar expanded', () => {
-    expect(app).toContain("agentApi.openUrlInNewTab(href, { openSidebar: true })")
+    expect(app).toContain('openSessionWebsite')
+    expect(app).toContain("message: ''")
   })
 
   it('widens assistant responses on the fullpage surface without widening sidebar messages', () => {

@@ -83,9 +83,19 @@ export function registerAgentHandlers(context: ManagerContext) {
     return context.localAgentService.findLatestSessionForSite(pageContext.siteKey)
   })
 
+  ipcMain.handle('agent:session:resolve-for-tab', async (_, tabId?: number) => {
+    if (!Number.isFinite(tabId) || !context.localAgentService) return null
+    return context.localAgentService.findSessionByBoundTabId(Math.trunc(tabId as number))
+  })
+
   ipcMain.handle('agent:session:bind-active-site', async (_, sessionId: string) => {
     if (!sessionId || !context.localAgentService) return null
     return context.localAgentService.bindSessionContext(sessionId, resolveActivePageContext())
+  })
+
+  ipcMain.handle('agent:session:bind-tab', async (_, payload?: { sessionId?: string; tabId?: number }) => {
+    if (!payload?.sessionId || !Number.isFinite(payload.tabId) || !context.localAgentService) return null
+    return context.localAgentService.bindSessionTab(payload.sessionId, Math.trunc(payload.tabId as number))
   })
 
   ipcMain.handle('agent:session:history-summary', async (_, payload?: { sessionId?: string; page?: number; pageSize?: number }) => {
@@ -151,7 +161,8 @@ export function registerAgentHandlers(context: ManagerContext) {
       attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
     }
 
-    const targetTab = context.tabManager.openOrActivateAssistantPageTab(targetUrl)
+    const targetTab = context.tabManager.openAssistantPageTabForSession(targetUrl, session.boundTabId)
+    context.localAgentService.bindSessionTab(session.id, targetTab.id)
     openSidebar(targetTab.id)
     context.shellViewManager?.sendToSide('agent:sidebar-resume', intent)
     return { ok: true, intentId: intent.intentId, tabId: targetTab.id }

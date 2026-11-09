@@ -286,6 +286,18 @@ interface Window {
       createdAt: number
       updatedAt: number
     } | null>
+    resolveSessionForTab: (tabId: number) => Promise<{
+      id: string
+      title: string
+      surface: 'sidebar' | 'fullpage'
+      siteKey?: string
+      lastPageUrl?: string
+      favicon?: string
+      boundTabId?: number
+      contextUpdatedAt?: number
+      createdAt: number
+      updatedAt: number
+    } | null>
     bindSessionToActiveSite: (sessionId: string) => Promise<{
       id: string
       title: string
@@ -293,6 +305,18 @@ interface Window {
       siteKey?: string
       lastPageUrl?: string
       favicon?: string
+      contextUpdatedAt?: number
+      createdAt: number
+      updatedAt: number
+    } | null>
+    bindSessionTab: (payload: { sessionId: string; tabId: number }) => Promise<{
+      id: string
+      title: string
+      surface: 'sidebar' | 'fullpage'
+      siteKey?: string
+      lastPageUrl?: string
+      favicon?: string
+      boundTabId?: number
       contextUpdatedAt?: number
       createdAt: number
       updatedAt: number
