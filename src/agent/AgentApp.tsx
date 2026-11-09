@@ -445,6 +445,7 @@ export default function AgentApp() {
   const consumedResumeIntentIdsRef = useRef(new Set<string>())
   const resumeIntentRef = useRef<AgentSidebarResumeIntent | null>(resumeIntent)
   const takeScreenshotPromptRef = useRef<TakeScreenshotPromptState>(null)
+  const skipSidebarHandoffOnceRef = useRef(Boolean(params.get('prompt')?.trim() && params.get('autoSend') !== '0'))
 
   const updateMessages = (update: AgentMessage[] | ((current: AgentMessage[]) => AgentMessage[])) => {
     setMessages((current) => {
@@ -960,7 +961,11 @@ export default function AgentApp() {
     const outgoingAttachments = (options.attachments || attachmentsRef.current).slice()
     if (sessionExpired || (!content && !outgoingAttachments.length)) return
     const currentSession = sessionsRef.current.find((session) => session.id === activeSessionIdRef.current)
-    if (surface === 'fullpage' && currentSession?.siteKey && currentSession.lastPageUrl) {
+    const shouldResumeWebsiteSessionInSidebar = surface === 'fullpage'
+      && Boolean(currentSession?.siteKey && currentSession.lastPageUrl)
+      && !skipSidebarHandoffOnceRef.current
+    if (skipSidebarHandoffOnceRef.current) skipSidebarHandoffOnceRef.current = false
+    if (shouldResumeWebsiteSessionInSidebar) {
       if (!agentApi?.resumeSessionInSidebar) {
         updateMessages((current) => current.concat({ id: `resume-unavailable-${Date.now()}`, role: 'assistant', displayType: 'assistant', content: '无法切换到网站侧栏，请重启应用后重试。', timestamp: Date.now() }))
         return

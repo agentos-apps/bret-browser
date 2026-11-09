@@ -1075,7 +1075,8 @@
         if (!input) return 'bret://agent'
         const params = new URLSearchParams({
           prompt: input,
-          newSession: '0',
+          surface: 'fullpage',
+          newSession: '1',
           autoSend: '1',
         })
         return 'bret://agent?' + params.toString()
@@ -1117,7 +1118,7 @@
           return
         }
         event.preventDefault()
-        if (event.ctrlKey) {
+        if (event.ctrlKey || event.metaKey) {
           const input = searchInput.value.trim()
           if (!input) return
           window.location.href = buildAgentLaunchUrl(input)
