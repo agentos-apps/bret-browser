@@ -232,13 +232,15 @@ export function registerAgentHandlers(context: ManagerContext) {
     if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
       return { canceled: true, error: 'invalid_data_url' }
     }
-    const parent = context.win ?? undefined
     const defaultPath = `bret-screenshot-${new Date().toISOString().replace(/[:.]/g, '-')}.png`
-    const { canceled, filePath } = await dialog.showSaveDialog(parent, {
+    const saveDialogOptions = {
       title: '保存截图',
       defaultPath,
       filters: [{ name: 'PNG', extensions: ['png'] }],
-    })
+    }
+    const { canceled, filePath } = context.win
+      ? await dialog.showSaveDialog(context.win, saveDialogOptions)
+      : await dialog.showSaveDialog(saveDialogOptions)
     if (canceled || !filePath) {
       return { canceled: true }
     }

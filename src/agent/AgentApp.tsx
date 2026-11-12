@@ -965,7 +965,7 @@ export default function AgentApp() {
       && Boolean(currentSession?.siteKey && currentSession.lastPageUrl)
       && !skipSidebarHandoffOnceRef.current
     if (skipSidebarHandoffOnceRef.current) skipSidebarHandoffOnceRef.current = false
-    if (shouldResumeWebsiteSessionInSidebar) {
+    if (shouldResumeWebsiteSessionInSidebar && currentSession) {
       if (!agentApi?.resumeSessionInSidebar) {
         updateMessages((current) => current.concat({ id: `resume-unavailable-${Date.now()}`, role: 'assistant', displayType: 'assistant', content: '无法切换到网站侧栏，请重启应用后重试。', timestamp: Date.now() }))
         return
