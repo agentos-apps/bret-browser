@@ -12,8 +12,11 @@ export type AgentSession = {
   updatedAt: number
 }
 
-/** 模型来源，取值与 agentos-sdk-ts 的 ModelSource 一致。 */
+/** Model source; the values match `ModelSource` of agentos-sdk-ts. */
 export type AgentModelSource = 'local' | 'platform' | 'custom' | 'app'
+
+/** How a system model is billed; the values match `ModelBillingType` of agentos-sdk-ts. */
+export type AgentModelBillingType = 'free' | 'plan' | 'payAsYouGo'
 
 export type AgentModel = {
   id: string
@@ -29,6 +32,14 @@ export type AgentModel = {
   appBundleId?: string
   /** 仅 app 模型：注册该模型的 app 的可读名称。 */
   appName?: string
+  /** True when a benefit card serves the model; it keeps the platform source and is clustered per card in the menu. */
+  isBenefitCard?: boolean
+  /** Benefit card models only: the benefit card id. */
+  benefitCardId?: string
+  /** Benefit card models only: the readable card name, falling back to `benefitCardId`. */
+  benefitCardName?: string
+  /** System (platform) models only: how the model is billed; absent when unknown. */
+  billingType?: AgentModelBillingType
   isVisionLanguage?: boolean
   supportsTextInference?: boolean
 }
@@ -126,7 +137,15 @@ export const COPY = {
     remoteSystemModels: 'Remote · System',
     remoteCustomModels: 'Remote · Custom',
     appModels: 'App',
-    appModelGroup: 'App · {appName}',
+    billingFree: 'Free',
+    billingPlan: 'Plan',
+    billingPayAsYouGo: 'Pay as you go',
+    modelInfoAlias: 'Alias',
+    modelInfoRemark: 'Remark',
+    modelInfoBilling: 'Billing',
+    modelInfoBenefitCard: 'Benefit card',
+    modelInfoApp: 'App',
+    modelInfoSeparator: ': ',
     contextWindow: 'Context window size',
     noModelsAvailable: 'No models available',
     connectingModels: 'Connecting...',
@@ -191,7 +210,15 @@ export const COPY = {
     remoteSystemModels: '远端 · 系统',
     remoteCustomModels: '远端 · 自定义',
     appModels: '应用',
-    appModelGroup: '应用 · {appName}',
+    billingFree: '免费',
+    billingPlan: '套餐',
+    billingPayAsYouGo: '按量付费',
+    modelInfoAlias: '别名',
+    modelInfoRemark: '备注',
+    modelInfoBilling: '计费',
+    modelInfoBenefitCard: '权益卡',
+    modelInfoApp: '应用',
+    modelInfoSeparator: '：',
     contextWindow: '上下文窗口大小',
     noModelsAvailable: '暂无可用模型',
     connectingModels: '正在连接…',

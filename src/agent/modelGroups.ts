@@ -1,29 +1,26 @@
-import type { AgentCopy, AgentModel, AgentModelSource } from './data'
+import type { AgentCopy, AgentModel, AgentModelBillingType, AgentModelSource } from './data'
 
 /**
- * 非 app 来源在菜单中的展示顺序。
+ * Display order of the groups in the model menu.
  *
- * 保持 Bret 既有的「本地 → 远端系统 → 远端自定义」顺序，app 分组始终排在最后。
+ * Bret keeps its own order: local, remote system, remote custom, then app. Benefit card models stay in the
+ * platform group and app models in the app group; see `groupModelsBySource` for the order inside them.
  */
-const NON_APP_SOURCE_ORDER: readonly Exclude<AgentModelSource, 'app'>[] = ['local', 'platform', 'custom']
+const SOURCE_DISPLAY_ORDER: readonly AgentModelSource[] = ['local', 'platform', 'custom', 'app']
 
-const KNOWN_SOURCES: readonly AgentModelSource[] = ['local', 'platform', 'custom', 'app']
+const KNOWN_BILLING_TYPES: readonly AgentModelBillingType[] = ['free', 'plan', 'payAsYouGo']
 
-/** 模型选择菜单中的一个分组。 */
+/** One group of the model menu: all the models of one source. */
 export interface ModelGroup {
-  /** 分组的稳定标识，可直接用作 React key。 */
-  key: string
+  /** Stable key of the group (its source), usable as a React key. */
+  key: AgentModelSource
+  /** The source of all the models in this group. */
   source: AgentModelSource
-  /** 组内模型，保持传入时的相对顺序。 */
+  /** The models of the group; see `groupModelsBySource` for their order. */
   models: AgentModel[]
-  /** 仅 app 分组：所属 app 的 bundleId（已去除首尾空白）。 */
-  appBundleId?: string
-  /** 仅 app 分组：所属 app 的可读名称（已去除首尾空白）。 */
-  appName?: string
-  /** 仅 app 分组：展示名，优先 appName，缺失时退回 appBundleId，都没有则为空串。 */
-  appLabel: string
 }
 
+/** Returns the first value that is not blank, trimmed, or undefined when there is none. */
 function firstNonBlank(...values: Array<string | undefined | null>): string | undefined {
   for (const value of values) {
     const trimmed = typeof value === 'string' ? value.trim() : ''
@@ -33,16 +30,56 @@ function firstNonBlank(...values: Array<string | undefined | null>): string | un
 }
 
 /**
- * 解析模型来源：优先使用 SDK 返回的 source；缺失或无法识别时，
- * 由 isRemote / isCustom 推导（与旧版分组规则一致）。
+ * Resolves the model source: the source reported by the SDK wins; when it is missing or unknown,
+ * it is derived from `isRemote` / `isCustom` (the legacy grouping rule).
  */
 export function resolveModelSource(model: AgentModel): AgentModelSource {
-  if (model.source && KNOWN_SOURCES.includes(model.source)) return model.source
+  if (model.source && SOURCE_DISPLAY_ORDER.includes(model.source)) return model.source
   if (!model.isRemote) return 'local'
   return model.isCustom ? 'custom' : 'platform'
 }
 
-/** 比较两个可空字符串，缺失的排在后面。 */
+/** Whether a benefit card serves the model; such a model keeps the platform source. */
+export function isBenefitCardModel(model: AgentModel): boolean {
+  return resolveModelSource(model) === 'platform' && model.isBenefitCard === true
+}
+
+/**
+ * The name the model menu shows for a model: the alias, falling back to the original name and then to the id.
+ * Empty when all of them are blank.
+ */
+export function modelDisplayName(model: AgentModel): string {
+  return firstNonBlank(model.alias, model.name, model.id) ?? ''
+}
+
+/**
+ * The readable name of the app that registered the model: the app name, falling back to the bundle id.
+ * Undefined when the model is not an app model or neither is known.
+ */
+export function modelAppLabel(model: AgentModel): string | undefined {
+  return resolveModelSource(model) === 'app' ? firstNonBlank(model.appName, model.appBundleId) : undefined
+}
+
+/**
+ * The readable name of the benefit card that serves the model: the card name, falling back to the card id.
+ * Undefined when the model is not a benefit card model or neither is known.
+ */
+export function modelBenefitCardLabel(model: AgentModel): string | undefined {
+  return isBenefitCardModel(model) ? firstNonBlank(model.benefitCardName, model.benefitCardId) : undefined
+}
+
+/**
+ * The billing type the model menu marks next to a model, or undefined when it shows nothing.
+ *
+ * Only system (platform) models that are not benefit card models are marked, each with its own billing type;
+ * a model whose billing type is unknown is not marked.
+ */
+export function markedBillingType(model: AgentModel): AgentModelBillingType | undefined {
+  if (resolveModelSource(model) !== 'platform' || model.isBenefitCard === true) return undefined
+  return model.billingType && KNOWN_BILLING_TYPES.includes(model.billingType) ? model.billingType : undefined
+}
+
+/** Compares two nullable strings; a missing one goes last. */
 function compareNullableLast(a: string | undefined, b: string | undefined): number {
   if (a === undefined && b === undefined) return 0
   if (a === undefined) return 1
@@ -51,77 +88,105 @@ function compareNullableLast(a: string | undefined, b: string | undefined): numb
   return a > b ? 1 : 0
 }
 
-function compareAppGroups(a: ModelGroup, b: ModelGroup): number {
-  const byLabel = compareNullableLast(a.appLabel ? a.appLabel.toLowerCase() : undefined, b.appLabel ? b.appLabel.toLowerCase() : undefined)
-  if (byLabel !== 0) return byLabel
-  return compareNullableLast(a.appBundleId, b.appBundleId)
+/** The models of one benefit card or app, collected by `clusterByIdentity`. */
+interface IdentityBucket {
+  id?: string
+  name?: string
+  models: AgentModel[]
 }
 
 /**
- * 按模型来源分组。
+ * Compares two apps (or two benefit cards): by name (case-insensitive), then by id;
+ * the ones that lack a value go last.
+ */
+function compareIdentity(a: IdentityBucket, b: IdentityBucket): number {
+  const labelA = firstNonBlank(a.name, a.id)
+  const labelB = firstNonBlank(b.name, b.id)
+  const byLabel = compareNullableLast(labelA?.toLowerCase(), labelB?.toLowerCase())
+  if (byLabel !== 0) return byLabel
+  return compareNullableLast(a.id, b.id)
+}
+
+/**
+ * Puts the models of one benefit card (or app) next to each other.
  *
- * 非 app 来源每种最多一个分组；app 模型按 appBundleId（缺失时按 appName）拆成多个分组，
- * 并按展示名排序（不区分大小写，缺失的排在最后）。组内保持传入顺序，空分组不会出现在结果中。
+ * Models are told apart by `idOf` (falling back to `nameOf`); models without either share one cluster.
+ * The clusters are sorted by name, then id, with the unnamed ones last, and the models inside a cluster
+ * keep their relative order.
+ */
+function clusterByIdentity(
+  models: readonly AgentModel[],
+  idOf: (model: AgentModel) => string | undefined,
+  nameOf: (model: AgentModel) => string | undefined,
+): AgentModel[] {
+  const buckets = new Map<string, IdentityBucket>()
+  for (const model of models) {
+    const id = idOf(model)
+    const name = nameOf(model)
+    const key = id ?? name ?? ''
+    let bucket = buckets.get(key)
+    if (!bucket) {
+      bucket = { models: [] }
+      buckets.set(key, bucket)
+    }
+    bucket.id ??= id
+    bucket.name ??= name
+    bucket.models.push(model)
+  }
+  return [...buckets.values()].sort(compareIdentity).flatMap((bucket) => bucket.models)
+}
+
+/**
+ * Groups models by source; the groups follow the display order (local, platform, custom, app) and empty
+ * groups are left out.
+ *
+ * Inside a group the models keep the relative order of the input, except that:
+ * - the platform group lists the general system models first, then the benefit card models, with the models
+ *   of one card next to each other and the cards sorted by name (falling back to the card id);
+ * - the app group keeps the models of one app next to each other, with the apps sorted by name
+ *   (falling back to the bundle id).
  */
 export function groupModelsBySource(models: readonly AgentModel[]): ModelGroup[] {
   const bySource = new Map<AgentModelSource, AgentModel[]>()
-  const appBuckets = new Map<string, { appBundleId?: string; appName?: string; models: AgentModel[] }>()
-
   for (const model of models) {
     const source = resolveModelSource(model)
-    if (source !== 'app') {
-      const bucket = bySource.get(source)
-      if (bucket) bucket.push(model)
-      else bySource.set(source, [model])
-      continue
-    }
-    const appBundleId = firstNonBlank(model.appBundleId)
-    const appName = firstNonBlank(model.appName)
-    const bucketKey = appBundleId ?? appName ?? ''
-    let bucket = appBuckets.get(bucketKey)
-    if (!bucket) {
-      bucket = { models: [] }
-      appBuckets.set(bucketKey, bucket)
-    }
-    bucket.appBundleId ??= appBundleId
-    bucket.appName ??= appName
-    bucket.models.push(model)
+    const members = bySource.get(source)
+    if (members) members.push(model)
+    else bySource.set(source, [model])
   }
 
   const groups: ModelGroup[] = []
-  for (const source of NON_APP_SOURCE_ORDER) {
-    const items = bySource.get(source)
-    if (items?.length) groups.push({ key: source, source, models: [...items], appLabel: '' })
+  for (const source of SOURCE_DISPLAY_ORDER) {
+    const members = bySource.get(source)
+    if (!members?.length) continue
+    let ordered: AgentModel[]
+    if (source === 'platform') {
+      ordered = [
+        ...members.filter((model) => !isBenefitCardModel(model)),
+        ...clusterByIdentity(
+          members.filter(isBenefitCardModel),
+          (model) => firstNonBlank(model.benefitCardId),
+          (model) => firstNonBlank(model.benefitCardName),
+        ),
+      ]
+    } else if (source === 'app') {
+      ordered = clusterByIdentity(
+        members,
+        (model) => firstNonBlank(model.appBundleId),
+        (model) => firstNonBlank(model.appName),
+      )
+    } else {
+      ordered = [...members]
+    }
+    groups.push({ key: source, source, models: ordered })
   }
-
-  const appGroups: ModelGroup[] = []
-  for (const [bucketKey, bucket] of appBuckets) {
-    appGroups.push({
-      key: `app:${bucketKey}`,
-      source: 'app',
-      models: [...bucket.models],
-      appBundleId: bucket.appBundleId,
-      appName: bucket.appName,
-      appLabel: firstNonBlank(bucket.appName, bucket.appBundleId) ?? '',
-    })
-  }
-  appGroups.sort(compareAppGroups)
-  groups.push(...appGroups)
   return groups
 }
 
-/**
- * 分组标题是否以全大写样式展示。
- *
- * 本地 / 远端分组的标题是固定文案，沿用大写小标题样式；app 分组的标题包含用户可见的
- * app 名称，必须保持其原始大小写，不能被 CSS `text-transform: uppercase` 改写。
- */
-export function isModelGroupTitleUppercase(group: Pick<ModelGroup, 'source'>): boolean {
-  return group.source !== 'app'
-}
+type ModelGroupCopy = Pick<AgentCopy, 'localModels' | 'remoteSystemModels' | 'remoteCustomModels' | 'appModels'>
 
-/** 分组标题：app 分组显示 `App · {appName}`，没有任何标识时退回通用的「应用」。 */
-export function modelGroupTitle(group: ModelGroup, copy: Pick<AgentCopy, 'localModels' | 'remoteSystemModels' | 'remoteCustomModels' | 'appModels' | 'appModelGroup'>): string {
+/** The fixed title of a group: one title per source. */
+export function modelGroupTitle(group: Pick<ModelGroup, 'source'>, copy: ModelGroupCopy): string {
   switch (group.source) {
     case 'local':
       return copy.localModels
@@ -130,7 +195,6 @@ export function modelGroupTitle(group: ModelGroup, copy: Pick<AgentCopy, 'localM
     case 'custom':
       return copy.remoteCustomModels
     case 'app':
-      // 用函数形式替换，避免 appName 中的 `$&` 等被当作替换模式
-      return group.appLabel ? copy.appModelGroup.replace('{appName}', () => group.appLabel) : copy.appModels
+      return copy.appModels
   }
 }

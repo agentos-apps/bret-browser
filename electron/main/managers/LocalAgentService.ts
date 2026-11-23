@@ -14,6 +14,7 @@ import {
   type Content,
   type FunctionCall,
   type HistoryTurnSummary,
+  type ModelBillingType,
   type ModelSource,
   type ToolReturn,
   type UserTask,
@@ -56,6 +57,10 @@ type ModelListItem = {
   source?: ModelSource
   appBundleId?: string
   appName?: string
+  isBenefitCard?: boolean
+  benefitCardId?: string
+  benefitCardName?: string
+  billingType?: ModelBillingType
   contextWindowSize?: number
   isVisionLanguage: boolean
   supportsTextInference: boolean
@@ -262,6 +267,10 @@ export class LocalAgentService {
           source: model.source,
           appBundleId: model.appBundleId,
           appName: model.appName,
+          isBenefitCard: model.isBenefitCard,
+          benefitCardId: model.benefitCardId,
+          benefitCardName: model.benefitCardName,
+          billingType: model.billingType,
           contextWindowSize: model.contextWindowSize,
           isVisionLanguage,
           supportsTextInference: true,

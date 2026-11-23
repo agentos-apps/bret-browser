@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   COPY,
   compactInlineText,
@@ -21,7 +22,9 @@ import {
   type Surface,
 } from './data'
 import { renderAgentMarkdown } from './markdown'
-import { groupModelsBySource, isModelGroupTitleUppercase, modelGroupTitle } from './modelGroups'
+import { groupModelsBySource, modelDisplayName, modelGroupTitle } from './modelGroups'
+import { buildModelTooltip, modelTrailingMark } from './modelInfo'
+import { placeTooltip } from './tooltipPosition'
 import { getResolvedTheme, resolveLanguage } from './theme'
 import type { AgentPageContext, AgentSidebarResumeIntent } from '../../shared/agentPageContext'
 
@@ -96,6 +99,7 @@ function Icon({ name, className = 'h-[22px] w-[22px]' }: { name: string; classNa
   if (name === 'external') return <svg {...common}><path d="M14 5h5v5M10 14l9-9"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
   if (name === 'surface-main') return <svg {...common}><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 10h8M8 14h8"/></svg>
   if (name === 'surface-sidebar') return <svg {...common}><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M15 5v14M7.5 10h4M7.5 14h4"/></svg>
+  if (name === 'gift') return <svg {...common}><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
   if (name === 'vision') return <svg {...common}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M20.5 15l-5.2-5.2a1 1 0 0 0-1.4 0L7 17"/></svg>
   return <svg {...common}><path d="M7 3.5h7l4.5 4.5V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4.5M8.5 12h7M8.5 16h7"/></svg>
 }
@@ -140,12 +144,10 @@ function formatCompactCount(value: number | null | undefined) {
   return `${scaled.toFixed(Math.abs(scaled) >= 10 ? 0 : 1).replace(/\.0$/, '')}${suffix}`
 }
 
-function modelLabel(model: AgentModel | null, copy: AgentCopy, detailed = false) {
+// A model is shown by one name only: the alias, falling back to the name and then to the id.
+function modelLabel(model: AgentModel | null, copy: AgentCopy) {
   if (!model) return copy.auto
-  const alias = model.alias?.trim() || ''
-  const name = model.name?.trim() || ''
-  if (detailed && alias && name && alias !== name) return `${alias} (${name})`
-  return name || alias || model.id
+  return modelDisplayName(model)
 }
 
 function surfaceLabel(surface: Surface, copy: AgentCopy) {
@@ -327,6 +329,51 @@ function MessageView({ message, copy, resourceBaseUrl, surface, onPreview, onLoa
   </section>
 }
 
+// Muted mark on the right of a model in the model menu: a gift icon for benefit card models, the app name for
+// app models, or the billing type for system models. At most one mark is shown per model.
+function ModelTrailingMarkView({ model, copy }: { model: AgentModel; copy: AgentCopy }) {
+  const mark = modelTrailingMark(model, copy)
+  if (!mark) return null
+  if (mark.kind === 'benefitCard') return <span className="shrink-0 text-[var(--text-faint)]" role="img" aria-label={copy.modelInfoBenefitCard}><Icon name="gift" className="h-3.5 w-3.5"/></span>
+  return <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--surface-muted)] px-1.5 py-px text-[10px] font-medium leading-[1.3] text-[var(--text-faint)]">{mark.label}</span>
+}
+
+// Delay before a model tooltip appears, so moving the pointer across the rows does not flash tooltips.
+const MODEL_TOOLTIP_DELAY_MS = 200
+
+type ModelTooltipState = { text: string; rect: DOMRect }
+
+// Tooltip of the model picker. The native `title` tooltip is unreliable in Electron WebContentsView surfaces and a
+// CSS pseudo-element would be clipped by the scrolling menu, so it is drawn in a portal with fixed positioning.
+// The first line is the title; the other lines are details.
+function ModelHoverTooltip({ tip }: { tip: ModelTooltipState | null }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!tip || !node) {
+      setPosition(null)
+      return
+    }
+    const { width, height } = node.getBoundingClientRect()
+    setPosition(placeTooltip(tip.rect, { width, height }, { width: window.innerWidth, height: window.innerHeight }))
+  }, [tip])
+  if (!tip) return null
+  const [title, ...details] = tip.text.split('\n')
+  return createPortal(
+    <div
+      ref={ref}
+      role="tooltip"
+      className="pointer-events-none fixed z-[80] w-max max-w-[min(360px,calc(100vw-16px))] rounded-lg border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-2 text-xs leading-relaxed text-[var(--text-soft)] shadow-[var(--shadow-soft)]"
+      style={{ top: position?.top ?? 0, left: position?.left ?? 0, visibility: position ? 'visible' : 'hidden' }}
+    >
+      <div className="break-words font-medium text-[var(--text)]">{title}</div>
+      {details.map((line, index) => <div key={index} className="break-words">{line}</div>)}
+    </div>,
+    document.body,
+  )
+}
+
 function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwaysShowUsage, loading, error, copy, onSelect, onReload }: {
   models: AgentModel[]
   selectedModelId: string | null
@@ -346,6 +393,33 @@ function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwa
     document.addEventListener('mousedown', close)
     return () => document.removeEventListener('mousedown', close)
   }, [])
+  const [tip, setTip] = useState<ModelTooltipState | null>(null)
+  const tipTimerRef = useRef<number | undefined>(undefined)
+  // Identifies what the visible (or pending) tooltip is for, so repeated hover events do not restart it.
+  const tipKeyRef = useRef<string | null>(null)
+  const hideTip = () => {
+    window.clearTimeout(tipTimerRef.current)
+    tipKeyRef.current = null
+    setTip(null)
+  }
+  const scheduleTip = (key: string, anchor: HTMLElement, text: string) => {
+    if (tipKeyRef.current === key) return
+    window.clearTimeout(tipTimerRef.current)
+    tipKeyRef.current = key
+    setTip(null)
+    tipTimerRef.current = window.setTimeout(() => setTip({ text, rect: anchor.getBoundingClientRect() }), MODEL_TOOLTIP_DELAY_MS)
+  }
+  // The context window size on the right of a row has its own tooltip; everything else on the row shows the model info.
+  const showModelTip = (model: AgentModel, row: HTMLElement, target: EventTarget | null) => {
+    const contextWindowAnchor = target instanceof Element ? target.closest<HTMLElement>('[data-context-window]') : null
+    if (contextWindowAnchor && model.contextWindowSize) {
+      scheduleTip(`${model.id}:context-window`, contextWindowAnchor, `${copy.contextWindow}: ${model.contextWindowSize.toLocaleString()}`)
+    } else {
+      scheduleTip(model.id, row, buildModelTooltip(model, copy))
+    }
+  }
+  useEffect(() => { if (!open) hideTip() }, [open])
+  useEffect(() => () => window.clearTimeout(tipTimerRef.current), [])
   const selected = models.find((model) => model.id === selectedModelId) || null
   const actual = models.find((model) => model.id === actualModelId) || null
   const shown = selected || actual
@@ -354,28 +428,29 @@ function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwa
     ? `${totalTokens === null ? '--' : Math.max(0, Math.min(999, totalTokens / contextWindow * 100)).toFixed(0)}% · ${formatCompactCount(totalTokens)}/${formatCompactCount(contextWindow).toLowerCase()}`
     : '--% · --/--'
   const groups = [
-    { key: 'auto', label: '', uppercase: false, items: [{ id: '__auto__', name: copy.auto } as AgentModel] },
-    ...groupModelsBySource(models).map((group) => ({ key: group.key, label: modelGroupTitle(group, copy), uppercase: isModelGroupTitleUppercase(group), items: group.models })),
+    { key: 'auto', label: '', items: [{ id: '__auto__', name: copy.auto } as AgentModel] },
+    ...groupModelsBySource(models).map((group) => ({ key: group.key, label: modelGroupTitle(group, copy), items: group.models })),
   ].filter((group) => group.items.length)
   return <div ref={ref} className="relative flex min-w-0 items-center gap-2">
-    <button type="button" className="flex h-9 min-w-0 max-w-52 items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-1 text-left text-[var(--text-soft)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" title={modelLabel(shown, copy)} aria-expanded={open} onClick={() => { const next = !open; setOpen(next); if (next) void onReload() }}>
+    <button type="button" className="flex h-9 min-w-0 max-w-52 items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-1 text-left text-[var(--text-soft)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" aria-expanded={open} onMouseEnter={(event) => { if (!open) scheduleTip('selector', event.currentTarget, modelLabel(shown, copy)) }} onMouseLeave={hideTip} onClick={() => { hideTip(); const next = !open; setOpen(next); if (next) void onReload() }}>
       <Icon name={shown?.isVisionLanguage ? 'vision' : 'text'} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/>
       <span className="min-w-0 flex-1 truncate text-sm">{loading && !models.length ? copy.connectingModels : modelLabel(shown, copy)}</span>
       <span className="shrink-0 text-[10px] text-[var(--text-faint)]">▾</span>
     </button>
     <span className={`${alwaysShowUsage ? 'inline' : 'hidden sm:inline'} shrink-0 whitespace-nowrap text-sm text-[var(--text-faint)]`}>{usage}</span>
-    {open && <div className="absolute bottom-[calc(100%+12px)] left-0 z-40 max-h-[min(620px,70vh)] w-[min(660px,calc(100vw-48px))] overflow-y-auto rounded-[26px] border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-4 shadow-[var(--shadow)]">
+    {open && <div className="absolute bottom-[calc(100%+12px)] left-0 z-40 max-h-[min(620px,70vh)] w-[min(660px,calc(100vw-48px))] overflow-y-auto rounded-[26px] border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-4 shadow-[var(--shadow)]" onScroll={hideTip}>
       {loading && !models.length && <div className="px-4 py-3 text-sm text-[var(--text-faint)]">{copy.connectingModels}</div>}
       {error && <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"><span className="min-w-0 truncate" title={error}>{copy.modelsLoadFailed}</span><button type="button" className="shrink-0 rounded-lg border border-current bg-transparent px-2 py-1 text-xs" onClick={() => void onReload()}>{copy.retry}</button></div>}
       {!loading && !error && !models.length && <div className="px-4 pb-3 text-sm text-[var(--text-faint)]">{copy.noModelsAvailable}</div>}
       {groups.map((group) => <section key={group.key} className="mb-3 last:mb-0">
-        {group.label && <div className={`px-4 pb-2 pt-2 text-xs font-semibold ${group.uppercase ? 'uppercase ' : ''}tracking-[0.12em] text-[var(--text-faint)]`}>{group.label}</div>}
-        <div className="space-y-0.5">{group.items.map((model) => { const isAuto = model.id === '__auto__'; const id = isAuto ? null : model.id; const active = selectedModelId === id; const modelContextWindow = model.contextWindowSize; return <button key={model.id} type="button" title={model.description || ''} className={`flex h-10 w-full items-center gap-2.5 rounded-lg border-0 px-4 text-left outline-none transition ${active ? 'bg-[var(--surface-muted)]' : 'bg-transparent hover:bg-[var(--surface-hover)]'}`} onClick={() => { onSelect(id); setOpen(false) }}>
-          <Icon name={model.isVisionLanguage ? 'vision' : 'text'} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{isAuto ? copy.auto : modelLabel(model, copy, true)}</span><span className="grid h-4 w-4 shrink-0 place-items-center">{active && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className="w-24 shrink-0 text-right text-xs tabular-nums text-[var(--text-faint)]" title={!isAuto && modelContextWindow ? `${copy.contextWindow}: ${modelContextWindow.toLocaleString()}` : undefined}>{isAuto ? '' : formatCompactCount(modelContextWindow)}</span>
+        {group.label && <div className="px-4 pb-2 pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-faint)]">{group.label}</div>}
+        <div className="space-y-0.5">{group.items.map((model) => { const isAuto = model.id === '__auto__'; const id = isAuto ? null : model.id; const active = selectedModelId === id; const modelContextWindow = model.contextWindowSize; return <button key={model.id} type="button" onMouseOver={(event) => { if (!isAuto) showModelTip(model, event.currentTarget, event.target) }} onMouseLeave={hideTip} onFocus={(event) => { if (!isAuto) showModelTip(model, event.currentTarget, null) }} onBlur={hideTip} className={`flex h-10 w-full items-center gap-2.5 rounded-lg border-0 px-4 text-left outline-none transition ${active ? 'bg-[var(--surface-muted)]' : 'bg-transparent hover:bg-[var(--surface-hover)]'}`} onClick={() => { onSelect(id); setOpen(false) }}>
+          <Icon name={model.isVisionLanguage ? 'vision' : 'text'} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{isAuto ? copy.auto : modelLabel(model, copy)}</span>{!isAuto && <ModelTrailingMarkView model={model} copy={copy}/>}<span className="grid h-4 w-4 shrink-0 place-items-center">{active && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className="w-24 shrink-0 text-right text-xs tabular-nums text-[var(--text-faint)]" data-context-window="">{isAuto ? '' : formatCompactCount(modelContextWindow)}</span>
         </button>})}
         </div>
       </section>)}
     </div>}
+    <ModelHoverTooltip tip={tip}/>
   </div>
 }
 
