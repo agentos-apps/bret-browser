@@ -8,7 +8,8 @@ import type { AgentCopy, AgentModel, AgentModelBillingType, AgentModelSource } f
  */
 const SOURCE_DISPLAY_ORDER: readonly AgentModelSource[] = ['local', 'platform', 'custom', 'app']
 
-const KNOWN_BILLING_TYPES: readonly AgentModelBillingType[] = ['free', 'plan', 'payAsYouGo']
+/** The billing types the model menu marks; a benefit card model is shown with its card instead. */
+const MARKED_BILLING_TYPES: readonly AgentModelBillingType[] = ['free', 'in plan', 'pay as you go']
 
 /** One group of the model menu: all the models of one source. */
 export interface ModelGroup {
@@ -39,9 +40,9 @@ export function resolveModelSource(model: AgentModel): AgentModelSource {
   return model.isCustom ? 'custom' : 'platform'
 }
 
-/** Whether a benefit card serves the model; such a model keeps the platform source. */
+/** Whether a benefit card serves the model, told by its billing type; such a model keeps the platform source. */
 export function isBenefitCardModel(model: AgentModel): boolean {
-  return resolveModelSource(model) === 'platform' && model.isBenefitCard === true
+  return resolveModelSource(model) === 'platform' && model.billingType === 'benefit card'
 }
 
 /**
@@ -61,11 +62,11 @@ export function modelAppLabel(model: AgentModel): string | undefined {
 }
 
 /**
- * The readable name of the benefit card that serves the model: the card name, falling back to the card id.
- * Undefined when the model is not a benefit card model or neither is known.
+ * The name of the benefit card that serves the model, which identifies the card.
+ * Undefined when the model is not a benefit card model or the server sent no name.
  */
 export function modelBenefitCardLabel(model: AgentModel): string | undefined {
-  return isBenefitCardModel(model) ? firstNonBlank(model.benefitCardName, model.benefitCardId) : undefined
+  return isBenefitCardModel(model) ? firstNonBlank(model.cardName) : undefined
 }
 
 /**
@@ -75,8 +76,8 @@ export function modelBenefitCardLabel(model: AgentModel): string | undefined {
  * a model whose billing type is unknown is not marked.
  */
 export function markedBillingType(model: AgentModel): AgentModelBillingType | undefined {
-  if (resolveModelSource(model) !== 'platform' || model.isBenefitCard === true) return undefined
-  return model.billingType && KNOWN_BILLING_TYPES.includes(model.billingType) ? model.billingType : undefined
+  if (resolveModelSource(model) !== 'platform' || isBenefitCardModel(model)) return undefined
+  return model.billingType && MARKED_BILLING_TYPES.includes(model.billingType) ? model.billingType : undefined
 }
 
 /** Compares two nullable strings; a missing one goes last. */
@@ -142,7 +143,7 @@ function clusterByIdentity(
  *
  * Inside a group the models keep the relative order of the input, except that:
  * - the platform group lists the general system models first, then the benefit card models, with the models
- *   of one card next to each other and the cards sorted by name (falling back to the card id);
+ *   of one card next to each other and the cards sorted by card name (the only identifier of a card);
  * - the app group keeps the models of one app next to each other, with the apps sorted by name
  *   (falling back to the bundle id).
  */
@@ -165,8 +166,9 @@ export function groupModelsBySource(models: readonly AgentModel[]): ModelGroup[]
         ...members.filter((model) => !isBenefitCardModel(model)),
         ...clusterByIdentity(
           members.filter(isBenefitCardModel),
-          (model) => firstNonBlank(model.benefitCardId),
-          (model) => firstNonBlank(model.benefitCardName),
+          // The card name is the only identifier of a card.
+          (model) => firstNonBlank(model.cardName),
+          (model) => firstNonBlank(model.cardName),
         ),
       ]
     } else if (source === 'app') {

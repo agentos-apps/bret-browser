@@ -342,10 +342,8 @@ interface Window {
       source?: 'local' | 'platform' | 'custom' | 'app'
       appBundleId?: string
       appName?: string
-      isBenefitCard?: boolean
-      benefitCardId?: string
-      benefitCardName?: string
-      billingType?: 'free' | 'plan' | 'payAsYouGo'
+      billingType?: 'free' | 'in plan' | 'pay as you go' | 'benefit card'
+      cardName?: string
       contextWindowSize?: number
       isVisionLanguage: boolean
       supportsTextInference: boolean

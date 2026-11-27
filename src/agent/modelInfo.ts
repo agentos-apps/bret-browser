@@ -40,9 +40,9 @@ export function modelBillingLabel(model: AgentModel, copy: BillingCopy): string 
   switch (markedBillingType(model)) {
     case 'free':
       return copy.billingFree
-    case 'plan':
+    case 'in plan':
       return copy.billingPlan
-    case 'payAsYouGo':
+    case 'pay as you go':
       return copy.billingPayAsYouGo
     default:
       return undefined

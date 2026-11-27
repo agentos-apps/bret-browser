@@ -57,10 +57,8 @@ type ModelListItem = {
   source?: ModelSource
   appBundleId?: string
   appName?: string
-  isBenefitCard?: boolean
-  benefitCardId?: string
-  benefitCardName?: string
   billingType?: ModelBillingType
+  cardName?: string
   contextWindowSize?: number
   isVisionLanguage: boolean
   supportsTextInference: boolean
@@ -267,10 +265,8 @@ export class LocalAgentService {
           source: model.source,
           appBundleId: model.appBundleId,
           appName: model.appName,
-          isBenefitCard: model.isBenefitCard,
-          benefitCardId: model.benefitCardId,
-          benefitCardName: model.benefitCardName,
           billingType: model.billingType,
+          cardName: model.cardName,
           contextWindowSize: model.contextWindowSize,
           isVisionLanguage,
           supportsTextInference: true,

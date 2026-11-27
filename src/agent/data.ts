@@ -16,7 +16,7 @@ export type AgentSession = {
 export type AgentModelSource = 'local' | 'platform' | 'custom' | 'app'
 
 /** How a system model is billed; the values match `ModelBillingType` of agentos-sdk-ts. */
-export type AgentModelBillingType = 'free' | 'plan' | 'payAsYouGo'
+export type AgentModelBillingType = 'free' | 'in plan' | 'pay as you go' | 'benefit card'
 
 export type AgentModel = {
   id: string
@@ -32,14 +32,13 @@ export type AgentModel = {
   appBundleId?: string
   /** 仅 app 模型：注册该模型的 app 的可读名称。 */
   appName?: string
-  /** True when a benefit card serves the model; it keeps the platform source and is clustered per card in the menu. */
-  isBenefitCard?: boolean
-  /** Benefit card models only: the benefit card id. */
-  benefitCardId?: string
-  /** Benefit card models only: the readable card name, falling back to `benefitCardId`. */
-  benefitCardName?: string
-  /** System (platform) models only: how the model is billed; absent when unknown. */
+  /**
+   * System (platform) models only: how the model is billed; absent when unknown. A benefit card model
+   * (`'benefit card'`) keeps the platform source and is clustered per card in the menu.
+   */
   billingType?: AgentModelBillingType
+  /** Benefit card models only: the benefit card name, which is also the only identifier of the card. */
+  cardName?: string
   isVisionLanguage?: boolean
   supportsTextInference?: boolean
 }

@@ -19,8 +19,8 @@ function ids(models: AgentModel[]) {
   return models.map((item) => item.id)
 }
 
-function card(id: string, cardId: string | undefined, cardName?: string, extra: Partial<AgentModel> = {}): AgentModel {
-  return model(id, { source: 'platform', isBenefitCard: true, benefitCardId: cardId, benefitCardName: cardName, ...extra })
+function card(id: string, cardName?: string, extra: Partial<AgentModel> = {}): AgentModel {
+  return model(id, { source: 'platform', billingType: 'benefit card', cardName, ...extra })
 }
 
 function app(id: string, bundleId: string | undefined, appName?: string, extra: Partial<AgentModel> = {}): AgentModel {
@@ -89,9 +89,9 @@ describe('groupModelsBySource', () => {
   describe('platform group', () => {
     it('lists general system models first, then the benefit card models', () => {
       const groups = groupModelsBySource([
-        card('bc_1', 'card-a', 'Alpha card'),
+        card('bc_1', 'Alpha card'),
         model('sub-1', { source: 'platform' }),
-        card('bc_2', 'card-a', 'Alpha card'),
+        card('bc_2', 'Alpha card'),
         model('sub-2', { source: 'platform' }),
       ])
 
@@ -101,45 +101,44 @@ describe('groupModelsBySource', () => {
 
     it('puts the models of one card next to each other and sorts cards by name ignoring case', () => {
       const groups = groupModelsBySource([
-        card('bc_b1', 'card-b', 'beta card'),
-        card('bc_a1', 'card-a', 'Alpha card'),
-        card('bc_z1', 'card-z', 'zeta card'),
-        card('bc_b2', 'card-b', 'beta card'),
-        card('bc_a2', 'card-a', 'Alpha card'),
+        card('bc_b1', 'beta card'),
+        card('bc_a1', 'Alpha card'),
+        card('bc_z1', 'zeta card'),
+        card('bc_b2', 'beta card'),
+        card('bc_a2', 'Alpha card'),
       ])
 
       expect(ids(groups[0].models)).toEqual(['bc_a1', 'bc_a2', 'bc_b1', 'bc_b2', 'bc_z1'])
     })
 
     it('keeps the input order of the models inside one card', () => {
-      const groups = groupModelsBySource([card('z', 'card-a', 'A'), card('m', 'card-a', 'A'), card('a', 'card-a', 'A')])
+      const groups = groupModelsBySource([card('z', 'A'), card('m', 'A'), card('a', 'A')])
       expect(ids(groups[0].models)).toEqual(['z', 'm', 'a'])
     })
 
-    it('sorts cards by name first and by id when the names are equal', () => {
-      const groups = groupModelsBySource([card('b', 'card-2', 'Same'), card('a', 'card-1', 'Same')])
-      expect(ids(groups[0].models)).toEqual(['a', 'b'])
+    it('treats cards with the same name as one card, keeping the input order', () => {
+      const groups = groupModelsBySource([card('b', 'Same'), card('c', 'Other'), card('a', ' Same ')])
+      expect(ids(groups[0].models)).toEqual(['c', 'b', 'a'])
     })
 
-    it('falls back to the card id as the name, and puts unnamed cards last', () => {
+    it('puts cards without a name last', () => {
       const groups = groupModelsBySource([
         card('anon-1', undefined),
-        card('by-id', 'zz-card'),
-        card('blank-name', 'zz-card', '  '),
-        card('named', 'card-n', 'Named'),
-        card('anon-2', undefined, ' '),
+        card('zeta', 'Zeta'),
+        card('named', 'Named'),
+        card('anon-2', ' '),
       ])
 
-      expect(ids(groups[0].models)).toEqual(['named', 'by-id', 'blank-name', 'anon-1', 'anon-2'])
+      expect(ids(groups[0].models)).toEqual(['named', 'zeta', 'anon-1', 'anon-2'])
     })
 
     it('keeps the same model of a plan and a card as two entries, plan first', () => {
-      const groups = groupModelsBySource([card('bc_1', 'card-a', 'Card A', { name: 'm' }), model('subscription:m', { source: 'platform', name: 'm' })])
+      const groups = groupModelsBySource([card('bc_1', 'Card A', { name: 'm' }), model('subscription:m', { source: 'platform', name: 'm' })])
       expect(ids(groups[0].models)).toEqual(['subscription:m', 'bc_1'])
     })
 
     it('does not treat non-platform models as benefit card models', () => {
-      const groups = groupModelsBySource([model('custom-1', { source: 'custom', isBenefitCard: true, benefitCardId: 'card-a' })])
+      const groups = groupModelsBySource([model('custom-1', { source: 'custom', billingType: 'benefit card', cardName: 'Card A' })])
 
       expect(groups.map((group) => group.source)).toEqual(['custom'])
       expect(isBenefitCardModel(groups[0].models[0])).toBe(false)
@@ -193,7 +192,7 @@ describe('groupModelsBySource', () => {
   })
 
   it('does not mutate the input array', () => {
-    const input = [model('b', { source: 'platform' }), card('c', 'card-a', 'A'), model('a', { source: 'local' })]
+    const input = [model('b', { source: 'platform' }), card('c', 'A'), model('a', { source: 'local' })]
     const snapshot = [...input]
     groupModelsBySource(input)
     expect(input).toEqual(snapshot)
@@ -204,7 +203,7 @@ describe('modelGroupTitle', () => {
   const sources = groupModelsBySource([
     model('l', { source: 'local' }),
     model('p', { source: 'platform' }),
-    card('c', 'card-1', 'Spring card'),
+    card('c', 'Spring card'),
     model('u', { source: 'custom' }),
     app('a', 'com.notes', 'Notes'),
   ])
@@ -253,23 +252,41 @@ describe('modelAppLabel', () => {
 })
 
 describe('modelBenefitCardLabel', () => {
-  it('returns the card name, falling back to the card id', () => {
-    expect(modelBenefitCardLabel(card('a', 'card-1', ' Spring card '))).toBe('Spring card')
-    expect(modelBenefitCardLabel(card('a', ' card-1 ', ' '))).toBe('card-1')
+  it('returns the trimmed card name', () => {
+    expect(modelBenefitCardLabel(card('a', ' Spring card '))).toBe('Spring card')
   })
 
-  it('returns undefined for non-card models and for cards without any identity', () => {
-    expect(modelBenefitCardLabel(model('p', { source: 'platform', benefitCardName: 'Spring card' }))).toBeUndefined()
-    expect(modelBenefitCardLabel(model('c', { source: 'custom', isBenefitCard: true, benefitCardName: 'Spring card' }))).toBeUndefined()
+  it('returns undefined for non-card models and for cards without a name', () => {
+    expect(modelBenefitCardLabel(model('p', { source: 'platform', cardName: 'Spring card' }))).toBeUndefined()
+    expect(modelBenefitCardLabel(model('c', { source: 'custom', billingType: 'benefit card', cardName: 'Spring card' }))).toBeUndefined()
     expect(modelBenefitCardLabel(card('a', undefined))).toBeUndefined()
+    expect(modelBenefitCardLabel(card('b', ' '))).toBeUndefined()
+  })
+})
+
+describe('isBenefitCardModel', () => {
+  it('tells a benefit card model by its billing type, even when the card has no name', () => {
+    expect(isBenefitCardModel(card('a', 'Spring card'))).toBe(true)
+    expect(isBenefitCardModel(card('b', undefined))).toBe(true)
+  })
+
+  it('is false for the other billing types and for a model without one', () => {
+    expect(isBenefitCardModel(model('a', { source: 'platform', billingType: 'free' }))).toBe(false)
+    expect(isBenefitCardModel(model('b', { source: 'platform', billingType: 'in plan', cardName: 'Spring card' }))).toBe(false)
+    expect(isBenefitCardModel(model('c', { source: 'platform' }))).toBe(false)
   })
 })
 
 describe('markedBillingType', () => {
   it('marks system models that are not benefit card models with their own billing type', () => {
     expect(markedBillingType(model('a', { source: 'platform', billingType: 'free' }))).toBe('free')
-    expect(markedBillingType(model('b', { source: 'platform', billingType: 'plan' }))).toBe('plan')
-    expect(markedBillingType(model('c', { source: 'platform', billingType: 'payAsYouGo' }))).toBe('payAsYouGo')
+    expect(markedBillingType(model('b', { source: 'platform', billingType: 'in plan' }))).toBe('in plan')
+    expect(markedBillingType(model('c', { source: 'platform', billingType: 'pay as you go' }))).toBe('pay as you go')
+  })
+
+  it('no longer understands the billing types of the previous SDK', () => {
+    expect(markedBillingType(model('a', { source: 'platform', billingType: 'plan' as never }))).toBeUndefined()
+    expect(markedBillingType(model('b', { source: 'platform', billingType: 'payAsYouGo' as never }))).toBeUndefined()
   })
 
   it('marks nothing when the billing type is unknown', () => {
@@ -278,9 +295,9 @@ describe('markedBillingType', () => {
   })
 
   it('marks nothing for benefit card, local, custom and app models', () => {
-    expect(markedBillingType(card('a', 'card-1', 'Card', { billingType: 'free' }))).toBeUndefined()
+    expect(markedBillingType(card('a', 'Card'))).toBeUndefined()
     expect(markedBillingType(model('b', { source: 'local', billingType: 'free' }))).toBeUndefined()
-    expect(markedBillingType(model('c', { source: 'custom', billingType: 'plan' }))).toBeUndefined()
-    expect(markedBillingType(app('d', 'com.x', 'X', { billingType: 'payAsYouGo' }))).toBeUndefined()
+    expect(markedBillingType(model('c', { source: 'custom', billingType: 'in plan' }))).toBeUndefined()
+    expect(markedBillingType(app('d', 'com.x', 'X', { billingType: 'pay as you go' }))).toBeUndefined()
   })
 })

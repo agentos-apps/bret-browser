@@ -46,8 +46,8 @@ describe('truncateModelTag', () => {
 describe('modelBillingLabel', () => {
   it('localizes the billing type of system models', () => {
     const free = model('a', { source: 'platform', billingType: 'free' })
-    const plan = model('b', { source: 'platform', billingType: 'plan' })
-    const payg = model('c', { source: 'platform', billingType: 'payAsYouGo' })
+    const plan = model('b', { source: 'platform', billingType: 'in plan' })
+    const payg = model('c', { source: 'platform', billingType: 'pay as you go' })
 
     expect([free, plan, payg].map((item) => modelBillingLabel(item, COPY.en))).toEqual(['Free', 'Plan', 'Pay as you go'])
     expect([free, plan, payg].map((item) => modelBillingLabel(item, COPY['zh-CN']))).toEqual(['免费', '套餐', '按量付费'])
@@ -57,14 +57,14 @@ describe('modelBillingLabel', () => {
     expect(modelBillingLabel(model('a', { source: 'platform' }), COPY.en)).toBeUndefined()
     expect(modelBillingLabel(model('b', { source: 'local', billingType: 'free' }), COPY.en)).toBeUndefined()
     expect(
-      modelBillingLabel(model('c', { source: 'platform', isBenefitCard: true, billingType: 'free' }), COPY.en),
+      modelBillingLabel(model('c', { source: 'platform', billingType: 'benefit card', cardName: 'Spring' }), COPY.en),
     ).toBeUndefined()
   })
 })
 
 describe('modelTrailingMark', () => {
-  it('marks a benefit card model with the gift icon, ahead of any billing type', () => {
-    const item = model('a', { source: 'platform', isBenefitCard: true, benefitCardName: 'Spring', billingType: 'free' })
+  it('marks a benefit card model with the gift icon instead of a billing type', () => {
+    const item = model('a', { source: 'platform', billingType: 'benefit card', cardName: 'Spring' })
     expect(modelTrailingMark(item, COPY.en)).toEqual({ kind: 'benefitCard' })
   })
 
@@ -79,7 +79,7 @@ describe('modelTrailingMark', () => {
   })
 
   it('marks a system model with its billing type', () => {
-    const item = model('a', { source: 'platform', billingType: 'plan' })
+    const item = model('a', { source: 'platform', billingType: 'in plan' })
     expect(modelTrailingMark(item, COPY.en)).toEqual({ kind: 'billing', label: 'Plan' })
     expect(modelTrailingMark(item, COPY['zh-CN'])).toEqual({ kind: 'billing', label: '套餐' })
   })
@@ -105,12 +105,12 @@ describe('modelTooltipTitle', () => {
 
 describe('buildModelTooltip', () => {
   it('lists the name, alias, remark and billing of a system model in English', () => {
-    const item = model('id-1', { source: 'platform', name: 'gpt-4o', alias: 'GPT-4o', description: 'Fast model', billingType: 'plan' })
+    const item = model('id-1', { source: 'platform', name: 'gpt-4o', alias: 'GPT-4o', description: 'Fast model', billingType: 'in plan' })
     expect(buildModelTooltip(item, COPY.en)).toBe('gpt-4o\nAlias: GPT-4o\nRemark: Fast model\nBilling: Plan')
   })
 
   it('uses the Chinese labels and separator in Chinese', () => {
-    const item = model('id-1', { source: 'platform', name: 'gpt-4o', alias: 'GPT-4o', description: '快速模型', billingType: 'payAsYouGo' })
+    const item = model('id-1', { source: 'platform', name: 'gpt-4o', alias: 'GPT-4o', description: '快速模型', billingType: 'pay as you go' })
     expect(buildModelTooltip(item, COPY['zh-CN'])).toBe('gpt-4o\n别名：GPT-4o\n备注：快速模型\n计费：按量付费')
   })
 
@@ -128,10 +128,8 @@ describe('buildModelTooltip', () => {
     const item = model('id-1', {
       source: 'platform',
       name: 'gpt-4o',
-      isBenefitCard: true,
-      benefitCardId: 'card-1',
-      benefitCardName: 'Spring card',
-      billingType: 'free',
+      billingType: 'benefit card',
+      cardName: 'Spring card',
     })
     expect(buildModelTooltip(item, COPY.en)).toBe('gpt-4o\nBenefit card: Spring card')
     expect(buildModelTooltip(item, COPY['zh-CN'])).toBe('gpt-4o\n权益卡：Spring card')
