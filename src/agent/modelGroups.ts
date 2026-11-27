@@ -80,6 +80,31 @@ export function markedBillingType(model: AgentModel): AgentModelBillingType | un
   return model.billingType && MARKED_BILLING_TYPES.includes(model.billingType) ? model.billingType : undefined
 }
 
+/**
+ * Position of a general system model's billing type in the default order: free, in plan, pay as you go, then
+ * the models whose billing type is unknown. Benefit card models are ordered separately, after all of these.
+ */
+function billingRank(type: AgentModelBillingType | undefined): number {
+  switch (type) {
+    case 'free':
+      return 0
+    case 'in plan':
+      return 1
+    case 'pay as you go':
+      return 2
+    default:
+      return 3
+  }
+}
+
+/** Sorts models by `billingRank`; models of one rank keep their relative order (the sort is stable). */
+function sortByBillingType(models: readonly AgentModel[]): AgentModel[] {
+  return models
+    .map((model, index) => ({ model, index }))
+    .sort((a, b) => billingRank(a.model.billingType) - billingRank(b.model.billingType) || a.index - b.index)
+    .map((entry) => entry.model)
+}
+
 /** Compares two nullable strings; a missing one goes last. */
 function compareNullableLast(a: string | undefined, b: string | undefined): number {
   if (a === undefined && b === undefined) return 0
@@ -142,8 +167,10 @@ function clusterByIdentity(
  * groups are left out.
  *
  * Inside a group the models keep the relative order of the input, except that:
- * - the platform group lists the general system models first, then the benefit card models, with the models
- *   of one card next to each other and the cards sorted by card name (the only identifier of a card);
+ * - the platform group lists the general system models first, by billing type (free, in plan, pay as you go,
+ *   then the ones whose billing type is unknown; models of one type keep their relative order), then the
+ *   benefit card models, with the models of one card next to each other and the cards sorted by card name
+ *   (the only identifier of a card);
  * - the app group keeps the models of one app next to each other, with the apps sorted by name
  *   (falling back to the bundle id).
  */
@@ -163,7 +190,7 @@ export function groupModelsBySource(models: readonly AgentModel[]): ModelGroup[]
     let ordered: AgentModel[]
     if (source === 'platform') {
       ordered = [
-        ...members.filter((model) => !isBenefitCardModel(model)),
+        ...sortByBillingType(members.filter((model) => !isBenefitCardModel(model))),
         ...clusterByIdentity(
           members.filter(isBenefitCardModel),
           // The card name is the only identifier of a card.

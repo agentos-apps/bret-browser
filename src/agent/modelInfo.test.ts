@@ -114,6 +114,39 @@ describe('buildModelTooltip', () => {
     expect(buildModelTooltip(item, COPY['zh-CN'])).toBe('gpt-4o\n别名：GPT-4o\n备注：快速模型\n计费：按量付费')
   })
 
+  it('names the plan in parentheses after the billing type of an in-plan model', () => {
+    const item = model('id-1', { source: 'platform', name: 'gpt-4o', alias: 'gpt-4o', billingType: 'in plan', planNameZh: '专业版', planNameEn: 'Pro' })
+    expect(buildModelTooltip(item, COPY.en)).toBe('gpt-4o\nBilling: Plan (Pro)')
+    expect(buildModelTooltip(item, COPY['zh-CN'])).toBe('gpt-4o\n计费：套餐（专业版）')
+  })
+
+  it('falls back to the plan name of the other language and ignores blank names', () => {
+    const onlyZh = model('id-1', { source: 'platform', name: 'm', alias: 'm', billingType: 'in plan', planNameZh: ' 专业版 ' })
+    const onlyEn = model('id-2', { source: 'platform', name: 'm', alias: 'm', billingType: 'in plan', planNameEn: 'Pro' })
+    const blankEn = model('id-3', { source: 'platform', name: 'm', alias: 'm', billingType: 'in plan', planNameZh: '专业版', planNameEn: '  ' })
+    const blank = model('id-4', { source: 'platform', name: 'm', alias: 'm', billingType: 'in plan', planNameZh: ' ', planNameEn: '' })
+    expect(buildModelTooltip(onlyZh, COPY.en)).toBe('m\nBilling: Plan (专业版)')
+    expect(buildModelTooltip(onlyEn, COPY['zh-CN'])).toBe('m\n计费：套餐（Pro）')
+    expect(buildModelTooltip(blankEn, COPY.en)).toBe('m\nBilling: Plan (专业版)')
+    expect(buildModelTooltip(blank, COPY.en)).toBe('m\nBilling: Plan')
+  })
+
+  it('does not name the plan for a free or pay-as-you-go model, nor in the menu badge', () => {
+    const free = model('id-1', { source: 'platform', name: 'm', alias: 'm', billingType: 'free', planNameEn: 'Free', planNameZh: '免费版' })
+    const payg = model('id-2', { source: 'platform', name: 'm', alias: 'm', billingType: 'pay as you go', planNameEn: 'Pro' })
+    const plan = model('id-3', { source: 'platform', name: 'm', alias: 'm', billingType: 'in plan', planNameEn: 'Pro' })
+    expect(buildModelTooltip(free, COPY.en)).toBe('m\nBilling: Free')
+    expect(buildModelTooltip(payg, COPY.en)).toBe('m\nBilling: Pay as you go')
+    expect(modelTrailingMark(plan, COPY.en)).toEqual({ kind: 'billing', label: 'Plan' })
+  })
+
+  it('does not show a plan name for models that show no billing', () => {
+    const local = model('id-1', { source: 'local', name: 'm', alias: 'm', billingType: 'in plan', planNameEn: 'Pro' })
+    const card = model('id-2', { source: 'platform', name: 'm', alias: 'm', billingType: 'benefit card', cardName: 'Spring', planNameEn: 'Pro' })
+    expect(buildModelTooltip(local, COPY.en)).toBe('m')
+    expect(buildModelTooltip(card, COPY.en)).toBe('m\nBenefit card: Spring')
+  })
+
   it('leaves out the alias when it repeats the first line', () => {
     expect(buildModelTooltip(model('id-1', { name: 'gpt-4o', alias: ' gpt-4o ' }), COPY.en)).toBe('gpt-4o')
     expect(buildModelTooltip({ id: 'id-1', alias: 'GPT-4o' }, COPY.en)).toBe('GPT-4o')

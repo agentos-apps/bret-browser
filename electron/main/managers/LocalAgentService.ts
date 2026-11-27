@@ -59,6 +59,8 @@ type ModelListItem = {
   appName?: string
   billingType?: ModelBillingType
   cardName?: string
+  planNameZh?: string
+  planNameEn?: string
   contextWindowSize?: number
   isVisionLanguage: boolean
   supportsTextInference: boolean
@@ -267,6 +269,8 @@ export class LocalAgentService {
           appName: model.appName,
           billingType: model.billingType,
           cardName: model.cardName,
+          planNameZh: model.planNameZh,
+          planNameEn: model.planNameEn,
           contextWindowSize: model.contextWindowSize,
           isVisionLanguage,
           supportsTextInference: true,

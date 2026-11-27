@@ -344,6 +344,8 @@ interface Window {
       appName?: string
       billingType?: 'free' | 'in plan' | 'pay as you go' | 'benefit card'
       cardName?: string
+      planNameZh?: string
+      planNameEn?: string
       contextWindowSize?: number
       isVisionLanguage: boolean
       supportsTextInference: boolean

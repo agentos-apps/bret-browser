@@ -39,6 +39,10 @@ export type AgentModel = {
   billingType?: AgentModelBillingType
   /** Benefit card models only: the benefit card name, which is also the only identifier of the card. */
   cardName?: string
+  /** `'free'` and `'in plan'` models only: the Chinese name of the plan that serves the model. */
+  planNameZh?: string
+  /** `'free'` and `'in plan'` models only: the English name of the plan that serves the model. */
+  planNameEn?: string
   isVisionLanguage?: boolean
   supportsTextInference?: boolean
 }
@@ -139,6 +143,10 @@ export const COPY = {
     billingFree: 'Free',
     billingPlan: 'Plan',
     billingPayAsYouGo: 'Pay as you go',
+    // Language of this copy; decides which language of a plan name the model hover info prefers.
+    language: 'en',
+    // The billing label followed by the plan name, as in `Plan (Pro)`.
+    modelBillingWithPlan: '{billing} ({plan})',
     modelInfoAlias: 'Alias',
     modelInfoRemark: 'Remark',
     modelInfoBilling: 'Billing',
@@ -212,6 +220,8 @@ export const COPY = {
     billingFree: '免费',
     billingPlan: '套餐',
     billingPayAsYouGo: '按量付费',
+    language: 'zh-CN',
+    modelBillingWithPlan: '{billing}（{plan}）',
     modelInfoAlias: '别名',
     modelInfoRemark: '备注',
     modelInfoBilling: '计费',

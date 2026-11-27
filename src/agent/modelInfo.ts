@@ -6,10 +6,19 @@ export const MODEL_TAG_MAX_CHARS = 10
 
 type BillingCopy = Pick<AgentCopy, 'billingFree' | 'billingPlan' | 'billingPayAsYouGo'>
 
+type PlanNameCopy = Pick<AgentCopy, 'language'>
+
 type TooltipCopy = BillingCopy &
+  PlanNameCopy &
   Pick<
     AgentCopy,
-    'modelInfoAlias' | 'modelInfoRemark' | 'modelInfoBilling' | 'modelInfoBenefitCard' | 'modelInfoApp' | 'modelInfoSeparator'
+    | 'modelInfoAlias'
+    | 'modelInfoRemark'
+    | 'modelInfoBilling'
+    | 'modelInfoBenefitCard'
+    | 'modelInfoApp'
+    | 'modelInfoSeparator'
+    | 'modelBillingWithPlan'
   >
 
 /** The mark the model menu shows on the right of a model; at most one mark per model. */
@@ -50,6 +59,28 @@ export function modelBillingLabel(model: AgentModel, copy: BillingCopy): string 
 }
 
 /**
+ * The name of the plan that serves the model, in the language of `copy`, falling back to the other language.
+ * Undefined when the server sent no (or only a blank) plan name.
+ */
+export function modelPlanName(model: AgentModel, copy: PlanNameCopy): string | undefined {
+  const zh = copy.language === 'zh-CN'
+  const primary = zh ? model.planNameZh : model.planNameEn
+  const fallback = zh ? model.planNameEn : model.planNameZh
+  return [primary, fallback].map((name) => name?.trim()).find((name) => name) || undefined
+}
+
+/**
+ * The billing line of the hover info: the billing label, followed by the plan name in parentheses for an in-plan
+ * model whose plan has a name, as in `Plan (Pro)`.
+ */
+function billingTooltipValue(model: AgentModel, copy: TooltipCopy): string | undefined {
+  const billing = modelBillingLabel(model, copy)
+  if (!billing || markedBillingType(model) !== 'in plan') return billing
+  const plan = modelPlanName(model, copy)
+  return plan ? copy.modelBillingWithPlan.replace('{billing}', billing).replace('{plan}', plan) : billing
+}
+
+/**
  * The mark shown on the right of a model in the model menu. The marks are mutually exclusive, with the
  * priority benefit card, then app, then billing type; undefined when the model has none.
  */
@@ -79,7 +110,9 @@ export function modelTooltipTitle(model: AgentModel): string {
  * The first line is `modelTooltipTitle`; it is followed by one `label: value` line each for the alias, the
  * remark, the billing type, the benefit card and the app. A line whose value is unknown is left out, and so is
  * the alias when it only repeats the first line. The model id is never shown, and the app line shows the app
- * name only (the bundle id stands in for it just when the app has no name).
+ * name only (the bundle id stands in for it just when the app has no name). The billing line of an in-plan
+ * model names the plan in parentheses after the billing type, as in `Plan (Pro)`, when the server told the
+ * plan name.
  */
 export function buildModelTooltip(model: AgentModel, copy: TooltipCopy): string {
   const title = modelTooltipTitle(model)
@@ -92,7 +125,7 @@ export function buildModelTooltip(model: AgentModel, copy: TooltipCopy): string 
   const alias = model.alias?.trim()
   if (alias !== title) addLine(copy.modelInfoAlias, alias)
   addLine(copy.modelInfoRemark, model.description)
-  addLine(copy.modelInfoBilling, modelBillingLabel(model, copy))
+  addLine(copy.modelInfoBilling, billingTooltipValue(model, copy))
   addLine(copy.modelInfoBenefitCard, modelBenefitCardLabel(model))
   addLine(copy.modelInfoApp, modelAppLabel(model))
   return lines.join('\n')

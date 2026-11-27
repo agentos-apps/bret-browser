@@ -99,6 +99,51 @@ describe('groupModelsBySource', () => {
       expect(ids(groups[0].models)).toEqual(['sub-1', 'sub-2', 'bc_1', 'bc_2'])
     })
 
+    it('orders general system models by billing type: free, in plan, pay as you go, then unknown', () => {
+      const groups = groupModelsBySource([
+        model('unknown', { source: 'platform' }),
+        model('payg', { source: 'platform', billingType: 'pay as you go' }),
+        model('plan', { source: 'platform', billingType: 'in plan' }),
+        model('free', { source: 'platform', billingType: 'free' }),
+      ])
+
+      expect(ids(groups[0].models)).toEqual(['free', 'plan', 'payg', 'unknown'])
+    })
+
+    it('keeps the input order of the models of one billing type', () => {
+      const groups = groupModelsBySource([
+        model('plan-z', { source: 'platform', billingType: 'in plan' }),
+        model('free-b', { source: 'platform', billingType: 'free' }),
+        model('plan-a', { source: 'platform', billingType: 'in plan' }),
+        model('free-a', { source: 'platform', billingType: 'free' }),
+      ])
+
+      expect(ids(groups[0].models)).toEqual(['free-b', 'free-a', 'plan-z', 'plan-a'])
+    })
+
+    it('puts the benefit card models after every billing type', () => {
+      const groups = groupModelsBySource([
+        card('bc_1', 'Alpha card'),
+        model('unknown', { source: 'platform' }),
+        model('payg', { source: 'platform', billingType: 'pay as you go' }),
+        model('free', { source: 'platform', billingType: 'free' }),
+      ])
+
+      expect(ids(groups[0].models)).toEqual(['free', 'payg', 'unknown', 'bc_1'])
+    })
+
+    it('does not reorder local, custom and app models by billing type', () => {
+      const groups = groupModelsBySource([
+        model('custom-b', { source: 'custom', billingType: 'pay as you go' }),
+        model('custom-a', { source: 'custom', billingType: 'free' }),
+        model('local-b', { source: 'local', billingType: 'pay as you go' }),
+        model('local-a', { source: 'local', billingType: 'free' }),
+      ])
+
+      expect(ids(groups[0].models)).toEqual(['local-b', 'local-a'])
+      expect(ids(groups[1].models)).toEqual(['custom-b', 'custom-a'])
+    })
+
     it('puts the models of one card next to each other and sorts cards by name ignoring case', () => {
       const groups = groupModelsBySource([
         card('bc_b1', 'beta card'),
