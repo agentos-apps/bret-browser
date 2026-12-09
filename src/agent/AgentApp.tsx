@@ -653,6 +653,7 @@ function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwa
       <Icon name="text" className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{copy.auto}</span><span className="grid h-4 w-4 shrink-0 place-items-center">{active && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className="w-24 shrink-0"/>
     </button>
   }
+  // The entry label keeps its own room; the current choice only takes what is left, and the chevron slot never moves.
   const renderEntry = (entry: Extract<ModelMenuEntry, { kind: 'submenu' }>) => {
     const current = entry.models.find((model) => model.id === selectedModelId)
     const expanded = sideId === entry.id
@@ -662,7 +663,7 @@ function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwa
       event.preventDefault()
       openSubmenu(entry.id, true)
     }}>
-      <Icon name={MODEL_SUBMENU_ICONS[entry.category]} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{entry.label}</span>{currentLabel && <span className="min-w-0 max-w-[45%] shrink truncate text-xs text-[var(--text-faint)]">{currentLabel}</span>}<span className="grid h-4 w-4 shrink-0 place-items-center">{current && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className="flex w-24 shrink-0 justify-end text-[var(--text-faint)]"><Icon name="chevron-right" className="h-4 w-4"/></span>
+      <Icon name={MODEL_SUBMENU_ICONS[entry.category]} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className={`min-w-0 truncate text-sm ${currentLabel ? '' : 'flex-1'}`}>{entry.label}</span>{currentLabel && <span className="min-w-0 flex-1 truncate text-right text-xs text-[var(--text-faint)]">{currentLabel}</span>}<span className="grid h-4 w-4 shrink-0 place-items-center">{current && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className="flex w-24 shrink-0 justify-end text-[var(--text-faint)]"><Icon name="chevron-right" className="h-4 w-4"/></span>
     </button>
   }
   return <div ref={ref} className="relative flex min-w-0 items-center gap-2" onKeyDown={handleKeyDown}>
