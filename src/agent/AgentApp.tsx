@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   COPY,
@@ -23,6 +23,7 @@ import {
 } from './data'
 import { renderAgentMarkdown } from './markdown'
 import { groupModelsBySource, modelDisplayName, modelGroupTitle } from './modelGroups'
+import { buildModelMenuEntries, MODEL_MENU_GAP, MODEL_SUBMENU_MIN_WIDTH, modelMenuSize, modelSubmenuTop, type ModelMenuEntry, type ModelSubmenuCategory } from './modelMenu'
 import { buildModelTooltip, modelTrailingMark } from './modelInfo'
 import { placeTooltip } from './tooltipPosition'
 import { getResolvedTheme, resolveLanguage } from './theme'
@@ -100,6 +101,10 @@ function Icon({ name, className = 'h-[22px] w-[22px]' }: { name: string; classNa
   if (name === 'surface-main') return <svg {...common}><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 10h8M8 14h8"/></svg>
   if (name === 'surface-sidebar') return <svg {...common}><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M15 5v14M7.5 10h4M7.5 14h4"/></svg>
   if (name === 'gift') return <svg {...common}><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
+  if (name === 'coins') return <svg {...common}><circle cx="8" cy="8" r="5"/><path d="M18.1 10.4A5 5 0 1 1 10.4 18.1"/><path d="M7 6h1v4"/><path d="M16.7 13.9l.3.1v4"/></svg>
+  if (name === 'app-window') return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M7 6.5h.01M10.5 6.5h.01"/></svg>
+  if (name === 'chevron-right') return <svg {...common}><path d="M9 6l6 6-6 6"/></svg>
+  if (name === 'chevron-left') return <svg {...common}><path d="M15 6l-6 6 6 6"/></svg>
   if (name === 'vision') return <svg {...common}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M20.5 15l-5.2-5.2a1 1 0 0 0-1.4 0L7 17"/></svg>
   return <svg {...common}><path d="M7 3.5h7l4.5 4.5V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4.5M8.5 12h7M8.5 16h7"/></svg>
 }
@@ -374,6 +379,52 @@ function ModelHoverTooltip({ tip }: { tip: ModelTooltipState | null }) {
   )
 }
 
+const MODEL_SUBMENU_ICONS: Record<ModelSubmenuCategory, string> = { 'pay-as-you-go': 'coins', 'benefit-card': 'gift', app: 'app-window' }
+// Delay before a list opens beside the model menu, so moving the pointer across the rows does not flash it.
+const MODEL_SUBMENU_HOVER_DELAY_MS = 120
+
+// The buttons of one menu; the ones of a list that is open beside it belong to that list.
+function menuButtons(menu: HTMLElement | null): HTMLButtonElement[] {
+  return menu
+    ? Array.from(menu.querySelectorAll<HTMLButtonElement>('button[role^="menuitem"]')).filter((button) => button.closest('[role="menu"]') === menu)
+    : []
+}
+
+// The horizontal room the menus have: that of the nearest ancestor that clips them, or else the viewport.
+function menuBounds(anchor: HTMLElement): { left: number; width: number } {
+  for (let node = anchor.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (getComputedStyle(node).overflowX === 'visible') continue
+    const rect = node.getBoundingClientRect()
+    return { left: rect.left, width: rect.width }
+  }
+  return { left: 0, width: window.innerWidth }
+}
+
+function submenuButton(menu: HTMLElement | null, id: string) {
+  return menuButtons(menu).find((button) => button.dataset.submenuId === id)
+}
+
+function moveMenuFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  const buttons = menuButtons(event.currentTarget)
+  if (!buttons.length) return
+  event.preventDefault()
+  event.stopPropagation()
+  const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+  const last = buttons.length - 1
+  const next = event.key === 'Home' ? 0
+    : event.key === 'End' ? last
+    : event.key === 'ArrowUp' ? (current <= 0 ? last : current - 1)
+    : (current + 1) % buttons.length
+  buttons[next].focus()
+}
+
+const MODEL_MENU_PANEL_CLASS = 'rounded-[26px] border border-[var(--line)] bg-[var(--panel-strong)] shadow-[var(--shadow)]'
+const MODEL_MENU_ROW_BASE_CLASS = 'flex h-10 w-full items-center gap-2.5 rounded-lg border-0 text-left outline-none transition'
+const MODEL_MENU_ROW_CLASS = `${MODEL_MENU_ROW_BASE_CLASS} px-4`
+// Rows of a second-level list are tighter so that the names get the room.
+const MODEL_MENU_NESTED_ROW_CLASS = `${MODEL_MENU_ROW_BASE_CLASS} px-3`
+
 function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwaysShowUsage, loading, error, copy, onSelect, onReload }: {
   models: AgentModel[]
   selectedModelId: string | null
@@ -387,11 +438,35 @@ function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwa
   onReload: () => void | Promise<void>
 }) {
   const [open, setOpen] = useState(false)
+  // The second-level list that is open; `hover` tells the pointer opened it, which the compact layout ignores.
+  const [submenu, setSubmenu] = useState<{ id: string; hover: boolean } | null>(null)
+  const [size, setSize] = useState<ReturnType<typeof modelMenuSize>>()
+  const [sideTop, setSideTop] = useState<number>()
   const ref = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popupsRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const sideRef = useRef<HTMLDivElement>(null)
+  const hoverTimerRef = useRef<number | undefined>(undefined)
+  const primaryScrollRef = useRef(0)
+  const previousCompactRef = useRef<string | undefined>(undefined)
+  const cancelHover = () => {
+    window.clearTimeout(hoverTimerRef.current)
+    hoverTimerRef.current = undefined
+  }
   useEffect(() => {
-    const close = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false) }
+    const close = (event: MouseEvent) => {
+      if (ref.current?.contains(event.target as Node)) return
+      cancelHover()
+      setSubmenu(null)
+      setOpen(false)
+    }
     document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      cancelHover()
+    }
   }, [])
   const [tip, setTip] = useState<ModelTooltipState | null>(null)
   const tipTimerRef = useRef<number | undefined>(undefined)
@@ -427,28 +502,203 @@ function ModelPicker({ models, selectedModelId, actualModelId, totalTokens, alwa
   const usage = contextWindow
     ? `${totalTokens === null ? '--' : Math.max(0, Math.min(999, totalTokens / contextWindow * 100)).toFixed(0)}% · ${formatCompactCount(totalTokens)}/${formatCompactCount(contextWindow).toLowerCase()}`
     : '--% · --/--'
-  const groups = [
-    { key: 'auto', label: '', items: [{ id: '__auto__', name: copy.auto } as AgentModel] },
-    ...groupModelsBySource(models).map((group) => ({ key: group.key, label: modelGroupTitle(group, copy), items: group.models })),
-  ].filter((group) => group.items.length)
-  return <div ref={ref} className="relative flex min-w-0 items-center gap-2">
-    <button type="button" className="flex h-9 min-w-0 max-w-52 items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-1 text-left text-[var(--text-soft)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" aria-expanded={open} onMouseEnter={(event) => { if (!open) scheduleTip('selector', event.currentTarget, modelLabel(shown, copy)) }} onMouseLeave={hideTip} onClick={() => { hideTip(); const next = !open; setOpen(next); if (next) void onReload() }}>
+  const sections = useMemo(() => groupModelsBySource(models).map((group) => ({
+    key: group.key,
+    label: modelGroupTitle(group, copy),
+    entries: buildModelMenuEntries(group.models, copy),
+  })), [models, copy])
+  const branches = useMemo(() => sections.flatMap((section) => section.entries.filter((entry) => entry.kind === 'submenu')), [sections])
+  const hasSubmenus = branches.length > 0
+  const sideWidth = size?.submenuWidth
+  const branch = branches.find((entry) => entry.id === submenu?.id)
+  // Wide: the list opens beside the menu. Narrow: it takes the place of the menu, behind a back button.
+  const side = sideWidth ? branch : undefined
+  const compact = !sideWidth && !submenu?.hover ? branch : undefined
+  const sideId = side?.id
+  const compactId = compact?.id
+  const sideMenuId = useId()
+
+  const closeMenu = (restoreFocus = false) => {
+    cancelHover()
+    setSubmenu(null)
+    setOpen(false)
+    if (restoreFocus) triggerRef.current?.focus()
+  }
+  const openMenu = (focus?: 'first' | 'last') => {
+    if (open) return
+    hideTip()
+    setOpen(true)
+    void onReload()
+    if (focus) requestAnimationFrame(() => {
+      const buttons = menuButtons(menuRef.current)
+      ;(focus === 'last' ? buttons.at(-1) : buttons[0])?.focus()
+    })
+  }
+  const openSubmenu = (id: string, focus: boolean) => {
+    cancelHover()
+    hideTip()
+    primaryScrollRef.current = scrollRef.current?.scrollTop ?? 0
+    setSubmenu({ id, hover: false })
+    if (sideWidth && focus) requestAnimationFrame(() => {
+      const buttons = menuButtons(sideRef.current)
+      ;(buttons.find((button) => button.getAttribute('aria-checked') === 'true') ?? buttons[0])?.focus()
+    })
+  }
+  // Without an id the pointer is on a plain row, which closes the list beside the menu.
+  const scheduleHover = (id?: string) => {
+    cancelHover()
+    hoverTimerRef.current = window.setTimeout(() => {
+      hoverTimerRef.current = undefined
+      setSubmenu((current) => !id ? null : current?.id === id ? current : { id, hover: true })
+    }, MODEL_SUBMENU_HOVER_DELAY_MS)
+  }
+  const returnToList = () => {
+    cancelHover()
+    setSubmenu(null)
+    if (sideId) submenuButton(menuRef.current, sideId)?.focus({ preventScroll: true })
+  }
+  const choose = (id: string | null) => {
+    onSelect(id)
+    closeMenu(true)
+  }
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!open || !['Escape', 'ArrowLeft'].includes(event.key)) return
+    const inList = Boolean(compact) || Boolean(sideRef.current?.contains(event.target as Node))
+    if (event.key === 'ArrowLeft' && !inList) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (compact || side) returnToList()
+    else closeMenu(true)
+  }
+
+  // The menus fill the room of the area that clips them, starting at the picker.
+  useLayoutEffect(() => {
+    const anchor = ref.current
+    if (!open || !anchor) return
+    const update = () => {
+      const bounds = menuBounds(anchor)
+      const next = modelMenuSize(anchor.getBoundingClientRect().left - bounds.left, bounds.width, hasSubmenus)
+      setSize((current) => current?.width === next.width && current.offset === next.offset && current.submenuWidth === next.submenuWidth ? current : next)
+    }
+    update()
+    window.addEventListener('resize', update)
+    const observer = new ResizeObserver(update)
+    observer.observe(anchor)
+    return () => {
+      window.removeEventListener('resize', update)
+      observer.disconnect()
+    }
+  }, [open, hasSubmenus])
+  // A list opened by the pointer only exists beside the menu; it is dropped when the layout turns compact.
+  useLayoutEffect(() => {
+    if (sideWidth) return
+    cancelHover()
+    setSubmenu((current) => current?.hover ? null : current)
+  }, [sideWidth])
+  // Entering a list in the compact layout starts at its top; leaving it restores the menu where it was.
+  useLayoutEffect(() => {
+    const previous = previousCompactRef.current
+    previousCompactRef.current = compactId
+    const menu = menuRef.current
+    const scroll = scrollRef.current
+    if (!open || !menu || !scroll) return
+    if (compactId) {
+      scroll.scrollTop = 0
+      menuButtons(menu)[0]?.focus({ preventScroll: true })
+    } else if (previous) {
+      scroll.scrollTop = primaryScrollRef.current
+      ;(submenuButton(menu, previous) ?? menuButtons(menu)[0])?.focus({ preventScroll: true })
+    }
+  }, [open, compactId])
+  // The list beside the menu lines up with its entry and stays above the bottom of the menu.
+  useLayoutEffect(() => {
+    const popups = popupsRef.current
+    const menu = menuRef.current
+    const scroll = scrollRef.current
+    const secondary = sideRef.current
+    const entry = sideId ? submenuButton(menu, sideId) : undefined
+    if (!popups || !menu || !scroll || !secondary || !entry) return
+    const position = () => {
+      const list = menu.getBoundingClientRect()
+      const row = entry.getBoundingClientRect()
+      if (row.bottom <= list.top || row.top >= list.bottom) {
+        setSubmenu(null)
+        return
+      }
+      const top = modelSubmenuTop(row.top, secondary.getBoundingClientRect().height, { top: 0, bottom: list.bottom }) - popups.getBoundingClientRect().top
+      setSideTop((current) => current === top ? current : top)
+    }
+    position()
+    scroll.addEventListener('scroll', position)
+    window.addEventListener('resize', position)
+    const observer = new ResizeObserver(position)
+    observer.observe(menu)
+    observer.observe(secondary)
+    return () => {
+      scroll.removeEventListener('scroll', position)
+      window.removeEventListener('resize', position)
+      observer.disconnect()
+    }
+  }, [sideId, sideWidth])
+
+  const renderModel = (model: AgentModel, nested = false) => {
+    const active = selectedModelId === model.id
+    return <button key={model.id} type="button" role="menuitemradio" aria-checked={active} tabIndex={-1} onMouseOver={(event) => showModelTip(model, event.currentTarget, event.target)} onMouseLeave={hideTip} onFocus={(event) => showModelTip(model, event.currentTarget, null)} onBlur={hideTip} onMouseEnter={sideWidth && !nested ? () => scheduleHover() : undefined} className={`${nested ? MODEL_MENU_NESTED_ROW_CLASS : MODEL_MENU_ROW_CLASS} ${active ? 'bg-[var(--surface-muted)]' : 'bg-transparent hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)]'}`} onClick={() => choose(model.id)}>
+      <Icon name={model.isVisionLanguage ? 'vision' : 'text'} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{modelLabel(model, copy)}</span>{!nested && <ModelTrailingMarkView model={model} copy={copy}/>}<span className="grid h-4 w-4 shrink-0 place-items-center">{active && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className={`${nested ? 'w-14' : 'w-24'} shrink-0 text-right text-xs tabular-nums text-[var(--text-faint)]`} data-context-window="">{formatCompactCount(model.contextWindowSize)}</span>
+    </button>
+  }
+  const renderAuto = () => {
+    const active = selectedModelId === null
+    return <button key="__auto__" type="button" role="menuitemradio" aria-checked={active} tabIndex={-1} onMouseEnter={sideWidth ? () => scheduleHover() : undefined} className={`${MODEL_MENU_ROW_CLASS} ${active ? 'bg-[var(--surface-muted)]' : 'bg-transparent hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)]'}`} onClick={() => choose(null)}>
+      <Icon name="text" className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{copy.auto}</span><span className="grid h-4 w-4 shrink-0 place-items-center">{active && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className="w-24 shrink-0"/>
+    </button>
+  }
+  const renderEntry = (entry: Extract<ModelMenuEntry, { kind: 'submenu' }>) => {
+    const current = entry.models.find((model) => model.id === selectedModelId)
+    const expanded = sideId === entry.id
+    const currentLabel = current && modelLabel(current, copy)
+    return <button key={entry.id} type="button" role="menuitem" tabIndex={-1} data-submenu-id={entry.id} aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded ? sideMenuId : undefined} aria-label={currentLabel ? `${entry.label} · ${currentLabel}` : entry.label} onMouseOver={(event) => { if (entry.title) scheduleTip(`submenu:${entry.id}`, event.currentTarget, entry.title) }} onMouseLeave={hideTip} onMouseEnter={sideWidth ? () => scheduleHover(entry.id) : undefined} className={`${MODEL_MENU_ROW_CLASS} ${expanded ? 'bg-[var(--surface-muted)]' : 'bg-transparent hover:bg-[var(--surface-hover)] focus-visible:bg-[var(--surface-hover)]'}`} onClick={(event) => openSubmenu(entry.id, event.detail === 0)} onKeyDown={(event) => {
+      if (event.key !== 'ArrowRight') return
+      event.preventDefault()
+      openSubmenu(entry.id, true)
+    }}>
+      <Icon name={MODEL_SUBMENU_ICONS[entry.category]} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{entry.label}</span>{currentLabel && <span className="min-w-0 max-w-[45%] shrink truncate text-xs text-[var(--text-faint)]">{currentLabel}</span>}<span className="grid h-4 w-4 shrink-0 place-items-center">{current && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className="flex w-24 shrink-0 justify-end text-[var(--text-faint)]"><Icon name="chevron-right" className="h-4 w-4"/></span>
+    </button>
+  }
+  return <div ref={ref} className="relative flex min-w-0 items-center gap-2" onKeyDown={handleKeyDown}>
+    <button ref={triggerRef} type="button" className="flex h-9 min-w-0 max-w-52 items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-1 text-left text-[var(--text-soft)] transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)]" aria-haspopup="menu" aria-expanded={open} onMouseEnter={(event) => { if (!open) scheduleTip('selector', event.currentTarget, modelLabel(shown, copy)) }} onMouseLeave={hideTip} onClick={(event) => { hideTip(); if (open) closeMenu(); else openMenu(event.detail === 0 ? 'first' : undefined) }} onKeyDown={(event) => {
+      if (open || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return
+      event.preventDefault()
+      openMenu(event.key === 'ArrowUp' ? 'last' : 'first')
+    }}>
       <Icon name={shown?.isVisionLanguage ? 'vision' : 'text'} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/>
       <span className="min-w-0 flex-1 truncate text-sm">{loading && !models.length ? copy.connectingModels : modelLabel(shown, copy)}</span>
       <span className="shrink-0 text-[10px] text-[var(--text-faint)]">▾</span>
     </button>
     <span className={`${alwaysShowUsage ? 'inline' : 'hidden sm:inline'} shrink-0 whitespace-nowrap text-sm text-[var(--text-faint)]`}>{usage}</span>
-    {open && <div className="absolute bottom-[calc(100%+12px)] left-0 z-40 max-h-[min(620px,70vh)] w-[min(660px,calc(100vw-48px))] overflow-y-auto rounded-[26px] border border-[var(--line)] bg-[var(--panel-strong)] px-3 py-4 shadow-[var(--shadow)]" onScroll={hideTip}>
-      {loading && !models.length && <div className="px-4 py-3 text-sm text-[var(--text-faint)]">{copy.connectingModels}</div>}
-      {error && <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"><span className="min-w-0 truncate" title={error}>{copy.modelsLoadFailed}</span><button type="button" className="shrink-0 rounded-lg border border-current bg-transparent px-2 py-1 text-xs" onClick={() => void onReload()}>{copy.retry}</button></div>}
-      {!loading && !error && !models.length && <div className="px-4 pb-3 text-sm text-[var(--text-faint)]">{copy.noModelsAvailable}</div>}
-      {groups.map((group) => <section key={group.key} className="mb-3 last:mb-0">
-        {group.label && <div className="px-4 pb-2 pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-faint)]">{group.label}</div>}
-        <div className="space-y-0.5">{group.items.map((model) => { const isAuto = model.id === '__auto__'; const id = isAuto ? null : model.id; const active = selectedModelId === id; const modelContextWindow = model.contextWindowSize; return <button key={model.id} type="button" onMouseOver={(event) => { if (!isAuto) showModelTip(model, event.currentTarget, event.target) }} onMouseLeave={hideTip} onFocus={(event) => { if (!isAuto) showModelTip(model, event.currentTarget, null) }} onBlur={hideTip} className={`flex h-10 w-full items-center gap-2.5 rounded-lg border-0 px-4 text-left outline-none transition ${active ? 'bg-[var(--surface-muted)]' : 'bg-transparent hover:bg-[var(--surface-hover)]'}`} onClick={() => { onSelect(id); setOpen(false) }}>
-          <Icon name={model.isVisionLanguage ? 'vision' : 'text'} className="h-[18px] w-[18px] shrink-0 text-[var(--text-faint)]"/><span className="min-w-0 flex-1 truncate text-sm">{isAuto ? copy.auto : modelLabel(model, copy)}</span>{!isAuto && <ModelTrailingMarkView model={model} copy={copy}/>}<span className="grid h-4 w-4 shrink-0 place-items-center">{active && <Icon name="check" className="h-4 w-4 text-[var(--text-soft)]"/>}</span><span className="w-24 shrink-0 text-right text-xs tabular-nums text-[var(--text-faint)]" data-context-window="">{isAuto ? '' : formatCompactCount(modelContextWindow)}</span>
-        </button>})}
+    {open && <div ref={popupsRef} className="absolute bottom-[calc(100%+12px)] left-0 z-40" style={{ width: size?.width ?? 'min(660px, calc(100vw - 48px))', left: size?.offset ?? 0 }}>
+      <div ref={menuRef} role="menu" aria-label={compact?.label ?? copy.models} className={`flex max-h-[min(620px,70vh)] w-full flex-col overflow-hidden ${MODEL_MENU_PANEL_CLASS}`} onKeyDown={moveMenuFocus}>
+        {compact && <div className="flex shrink-0 items-center gap-2 border-b border-[var(--line)] px-4 py-2.5">
+          <button type="button" role="menuitem" tabIndex={-1} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent p-0 text-[var(--text-soft)] outline-none transition hover:bg-[var(--surface-hover)] hover:text-[var(--text)] focus-visible:bg-[var(--surface-hover)]" aria-label={copy.modelMenuBack} title={copy.modelMenuBack} onClick={returnToList}><Icon name="chevron-left" className="h-[18px] w-[18px]"/></button>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={compact.label}>{compact.label}</span>
+        </div>}
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-4" onScroll={hideTip}>
+          {compact ? <div className="space-y-0.5">{compact.models.map((model) => renderModel(model, true))}</div> : <>
+            {loading && !models.length && <div className="px-4 py-3 text-sm text-[var(--text-faint)]">{copy.connectingModels}</div>}
+            {error && <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-[var(--danger-soft)] px-4 py-3 text-sm text-[var(--danger)]"><span className="min-w-0 truncate" title={error}>{copy.modelsLoadFailed}</span><button type="button" className="shrink-0 rounded-lg border border-current bg-transparent px-2 py-1 text-xs" onClick={() => void onReload()}>{copy.retry}</button></div>}
+            {!loading && !error && !models.length && <div className="px-4 pb-3 text-sm text-[var(--text-faint)]">{copy.noModelsAvailable}</div>}
+            <section className="mb-3 last:mb-0"><div className="space-y-0.5">{renderAuto()}</div></section>
+            {sections.map((section) => <section key={section.key} className="mb-3 last:mb-0" role="group" aria-label={section.label}>
+              <div className="px-4 pb-2 pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-faint)]">{section.label}</div>
+              <div className="space-y-0.5">{section.entries.map((entry) => entry.kind === 'model' ? renderModel(entry.model) : renderEntry(entry))}</div>
+            </section>)}
+          </>}
         </div>
-      </section>)}
+      </div>
+      {side && <div ref={sideRef} id={sideMenuId} role="menu" aria-label={side.label} className={`absolute z-[41] max-h-[min(620px,70vh)] overflow-y-auto px-2 py-3 ${MODEL_MENU_PANEL_CLASS}`} style={{ left: `calc(100% + ${MODEL_MENU_GAP}px)`, top: sideTop, width: 'max-content', minWidth: Math.min(MODEL_SUBMENU_MIN_WIDTH, sideWidth ?? MODEL_SUBMENU_MIN_WIDTH), maxWidth: sideWidth, visibility: sideTop === undefined ? 'hidden' : undefined }} onKeyDown={moveMenuFocus} onMouseEnter={cancelHover} onScroll={hideTip}>
+        <div className="truncate px-3 pb-2 pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-faint)]" title={side.title ?? side.label}>{side.label}</div>
+        <div className="space-y-0.5">{side.models.map((model) => renderModel(model, true))}</div>
+      </div>}
     </div>}
     <ModelHoverTooltip tip={tip}/>
   </div>

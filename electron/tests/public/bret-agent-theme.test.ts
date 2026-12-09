@@ -169,9 +169,21 @@ describe('bret-agent server-backed history', () => {
 
   it('shows an aligned context-window column in the model picker', () => {
     expect(app).not.toContain('<span className="w-24 text-right">{copy.contextWindow}</span>')
-    expect(app).toContain("const isAuto = model.id === '__auto__'")
-    expect(app).toContain("{isAuto ? '' : formatCompactCount(modelContextWindow)}")
+    // Models show their context window on the right; Auto and the list entries keep an empty column of the same width.
+    expect(app).toContain('data-context-window=""')
+    expect(app).toContain('{formatCompactCount(model.contextWindowSize)}')
+    expect(app).toContain('<span className="w-24 shrink-0"/>')
+    expect(app).toContain('<span className="flex w-24 shrink-0 justify-end text-[var(--text-faint)]"><Icon name="chevron-right"')
     expect(COPY['zh-CN'].contextWindow).toBe('上下文窗口大小')
+  })
+
+  it('opens grouped models in a second-level list of the model picker', () => {
+    expect(app).toContain('buildModelMenuEntries(group.models, copy)')
+    expect(app).toContain('aria-haspopup="menu"')
+    expect(app).toContain('aria-label={copy.modelMenuBack}')
+    expect(COPY.en.modelMenuBack).toBe('Back to model list')
+    expect(COPY['zh-CN'].modelMenuBack).toBe('返回模型列表')
+    expect(COPY['zh-CN'].modelBenefitCardPayAsYouGo).toBe('权益卡按量付费')
   })
 })
 

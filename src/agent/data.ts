@@ -140,6 +140,9 @@ export const COPY = {
     remoteSystemModels: 'Remote · System',
     remoteCustomModels: 'Remote · Custom',
     appModels: 'App',
+    // Title of the second-level list of a benefit card without a name, and the back button of a list in the model menu.
+    modelBenefitCardPayAsYouGo: 'Benefit card pay as you go',
+    modelMenuBack: 'Back to model list',
     billingFree: 'Free',
     billingPlan: 'Plan',
     billingPayAsYouGo: 'Pay as you go',
@@ -217,6 +220,8 @@ export const COPY = {
     remoteSystemModels: '远端 · 系统',
     remoteCustomModels: '远端 · 自定义',
     appModels: '应用',
+    modelBenefitCardPayAsYouGo: '权益卡按量付费',
+    modelMenuBack: '返回模型列表',
     billingFree: '免费',
     billingPlan: '套餐',
     billingPayAsYouGo: '按量付费',
